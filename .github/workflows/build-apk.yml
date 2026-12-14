@@ -38,7 +38,7 @@ jobs:
 
       - name: Ajouter Capacitor et les fonctions natives Android
         run: |
-          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/haptics @capacitor/local-notifications @capacitor/share
+          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/haptics @capacitor/share
           npx cap init "All Starz" "com.allstarz.game" --web-dir dist
           npx cap add android
           npx cap sync android
