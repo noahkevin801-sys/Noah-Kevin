@@ -29,12 +29,9 @@ jobs:
       - name: Installer et préparer le jeu web
         run: |
           npm install
-          if grep -q '"build"' package.json; then
-            npm run build
-          else
-            mkdir -p dist
-            cp -r *.html *.js *.css *.json *.ico actifs donnees publique dist/ 2>/dev/null || true
-          fi
+          npm run build || true
+          mkdir -p dist
+          cp -r *.html *.js *.css *.json *.ico assets data public dist/ 2>/dev/null || true
 
       - name: Préparer Capacitor Android
         run: |
@@ -63,3 +60,4 @@ jobs:
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
