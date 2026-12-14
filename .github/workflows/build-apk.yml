@@ -15,7 +15,7 @@ jobs:
 
       - name: Extraire le nouveau fichier zip
         run: |
-          unzip -o aura-stage-14-dec-2026-04-44-02.zip
+          unzip -o "aura-stage-14-*.zip"
 
       - name: Installer Node.js
         uses: actions/setup-node@v4
