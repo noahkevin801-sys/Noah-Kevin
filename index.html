@@ -1,21 +1,261 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" class="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>ALL STARZ — Carrière Musicale</title>
-    <meta name="description" content="Construis ta carrière. Crée ton univers. Deviens une star. Jeu de simulation et gestion de carrière musicale." />
+    <meta
+      name="description"
+      content="Construis ta carrière. Crée ton univers. Deviens une star. Jeu de simulation et gestion de carrière musicale."
+    />
     <meta property="og:title" content="ALL STARZ — Carrière Musicale" />
-    <meta property="og:description" content="Construis ta carrière. Crée ton univers. Deviens une star. Jeu de simulation et gestion de carrière musicale." />
+    <meta
+      property="og:description"
+      content="Construis ta carrière. Crée ton univers. Deviens une star. Jeu de simulation et gestion de carrière musicale."
+    />
     <meta property="og:type" content="website" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+    <meta name="theme-color" content="#080b12" />
+    <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script>
+      (function () {
+        try {
+          if (location.protocol !== 'file:' && 'serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistrations().then(function (regs) {
+              if (!regs || !regs.length) return;
+              Promise.all(regs.map(function (r) { return r.unregister(); })).then(function () {
+                if (window.caches && caches.keys) {
+                  caches.keys().then(function (keys) {
+                    return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+                  }).then(function () {
+                    window.location.reload();
+                  });
+                } else {
+                  window.location.reload();
+                }
+              });
+            }).catch(function () {});
+          }
+        } catch (_) {}
+      })();
+    </script>
+    <script type="module">
+      import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
+      import {
+        getDatabase,
+        ref,
+        set,
+        update,
+        onValue,
+        runTransaction,
+      } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
+
+      try {
+        const firebaseConfig = {
+          apiKey: "AIzaSyD1qvQ6dxOS35FQ1VS-n7OKQ6sjmrl6drA",
+          authDomain: "all-starz-online.firebaseapp.com",
+          databaseURL: "https://all-starz-online-default-rtdb.firebaseio.com",
+          projectId: "all-starz-online",
+          storageBucket: "all-starz-online.firebasestorage.app",
+          messagingSenderId: "633253182200",
+          appId: "1:633253182200:web:2a7bdab7ea376000aad90d"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+
+        const safeKey = (val) => String(val || 'unknown').replace(/[.#$\[\]\/]/g, '_');
+
+        let connected = false;
+        onValue(ref(db, '.info/connected'), (snap) => {
+          connected = !!snap.val();
+          window.dispatchEvent(new CustomEvent('allstarz:firebase-conn', { detail: { connected } }));
+        });
+
+        window.AllStarzFirebaseRTDB = {
+          isReady: () => true,
+          isConnected: () => connected,
+          syncPlayer: (playerObj) => {
+            if (!playerObj || !playerObj.playerId) return Promise.resolve();
+            const key = safeKey(playerObj.playerId);
+            return set(ref(db, 'players/' + key), Object.assign({}, playerObj, { playerId: key }));
+          },
+          subscribePlayers: (cb) => {
+            return onValue(ref(db, 'players'), (snap) => {
+              const val = snap.val() || {};
+              const list = Object.keys(val).map((k) => val[k]).filter(Boolean);
+              cb(list);
+            }, () => {});
+          },
+          publishPost: (postObj) => {
+            if (!postObj || !postObj.id) return Promise.resolve();
+            const key = safeKey(postObj.id);
+            return set(ref(db, 'posts/' + key), Object.assign({}, postObj, { id: key }));
+          },
+          togglePostLike: (postId, playerId, addLike) => {
+            if (!postId || !playerId) return Promise.resolve();
+            const pKey = safeKey(postId);
+            const uKey = safeKey(playerId);
+            return runTransaction(ref(db, 'posts/' + pKey), (cur) => {
+              if (!cur) return cur;
+              const likedBy = cur.likedBy && typeof cur.likedBy === 'object' ? Object.assign({}, cur.likedBy) : {};
+              if (addLike) {
+                if (!likedBy[uKey]) {
+                  likedBy[uKey] = true;
+                  cur.likes = Math.max(0, Number(cur.likes || 0) + 1);
+                }
+              } else if (likedBy[uKey]) {
+                delete likedBy[uKey];
+                cur.likes = Math.max(0, Number(cur.likes || 0) - 1);
+              }
+              cur.likedBy = likedBy;
+              return cur;
+            });
+          },
+          togglePostRepost: (postId, playerId, addRep) => {
+            if (!postId || !playerId) return Promise.resolve();
+            const pKey = safeKey(postId);
+            const uKey = safeKey(playerId);
+            return runTransaction(ref(db, 'posts/' + pKey), (cur) => {
+              if (!cur) return cur;
+              const repBy = cur.repostedBy && typeof cur.repostedBy === 'object' ? Object.assign({}, cur.repostedBy) : {};
+              if (addRep) {
+                if (!repBy[uKey]) {
+                  repBy[uKey] = true;
+                  cur.reposts = Math.max(0, Number(cur.reposts || 0) + 1);
+                }
+              } else if (repBy[uKey]) {
+                delete repBy[uKey];
+                cur.reposts = Math.max(0, Number(cur.reposts || 0) - 1);
+              }
+              cur.repostedBy = repBy;
+              return cur;
+            });
+          },
+          addPostComment: (postId, commentObj) => {
+            if (!postId || !commentObj || !commentObj.id) return Promise.resolve();
+            const pKey = safeKey(postId);
+            return runTransaction(ref(db, 'posts/' + pKey), (cur) => {
+              if (!cur) return cur;
+              const list = Array.isArray(cur.comments) ? cur.comments.slice() : [];
+              if (!list.some((c) => c && c.id === commentObj.id)) {
+                list.push(commentObj);
+              }
+              cur.comments = list.slice(-40);
+              return cur;
+            });
+          },
+          subscribePosts: (cb) => {
+            return onValue(ref(db, 'posts'), (snap) => {
+              const val = snap.val() || {};
+              const list = Object.keys(val).map((k) => val[k]).filter(Boolean);
+              list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+              cb(list.slice(0, 100));
+            }, () => {});
+          },
+          sendFeaturingRequest: (featObj) => {
+            if (!featObj || !featObj.id) return Promise.resolve();
+            const key = safeKey(featObj.id);
+            return set(ref(db, 'featurings/' + key), Object.assign({}, featObj, { id: key }));
+          },
+          respondFeaturingRequest: (featId, status, extra) => {
+            if (!featId) return Promise.resolve();
+            const key = safeKey(featId);
+            return update(ref(db, 'featurings/' + key), Object.assign({ status, respondedAt: Date.now() }, extra || {}));
+          },
+          subscribeFeaturings: (cb) => {
+            return onValue(ref(db, 'featurings'), (snap) => {
+              const val = snap.val() || {};
+              const list = Object.keys(val).map((k) => val[k]).filter(Boolean);
+              list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+              cb(list);
+            }, () => {});
+          },
+          sendPrivateMessage: (convId, msgObj) => {
+            if (!convId || !msgObj || !msgObj.id) return Promise.resolve();
+            const cKey = safeKey(convId);
+            const mKey = safeKey(msgObj.id);
+            const tasks = [set(ref(db, 'messages/' + cKey + '/' + mKey), Object.assign({}, msgObj, { id: mKey }))];
+            if (msgObj.toPlayerId && msgObj.toPlayerId !== msgObj.fromPlayerId) {
+              const toKey = safeKey(msgObj.toPlayerId);
+              tasks.push(set(ref(db, 'dmInbox/' + toKey + '/' + cKey), {
+                convId: cKey,
+                lastMsgId: mKey,
+                fromPlayerId: safeKey(msgObj.fromPlayerId),
+                fromName: msgObj.fromName || 'Artiste',
+                text: msgObj.text || '',
+                timeLabel: msgObj.timeLabel || '',
+                createdAt: msgObj.createdAt || Date.now(),
+              }));
+            }
+            return Promise.all(tasks);
+          },
+          subscribeMessages: (convId, cb) => {
+            if (!convId) return () => {};
+            const cKey = safeKey(convId);
+            return onValue(ref(db, 'messages/' + cKey), (snap) => {
+              const val = snap.val() || {};
+              const list = Object.keys(val).map((k) => val[k]).filter(Boolean);
+              list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+              cb(list.slice(-100));
+            }, () => {});
+          },
+          subscribeDmInbox: (playerId, cb) => {
+            if (!playerId) return () => {};
+            const uKey = safeKey(playerId);
+            return onValue(ref(db, 'dmInbox/' + uKey), (snap) => {
+              const val = snap.val() || {};
+              const list = Object.keys(val).map((k) => val[k]).filter(Boolean);
+              cb(list);
+            }, () => {});
+          },
+        };
+
+        window.dispatchEvent(new CustomEvent('allstarz:firebase-ready'));
+      } catch (err) {
+        console.warn('AllStarz Firebase RTDB init fallback:', err);
+      }
+    </script>
+    <script defer src="script.js"></script>
   </head>
-  <body class="antialiased selection:bg-sky-500/20 selection:text-sky-900 dark:selection:text-sky-100">
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+  <body>
+    <div class="liquid-bg" aria-hidden="true">
+      <div class="liquid-orb liquid-orb-a"></div>
+      <div class="liquid-orb liquid-orb-b"></div>
+      <div class="liquid-orb liquid-orb-c"></div>
+    </div>
+
+    <div id="intro-splash" class="intro-splash" aria-hidden="true">
+      <div class="intro-light-orb"></div>
+      <div class="intro-brand-center">
+        <div class="intro-logo-mark">
+          <svg viewBox="0 0 64 64" width="54" height="54" fill="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="introStarGrad" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#f5f3ff" />
+                <stop offset="52%" stop-color="#a78bfa" />
+                <stop offset="100%" stop-color="#38bdf8" />
+              </linearGradient>
+            </defs>
+            <path d="M32 6L38.9 23.1L57 24.9L43.2 37L47.4 55L32 45.4L16.6 55L20.8 37L7 24.9L25.1 23.1L32 6Z" fill="url(#introStarGrad)" />
+          </svg>
+        </div>
+        <div class="intro-brand-title">ALL STARZ</div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        try {
+          if (localStorage.getItem('all_starz_intro_seen_v1') === '1') {
+            var sp = document.getElementById('intro-splash');
+            if (sp) sp.classList.add('is-done');
+          }
+        } catch (_) {}
+      })();
+    </script>
+
+    <div id="app-shell"></div>
+    <div id="modal-root"></div>
+    <div id="toast-root" aria-live="polite"></div>
   </body>
 </html>
-

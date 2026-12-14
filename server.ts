@@ -1,684 +1,353 @@
-import 'dotenv/config';
-import express from 'express';
-import http from 'http';
-import fs from 'fs';
-import path from 'path';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
 import { WebSocketServer, WebSocket } from 'ws';
-import { GoogleGenAI } from '@google/genai';
-import type {
-  OnlinePlayerProfile,
-  PublicChatRoom,
-  ServerWsEvent,
-  SharedChatMessage,
-  SharedComment,
-  SharedSocialPost,
-  SocialPlatform,
-  WorldSnapshot,
-} from './src/types/network';
-import type { GenreId } from './src/types/game';
 
-const PORT = 3000;
-const DATA_DIR = path.resolve(process.cwd(), 'data');
-const WORLD_FILE = path.join(DATA_DIR, 'world-state.json');
-
-const PUBLIC_ROOMS: PublicChatRoom[] = [
-  {
-    id: 'room_global',
-    name: 'Salon Général Artistes',
-    description: 'Discute en direct avec tous les vrais joueurs connectés.',
-    badge: 'Live',
-  },
-  {
-    id: 'room_collab',
-    name: 'Featurings & Studio',
-    description: 'Trouve un autre joueur pour collaborer sur un titre ou un clip.',
-    badge: 'Collab',
-  },
-  {
-    id: 'room_promo',
-    name: 'Club Promo & Charts',
-    description: 'Partage tes sorties Alltify, AllTok et grimpe dans le Top 200.',
-    badge: 'Charts',
-  },
-];
-
-const SEED_POSTS: SharedSocialPost[] = [
-  {
-    id: 'seed_post_allgram_1',
-    platform: 'allgram',
-    authorId: 'npc_kaelen',
-    authorName: 'Kaelen',
-    authorHandle: '@kaelen_93',
-    authorAvatar: '/src/assets/images/artist_portrait_urban_1795252245054.jpg',
-    verified: true,
-    isPlayer: false,
-    location: 'Studio Grande Armée · Paris',
-    tag: 'Studio',
-    content: 'En session nocturne. « Chronographe » dépasse les 120k écoutes cette semaine sur Alltify.',
-    mediaTone: 'from-violet-600/80 via-indigo-700/80 to-slate-900',
-    attachedSongTitle: 'Chronographe',
-    likes: 18420,
-    likedByIds: [],
-    reposts: 2150,
-    repostedByIds: [],
-    views: 94200,
-    comments: [
-      {
-        id: 'seed_c1',
-        authorId: 'npc_naya',
-        authorName: 'Naya',
-        authorHandle: '@nayamusic',
-        text: 'Le mix sur le deuxième couplet est irréel.',
-        createdAt: Date.now() - 3600_000,
-      },
-    ],
-    createdAt: Date.now() - 7200_000,
-  },
-  {
-    id: 'seed_post_alltok_1',
-    platform: 'alltok',
-    authorId: 'npc_naya',
-    authorName: 'Naya',
-    authorHandle: '@nayamusic',
-    authorAvatar: '/src/assets/images/artist_portrait_pop_1795252244416.jpg',
-    verified: true,
-    isPlayer: false,
-    tag: 'AllTok Challenge',
-    content: '15 secondes a cappella de « Diamant Brut » avant le clip officiel sur AllTub.',
-    mediaTone: 'from-amber-500/80 via-rose-600/80 to-slate-900',
-    attachedSongTitle: 'Diamant Brut',
-    likes: 34200,
-    likedByIds: [],
-    reposts: 4820,
-    repostedByIds: [],
-    views: 412000,
-    comments: [],
-    createdAt: Date.now() - 5400_000,
-  },
-  {
-    id: 'seed_post_allx_1',
-    platform: 'allx',
-    authorId: 'npc_soren',
-    authorName: 'Soren',
-    authorHandle: '@soren_officiel',
-    authorAvatar: '/src/assets/images/artist_portrait_electro_1795252245354.jpg',
-    verified: true,
-    isPlayer: false,
-    tag: '#AllStarzCharts',
-    content: 'Qui sort un Album ou une Édition Deluxe ce vendredi ? Le Top 50 Global bouge tellement vite cette semaine.',
-    mediaTone: 'from-sky-500/80 via-cyan-700/80 to-slate-900',
-    likes: 8930,
-    likedByIds: [],
-    reposts: 1410,
-    repostedByIds: [],
-    views: 158000,
-    comments: [],
-    createdAt: Date.now() - 4000_000,
-  },
-  {
-    id: 'seed_post_alltub_1',
-    platform: 'alltub',
-    authorId: 'npc_kaelen',
-    authorName: 'Kaelen',
-    authorHandle: '@kaelen_93',
-    authorAvatar: '/src/assets/images/artist_portrait_urban_1795252245054.jpg',
-    verified: true,
-    isPlayer: false,
-    tag: 'Clip Officiel',
-    title: 'Kaelen — Chronographe (Clip Officiel 4K)',
-    content: 'Réalisé de nuit entre Paris et Tokyo. Merci pour la force sur AllTub.',
-    mediaTone: 'from-rose-700/80 via-slate-900 to-black',
-    attachedSongTitle: 'Chronographe',
-    videoDuration: '03:42',
-    likes: 142000,
-    likedByIds: [],
-    reposts: 9200,
-    repostedByIds: [],
-    views: 1840000,
-    comments: [],
-    createdAt: Date.now() - 8000_000,
-  },
-  {
-    id: 'seed_post_allcloud_1',
-    platform: 'allcloud',
-    authorId: 'npc_milo',
-    authorName: 'Milo Vance',
-    authorHandle: '@milovance',
-    authorAvatar: '/src/assets/images/artist_portrait_electro_1795252245354.jpg',
-    verified: true,
-    isPlayer: false,
-    tag: 'Demo Brute',
-    title: 'Berlin 03h (Maquette Synthé Analogique)',
-    content: 'Premier jet enregistré en direct avant le mastering.',
-    mediaTone: 'from-emerald-500/80 via-teal-700/80 to-slate-900',
-    attachedSongTitle: 'Berlin 03h',
-    videoDuration: '02:51',
-    likes: 4120,
-    likedByIds: [],
-    reposts: 620,
-    repostedByIds: [],
-    views: 38500,
-    comments: [],
-    createdAt: Date.now() - 6200_000,
-  },
-];
-
-const SEED_CHAT_MESSAGES: SharedChatMessage[] = [
-  {
-    id: 'seed_msg_1',
-    roomId: 'room_global',
-    senderId: 'npc_claire',
-    senderName: 'Claire Delacroix',
-    senderHandle: '@claire_mgmt',
-    senderAvatar: '/src/assets/images/artist_portrait_pop_1795252244416.jpg',
-    isAi: true,
-    text: 'Bienvenue dans le salon en direct d’ALL STARZ ! Tous les vrais joueurs connectés peuvent discuter ici et publier sur AllGram, AllTok, AllX et AllTub.',
-    createdAt: Date.now() - 1800_000,
-  },
-];
-
-interface PersistedWorld {
-  players: Record<string, OnlinePlayerProfile>;
-  posts: SharedSocialPost[];
-  chatMessages: SharedChatMessage[];
+interface PlayerArtistSnapshot {
+  playerId: string;
+  stageName: string;
+  genre?: string;
+  avatarUrl?: string;
+  bio?: string;
+  monthlyListeners?: number;
+  fans?: number;
+  totalStreams?: number;
+  fame?: number;
+  reputation?: number;
+  concertsPlayed?: number;
+  topSong?: unknown;
+  songs?: unknown[];
+  updatedAt?: number;
 }
 
-function sanitizeText(input: unknown, maxLen: number): string {
-  if (typeof input !== 'string') return '';
-  return input.replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, maxLen);
+interface SocialComment {
+  id: string;
+  authorName: string;
+  authorHandle?: string;
+  text: string;
+  createdAt?: number;
 }
 
-function sanitizeAvatarUrl(input: unknown): string {
-  if (typeof input !== 'string') return '/src/assets/images/artist_portrait_pop_1795252244416.jpg';
-  const trimmed = input.trim();
-  if (trimmed.startsWith('/src/assets/images/') || trimmed.startsWith('/assets/')) {
-    return trimmed;
-  }
-  return '/src/assets/images/artist_portrait_pop_1795252244416.jpg';
+interface SocialPost {
+  id: string;
+  platform: string;
+  playerId?: string;
+  authorId?: string;
+  authorName: string;
+  authorHandle?: string;
+  authorAvatar?: string;
+  verified?: boolean;
+  isPlayer?: boolean;
+  isWorldPost?: boolean;
+  title?: string;
+  content: string;
+  toneIdx?: number;
+  attachedSongTitle?: string;
+  videoDuration?: string;
+  isShort?: boolean;
+  likes: number;
+  reposts: number;
+  views?: number;
+  comments: SocialComment[];
+  createdAt: number;
 }
 
-function ensureDataDir() {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
+interface ChatMessage {
+  id: string;
+  sender?: string;
+  playerId?: string;
+  senderName?: string;
+  text: string;
+  timeLabel?: string;
+  ts: number;
 }
 
-function loadWorldState(): PersistedWorld {
-  ensureDataDir();
+interface WorldState {
+  artists: Record<string, PlayerArtistSnapshot>;
+  feed: SocialPost[];
+  chatRooms: Record<string, ChatMessage[]>;
+}
+
+const PORT = Number(process.env.PORT || 3000);
+const ROOT_DIR = process.cwd();
+const DATA_DIR = path.join(ROOT_DIR, 'data');
+const DATA_FILE = path.join(DATA_DIR, 'world-state.json');
+
+const MIME_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+function loadWorldState(): WorldState {
   try {
-    if (fs.existsSync(WORLD_FILE)) {
-      const raw = fs.readFileSync(WORLD_FILE, 'utf8');
-      const parsed = JSON.parse(raw) as Partial<PersistedWorld>;
-      return {
-        players: parsed.players && typeof parsed.players === 'object' ? parsed.players : {},
-        posts: Array.isArray(parsed.posts) && parsed.posts.length > 0 ? parsed.posts : [...SEED_POSTS],
-        chatMessages: Array.isArray(parsed.chatMessages) && parsed.chatMessages.length > 0
-          ? parsed.chatMessages
-          : [...SEED_CHAT_MESSAGES],
-      };
+    if (fs.existsSync(DATA_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+      if (parsed && typeof parsed === 'object') {
+        return {
+          artists: parsed.artists && typeof parsed.artists === 'object' ? parsed.artists : {},
+          feed: Array.isArray(parsed.feed) ? parsed.feed : [],
+          chatRooms: parsed.chatRooms && typeof parsed.chatRooms === 'object' ? parsed.chatRooms : {},
+        };
+      }
     }
   } catch (err) {
-    console.warn('World state load fallback to seed:', err);
+    console.error('[AllStarz Multiplayer] Error loading world-state.json:', err);
   }
   return {
-    players: {},
-    posts: [...SEED_POSTS],
-    chatMessages: [...SEED_CHAT_MESSAGES],
+    artists: {},
+    feed: [],
+    chatRooms: {
+      room_global: [],
+      room_collab: [],
+    },
   };
 }
 
-let worldState: PersistedWorld = loadWorldState();
-let saveTimeout: NodeJS.Timeout | null = null;
+let worldState: WorldState = loadWorldState();
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
-function schedulePersistWorld() {
-  if (saveTimeout) clearTimeout(saveTimeout);
-  saveTimeout = setTimeout(() => {
+function schedulePersist(): void {
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
     try {
-      ensureDataDir();
-      const tmpPath = path.join(DATA_DIR, `world-state.${Date.now()}.tmp`);
-      fs.writeFileSync(tmpPath, JSON.stringify(worldState, null, 2), 'utf8');
-      fs.renameSync(tmpPath, WORLD_FILE);
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      fs.writeFileSync(DATA_FILE, JSON.stringify(worldState), 'utf8');
     } catch (err) {
-      console.error('Failed to persist world state:', err);
+      console.error('[AllStarz Multiplayer] Persist failed:', err);
     }
-  }, 250);
+  }, 150);
 }
 
-function getWorldSnapshot(activePlayerIds: Set<string>): WorldSnapshot {
-  const players = Object.values(worldState.players)
-    .map((p) => ({
-      ...p,
-      isOnline: activePlayerIds.has(p.playerId),
-    }))
-    .sort((a, b) => Number(b.isOnline) - Number(a.isOnline) || b.fans - a.fans)
-    .slice(0, 60);
-
+function getWorldSnapshot(onlineCount: number) {
   return {
-    players,
-    posts: worldState.posts.slice(0, 120),
-    chatMessages: worldState.chatMessages.slice(-200),
-    rooms: PUBLIC_ROOMS,
+    artists: Object.values(worldState.artists).slice(0, 60),
+    feed: worldState.feed.slice(0, 120),
+    chatRooms: worldState.chatRooms,
+    onlineCount,
   };
 }
 
-// Gemini AI Server Client
-const geminiApiKey = process.env.GEMINI_API_KEY;
-const geminiAi = geminiApiKey
-  ? new GoogleGenAI({
-      apiKey: geminiApiKey,
-      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-    })
-  : null;
+const server = http.createServer((req, res) => {
+  const rawUrl = (req.url || '/').split('?')[0];
 
-async function startServer() {
-  const app = express();
-  app.use(express.json({ limit: '512kb' }));
+  // API endpoints for initial sync & HTTP fallback
+  if (rawUrl === '/api/health') {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ ok: true, onlineCount: wss.clients.size }));
+    return;
+  }
 
-  const server = http.createServer(app);
-  const wss = new WebSocketServer({ server, path: '/ws' });
+  if (rawUrl === '/api/world/state' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(getWorldSnapshot(wss.clients.size)));
+    return;
+  }
 
-  const clientPlayerMap = new Map<WebSocket, string>();
-
-  function getActivePlayerIds(): Set<string> {
-    const ids = new Set<string>();
-    clientPlayerMap.forEach((pid, ws) => {
-      if (ws.readyState === WebSocket.OPEN && pid) {
-        ids.add(pid);
-      }
+  if (rawUrl.startsWith('/api/world/') && req.method === 'POST') {
+    let body = '';
+    req.on('data', (chunk) => {
+      body += chunk;
+      if (body.length > 512_000) req.destroy();
     });
-    return ids;
-  }
-
-  function broadcastEvent(event: ServerWsEvent) {
-    const encoded = JSON.stringify(event);
-    wss.clients.forEach((client) => {
-      if (client.readyState === WebSocket.OPEN) {
-        client.send(encoded);
-      }
-    });
-  }
-
-  function upsertPlayer(input: {
-    playerId: string;
-    stageName: string;
-    handle?: string;
-    genre: GenreId;
-    avatarUrl?: string;
-    fans: number;
-    monthlyListeners: number;
-    totalStreams?: number;
-    fame?: number;
-    hype?: number;
-    topSongTitle?: string;
-  }): OnlinePlayerProfile | null {
-    const playerId = sanitizeText(input.playerId, 64);
-    const stageName = sanitizeText(input.stageName, 36);
-    if (!playerId || !stageName) return null;
-
-    const cleanHandle =
-      sanitizeText(input.handle, 32) ||
-      `@${stageName.toLowerCase().replace(/[^a-z0-9]/g, '') || 'artiste'}`;
-
-    const profile: OnlinePlayerProfile = {
-      playerId,
-      stageName,
-      handle: cleanHandle.startsWith('@') ? cleanHandle : `@${cleanHandle}`,
-      genre: input.genre || 'pop',
-      avatarUrl: sanitizeAvatarUrl(input.avatarUrl),
-      fans: Math.max(0, Number(input.fans) || 0),
-      monthlyListeners: Math.max(0, Number(input.monthlyListeners) || 0),
-      totalStreams: Math.max(0, Number(input.totalStreams) || 0),
-      fame: Math.min(100, Math.max(0, Number(input.fame) || 0)),
-      hype: Math.min(100, Math.max(0, Number(input.hype) || 0)),
-      verified: (Number(input.fans) || 0) >= 10000,
-      isOnline: true,
-      lastSeenAt: Date.now(),
-      topSongTitle: sanitizeText(input.topSongTitle, 40) || undefined,
-    };
-
-    worldState.players[playerId] = profile;
-    schedulePersistWorld();
-    return profile;
-  }
-
-  function createSharedPost(input: {
-    id?: string;
-    platform: SocialPlatform;
-    authorId: string;
-    authorName: string;
-    authorHandle: string;
-    authorAvatar?: string;
-    verified?: boolean;
-    location?: string;
-    tag?: string;
-    title?: string;
-    content: string;
-    mediaTone?: string;
-    attachedSongTitle?: string;
-    videoDuration?: string;
-    initialLikes?: number;
-  }): SharedSocialPost | null {
-    const validPlatforms: SocialPlatform[] = ['allgram', 'alltok', 'allx', 'alltub', 'allcloud'];
-    if (!validPlatforms.includes(input.platform)) return null;
-
-    const content = sanitizeText(input.content, 300);
-    const title = sanitizeText(input.title, 70);
-    if (!content && !title) return null;
-
-    const id = sanitizeText(input.id, 64) || `post_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
-    if (worldState.posts.some((p) => p.id === id)) {
-      return worldState.posts.find((p) => p.id === id) ?? null;
-    }
-
-    const post: SharedSocialPost = {
-      id,
-      platform: input.platform,
-      authorId: sanitizeText(input.authorId, 64) || 'player_anon',
-      authorName: sanitizeText(input.authorName, 36) || 'Artiste',
-      authorHandle: sanitizeText(input.authorHandle, 34) || '@artiste',
-      authorAvatar: sanitizeAvatarUrl(input.authorAvatar),
-      verified: Boolean(input.verified),
-      isPlayer: true,
-      location: sanitizeText(input.location, 40) || undefined,
-      tag: sanitizeText(input.tag, 32) || undefined,
-      title: title || undefined,
-      content,
-      mediaTone: sanitizeText(input.mediaTone, 80) || 'from-violet-600/80 via-indigo-700/80 to-slate-900',
-      attachedSongTitle: sanitizeText(input.attachedSongTitle, 44) || undefined,
-      videoDuration: sanitizeText(input.videoDuration, 12) || undefined,
-      likes: Math.max(0, Number(input.initialLikes) || 1),
-      likedByIds: [],
-      reposts: 0,
-      repostedByIds: [],
-      views: Math.max(12, (Number(input.initialLikes) || 1) * 14),
-      comments: [],
-      createdAt: Date.now(),
-    };
-
-    worldState.posts = [post, ...worldState.posts].slice(0, 120);
-    schedulePersistWorld();
-    broadcastEvent({ type: 'social:created', payload: post });
-    return post;
-  }
-
-  function createChatMessage(input: {
-    id?: string;
-    roomId: string;
-    senderId: string;
-    senderName: string;
-    senderHandle: string;
-    senderAvatar?: string;
-    text: string;
-  }): SharedChatMessage | null {
-    const roomId = sanitizeText(input.roomId, 140);
-    const text = sanitizeText(input.text, 500);
-    if (!roomId || !text) return null;
-
-    const id = sanitizeText(input.id, 64) || `msg_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
-    if (worldState.chatMessages.some((m) => m.id === id)) {
-      return worldState.chatMessages.find((m) => m.id === id) ?? null;
-    }
-
-    const msg: SharedChatMessage = {
-      id,
-      roomId,
-      senderId: sanitizeText(input.senderId, 64) || 'anon',
-      senderName: sanitizeText(input.senderName, 36) || 'Artiste',
-      senderHandle: sanitizeText(input.senderHandle, 34) || '@artiste',
-      senderAvatar: sanitizeAvatarUrl(input.senderAvatar),
-      text,
-      createdAt: Date.now(),
-    };
-
-    worldState.chatMessages = [...worldState.chatMessages, msg].slice(-250);
-    schedulePersistWorld();
-    broadcastEvent({ type: 'chat:message', payload: msg });
-    return msg;
-  }
-
-  wss.on('connection', (ws) => {
-    ws.send(JSON.stringify({
-      type: 'world:init',
-      payload: getWorldSnapshot(getActivePlayerIds()),
-    } satisfies ServerWsEvent));
-
-    ws.on('message', (raw) => {
+    req.on('end', () => {
       try {
-        const parsed = JSON.parse(raw.toString()) as { type: string; payload?: any };
-        if (!parsed || typeof parsed.type !== 'string') return;
-
-        if (parsed.type === 'player:presence' && parsed.payload) {
-          const profile = upsertPlayer(parsed.payload);
-          if (profile) {
-            clientPlayerMap.set(ws, profile.playerId);
-            broadcastEvent({
-              type: 'players:update',
-              payload: getWorldSnapshot(getActivePlayerIds()).players,
-            });
-          }
-        } else if (parsed.type === 'chat:send' && parsed.payload) {
-          createChatMessage(parsed.payload);
-        } else if (parsed.type === 'social:create' && parsed.payload) {
-          createSharedPost(parsed.payload);
-        } else if (parsed.type === 'social:like' && parsed.payload) {
-          const postId = sanitizeText(parsed.payload.postId, 64);
-          const actorId = sanitizeText(parsed.payload.playerId, 64);
-          if (!postId || !actorId) return;
-          const post = worldState.posts.find((p) => p.id === postId);
-          if (!post) return;
-          const already = post.likedByIds.includes(actorId);
-          post.likedByIds = already
-            ? post.likedByIds.filter((id) => id !== actorId)
-            : [...post.likedByIds, actorId];
-          post.likes = Math.max(0, post.likes + (already ? -1 : 1));
-          schedulePersistWorld();
-          broadcastEvent({ type: 'social:updated', payload: post });
-        } else if (parsed.type === 'social:repost' && parsed.payload) {
-          const postId = sanitizeText(parsed.payload.postId, 64);
-          const actorId = sanitizeText(parsed.payload.playerId, 64);
-          if (!postId || !actorId) return;
-          const post = worldState.posts.find((p) => p.id === postId);
-          if (!post) return;
-          const already = post.repostedByIds.includes(actorId);
-          post.repostedByIds = already
-            ? post.repostedByIds.filter((id) => id !== actorId)
-            : [...post.repostedByIds, actorId];
-          post.reposts = Math.max(0, post.reposts + (already ? -1 : 1));
-          schedulePersistWorld();
-          broadcastEvent({ type: 'social:updated', payload: post });
-        } else if (parsed.type === 'social:comment' && parsed.payload) {
-          const postId = sanitizeText(parsed.payload.postId, 64);
-          const text = sanitizeText(parsed.payload.text, 240);
-          if (!postId || !text) return;
-          const post = worldState.posts.find((p) => p.id === postId);
-          if (!post) return;
-          const commentId =
-            sanitizeText(parsed.payload.commentId, 64) ||
-            `cmt_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-          if (post.comments.some((c) => c.id === commentId)) return;
-          const cmt: SharedComment = {
-            id: commentId,
-            authorId: sanitizeText(parsed.payload.authorId, 64) || 'anon',
-            authorName: sanitizeText(parsed.payload.authorName, 36) || 'Artiste',
-            authorHandle: sanitizeText(parsed.payload.authorHandle, 34) || '@artiste',
-            authorAvatar: sanitizeAvatarUrl(parsed.payload.authorAvatar),
-            text,
-            createdAt: Date.now(),
-          };
-          post.comments = [...post.comments, cmt].slice(-40);
-          schedulePersistWorld();
-          broadcastEvent({ type: 'social:updated', payload: post });
+        const payload = body ? JSON.parse(body) : {};
+        if (rawUrl === '/api/world/sync-artist') handleArtistSync(payload);
+        else if (rawUrl === '/api/world/remove-artist') handleArtistRemove(payload);
+        else if (rawUrl === '/api/world/posts') handlePostCreate(payload);
+        else if (rawUrl === '/api/world/posts/react') handlePostReact(payload);
+        else if (rawUrl === '/api/world/posts/comment') handlePostComment(payload);
+        else if (rawUrl === '/api/world/chat') handleChatSend(payload);
+        else {
+          res.writeHead(404, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Not found' }));
+          return;
         }
-      } catch {
-        // ignore malformed frames
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ ok: true, onlineCount: wss.clients.size }));
+      } catch (_) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Invalid JSON' }));
       }
     });
-
-    ws.on('close', () => {
-      clientPlayerMap.delete(ws);
-      broadcastEvent({
-        type: 'players:update',
-        payload: getWorldSnapshot(getActivePlayerIds()).players,
-      });
-    });
-  });
-
-  // REST Endpoints
-  app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, onlinePlayers: getActivePlayerIds().size });
-  });
-
-  app.get('/api/world/init', (_req, res) => {
-    res.json(getWorldSnapshot(getActivePlayerIds()));
-  });
-
-  app.post('/api/world/presence', (req, res) => {
-    const profile = upsertPlayer(req.body ?? {});
-    if (!profile) {
-      res.status(400).json({ error: 'Profil joueur invalide.' });
-      return;
-    }
-    broadcastEvent({
-      type: 'players:update',
-      payload: getWorldSnapshot(getActivePlayerIds()).players,
-    });
-    res.json({ player: profile });
-  });
-
-  app.post('/api/chat/send', (req, res) => {
-    const msg = createChatMessage(req.body ?? {});
-    if (!msg) {
-      res.status(400).json({ error: 'Message invalide.' });
-      return;
-    }
-    res.json({ message: msg });
-  });
-
-  app.post('/api/social/post', (req, res) => {
-    const post = createSharedPost(req.body ?? {});
-    if (!post) {
-      res.status(400).json({ error: 'Publication invalide.' });
-      return;
-    }
-    res.json({ post });
-  });
-
-  app.post('/api/social/comment', (req, res) => {
-    const postId = sanitizeText(req.body?.postId, 64);
-    const text = sanitizeText(req.body?.text, 240);
-    const post = worldState.posts.find((p) => p.id === postId);
-    if (!post || !text) {
-      res.status(400).json({ error: 'Commentaire invalide.' });
-      return;
-    }
-    const cmt: SharedComment = {
-      id: `cmt_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-      authorId: sanitizeText(req.body?.authorId, 64) || 'anon',
-      authorName: sanitizeText(req.body?.authorName, 36) || 'Artiste',
-      authorHandle: sanitizeText(req.body?.authorHandle, 34) || '@artiste',
-      authorAvatar: sanitizeAvatarUrl(req.body?.authorAvatar),
-      text,
-      createdAt: Date.now(),
-    };
-    post.comments = [...post.comments, cmt].slice(-40);
-    schedulePersistWorld();
-    broadcastEvent({ type: 'social:updated', payload: post });
-    res.json({ post });
-  });
-
-  // Server-side Gemini AI assistant for industry NPCs & dynamic fan/press reactions
-  app.post('/api/ai/chat-reply', async (req, res) => {
-    if (!geminiAi) {
-      res.status(503).json({ error: 'Clé Gemini non configurée sur le serveur.' });
-      return;
-    }
-    const contactName = sanitizeText(req.body?.contactName, 40) || 'Claire Delacroix';
-    const contactRole = sanitizeText(req.body?.contactRole, 50) || 'Conseillère Carrière';
-    const userMessage = sanitizeText(req.body?.userMessage, 320);
-    const artistSummary = sanitizeText(req.body?.artistSummary, 240);
-
-    if (!userMessage) {
-      res.status(400).json({ error: 'Message vide.' });
-      return;
-    }
-
-    try {
-      const response = await geminiAi.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: `Contexte carrière du joueur : ${artistSummary}\nMessage du joueur : "${userMessage}"`,
-        config: {
-          systemInstruction: `Tu incarnes ${contactName} (${contactRole}) dans le jeu de simulation musicale ALL STARZ. Réponds en français naturel, concis (1 à 2 phrases percutantes, maximum 45 mots), réaliste par rapport à l'industrie musicale et aux chiffres fournis.`,
-        },
-      });
-      const reply = sanitizeText(response.text, 360);
-      res.json({ reply: reply || 'Bien reçu ! Continue sur cette lancée en studio.' });
-    } catch (err) {
-      console.error('Gemini chat-reply error:', err);
-      res.status(502).json({ error: 'Erreur du service Gemini IA.' });
-    }
-  });
-
-  app.post('/api/ai/social-react', async (req, res) => {
-    if (!geminiAi) {
-      res.status(503).json({ error: 'Clé Gemini non configurée.' });
-      return;
-    }
-    const postId = sanitizeText(req.body?.postId, 64);
-    const post = worldState.posts.find((p) => p.id === postId);
-    if (!post) {
-      res.status(404).json({ error: 'Post introuvable.' });
-      return;
-    }
-    try {
-      const response = await geminiAi.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: `Plateforme : ${post.platform}\nArtiste : ${post.authorName} (${post.authorHandle})\nContenu : "${post.content}"`,
-        config: {
-          systemInstruction:
-            'Écris un court commentaire de fan ou de média musical en français (max 20 mots) réagissant à cette publication d’artiste. Pas de guillemets superflus.',
-        },
-      });
-      const text = sanitizeText(response.text, 180);
-      if (text) {
-        const aiComment: SharedComment = {
-          id: `ai_cmt_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-          authorId: 'ai_gemini_fan',
-          authorName: 'Rédaction StarFeed',
-          authorHandle: '@starfeed_fr',
-          isAi: true,
-          text,
-          createdAt: Date.now(),
-        };
-        post.comments = [...post.comments, aiComment].slice(-40);
-        schedulePersistWorld();
-        broadcastEvent({ type: 'social:updated', payload: post });
-      }
-      res.json({ post });
-    } catch (err) {
-      console.error('Gemini social-react error:', err);
-      res.status(502).json({ error: 'Erreur du service Gemini IA.' });
-    }
-  });
-
-  // Vite dev middleware or static production serving
-  if (process.env.NODE_ENV !== 'production') {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
-    const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
+    return;
   }
 
-  server.listen(PORT, '0.0.0.0', () => {
-    console.log(`ALL STARZ full-stack server running on http://0.0.0.0:${PORT}`);
+  // Static files
+  let safePath = decodeURIComponent(rawUrl);
+  if (safePath === '/') safePath = '/index.html';
+  const resolved = path.resolve(ROOT_DIR, '.' + safePath);
+  if (!resolved.startsWith(ROOT_DIR)) {
+    res.writeHead(403);
+    res.end('Forbidden');
+    return;
+  }
+
+  let targetFile = resolved;
+  if (!fs.existsSync(targetFile) || fs.statSync(targetFile).isDirectory()) {
+    // Also check public/ fallback (e.g. /assets/aistudio/...)
+    const publicFallback = path.resolve(ROOT_DIR, 'public', '.' + safePath);
+    if (publicFallback.startsWith(path.join(ROOT_DIR, 'public')) && fs.existsSync(publicFallback) && !fs.statSync(publicFallback).isDirectory()) {
+      targetFile = publicFallback;
+    } else if (safePath !== '/index.html' && !path.extname(safePath)) {
+      targetFile = path.join(ROOT_DIR, 'index.html');
+    } else {
+      res.writeHead(404);
+      res.end('Not Found');
+      return;
+    }
+  }
+
+  const ext = path.extname(targetFile).toLowerCase();
+  const mime = MIME_TYPES[ext] || 'application/octet-stream';
+  res.writeHead(200, {
+    'Content-Type': mime,
+    'Cache-Control': 'no-store, no-cache, must-revalidate',
+  });
+  fs.createReadStream(targetFile).pipe(res);
+});
+
+const wss = new WebSocketServer({ server, path: '/ws' });
+
+function broadcastWs(type: string, payload: unknown, exclude?: WebSocket): void {
+  const encoded = JSON.stringify({ type, payload, ts: Date.now() });
+  wss.clients.forEach((client) => {
+    if (client !== exclude && client.readyState === WebSocket.OPEN) {
+      client.send(encoded);
+    }
   });
 }
 
-startServer();
+function handleArtistSync(payload: { artist?: PlayerArtistSnapshot } | PlayerArtistSnapshot, sender?: WebSocket): void {
+  const artist = (payload && 'artist' in payload && payload.artist ? payload.artist : payload) as PlayerArtistSnapshot;
+  if (!artist || typeof artist.playerId !== 'string' || !artist.playerId) return;
+  worldState.artists[artist.playerId] = {
+    playerId: artist.playerId,
+    stageName: String(artist.stageName || 'Artiste').slice(0, 40),
+    genre: artist.genre,
+    avatarUrl: artist.avatarUrl,
+    bio: artist.bio,
+    monthlyListeners: Number(artist.monthlyListeners || 0),
+    fans: Number(artist.fans || 0),
+    totalStreams: Number(artist.totalStreams || 0),
+    fame: Number(artist.fame || 0),
+    reputation: Number(artist.reputation || 50),
+    concertsPlayed: Number(artist.concertsPlayed || 0),
+    topSong: artist.topSong || null,
+    songs: Array.isArray(artist.songs) ? artist.songs.slice(0, 5) : [],
+    updatedAt: Date.now(),
+  };
+  schedulePersist();
+  broadcastWs('artist:synced', { artist: worldState.artists[artist.playerId], onlineCount: wss.clients.size }, sender);
+}
+
+function handleArtistRemove(payload: { playerId?: string }, sender?: WebSocket): void {
+  const playerId = payload && payload.playerId;
+  if (!playerId || !worldState.artists[playerId]) return;
+  delete worldState.artists[playerId];
+  schedulePersist();
+  broadcastWs('artist:removed', { playerId, onlineCount: wss.clients.size }, sender);
+}
+
+function handlePostCreate(payload: { post?: SocialPost } | SocialPost, sender?: WebSocket): void {
+  const post = (payload && 'post' in payload && payload.post ? payload.post : payload) as SocialPost;
+  if (!post || typeof post.id !== 'string' || typeof post.platform !== 'string') return;
+  if (worldState.feed.some((x) => x.id === post.id)) return;
+  const normalized: SocialPost = Object.assign({}, post, {
+    isWorldPost: true,
+    likes: Number(post.likes || 0),
+    reposts: Number(post.reposts || 0),
+    views: Number(post.views || 0),
+    comments: Array.isArray(post.comments) ? post.comments : [],
+    createdAt: Number(post.createdAt || Date.now()),
+  });
+  worldState.feed.unshift(normalized);
+  worldState.feed = worldState.feed.slice(0, 140);
+  schedulePersist();
+  broadcastWs('post:created', { post: normalized }, sender);
+}
+
+function handlePostReact(payload: { postId?: string; field?: string; delta?: number }, sender?: WebSocket): void {
+  if (!payload || !payload.postId || !payload.field) return;
+  const post = worldState.feed.find((x) => x.id === payload.postId);
+  if (!post) return;
+  if (payload.field === 'likes' || payload.field === 'reposts' || payload.field === 'views') {
+    post[payload.field] = Math.max(0, Number(post[payload.field] || 0) + Number(payload.delta || 0));
+    schedulePersist();
+    broadcastWs('post:updated', { postId: post.id, field: payload.field, value: post[payload.field] }, sender);
+  }
+}
+
+function handlePostComment(payload: { postId?: string; comment?: SocialComment }, sender?: WebSocket): void {
+  if (!payload || !payload.postId || !payload.comment || !payload.comment.id) return;
+  const post = worldState.feed.find((x) => x.id === payload.postId);
+  if (!post) return;
+  if (!Array.isArray(post.comments)) post.comments = [];
+  if (!post.comments.some((c) => c.id === payload.comment!.id)) {
+    post.comments.push(payload.comment);
+    schedulePersist();
+    broadcastWs('post:commented', { postId: post.id, comment: payload.comment }, sender);
+  }
+}
+
+function handleChatSend(payload: { roomId?: string; message?: ChatMessage }, sender?: WebSocket): void {
+  const roomId = payload && typeof payload.roomId === 'string' ? payload.roomId.trim() : '';
+  const msg = payload && payload.message;
+  if (!roomId || !msg || !msg.id || typeof msg.text !== 'string' || !msg.text.trim()) return;
+  if (!Array.isArray(worldState.chatRooms[roomId])) {
+    worldState.chatRooms[roomId] = [];
+  }
+  const room = worldState.chatRooms[roomId];
+  if (room.some((m) => m.id === msg.id)) return;
+  const cleanMsg: ChatMessage = {
+    id: msg.id,
+    sender: msg.sender || 'player',
+    playerId: msg.playerId,
+    senderName: String(msg.senderName || 'Artiste').slice(0, 40),
+    text: String(msg.text).trim().slice(0, 400),
+    timeLabel: msg.timeLabel || '',
+    ts: Number(msg.ts || Date.now()),
+  };
+  room.push(cleanMsg);
+  worldState.chatRooms[roomId] = room.slice(-100);
+  schedulePersist();
+  broadcastWs('chat:message', { roomId, message: cleanMsg }, sender);
+}
+
+wss.on('connection', (ws: WebSocket) => {
+  ws.send(JSON.stringify({ type: 'world:init', payload: getWorldSnapshot(wss.clients.size), ts: Date.now() }));
+  broadcastWs('presence:update', { onlineCount: wss.clients.size }, ws);
+
+  ws.on('message', (rawData) => {
+    try {
+      const msg = JSON.parse(String(rawData || '{}'));
+      if (!msg || !msg.type) return;
+      if (msg.type === 'artist:sync') handleArtistSync(msg.payload, ws);
+      else if (msg.type === 'artist:remove') handleArtistRemove(msg.payload, ws);
+      else if (msg.type === 'post:create') handlePostCreate(msg.payload, ws);
+      else if (msg.type === 'post:react') handlePostReact(msg.payload, ws);
+      else if (msg.type === 'post:comment') handlePostComment(msg.payload, ws);
+      else if (msg.type === 'chat:send') handleChatSend(msg.payload, ws);
+      else if (msg.type === 'ping') ws.send(JSON.stringify({ type: 'pong', ts: Date.now() }));
+    } catch (_) {}
+  });
+
+  ws.on('close', () => {
+    broadcastWs('presence:update', { onlineCount: wss.clients.size });
+  });
+});
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`ALL STARZ Multiplayer HTTP + WebSocket server listening on http://0.0.0.0:${PORT}`);
+});
