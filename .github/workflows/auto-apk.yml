@@ -70,20 +70,15 @@ jobs:
           </resources>
           EOF
 
-      - name: Generate Keystore & Build Signed Release APK
+      - name: Restore Keystore & Build Signed Release APK
         working-directory: ./android
         env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          DEVELOPER_NAME: ${{ secrets.DEVELOPER_NAME }}
         run: |
-          keytool -genkey -v -keystore release-key.jks \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -alias "$KEY_ALIAS" \
-            -storepass "$KEYSTORE_PASSWORD" \
-            -keypass "$KEY_PASSWORD" \
-            -dname "$DEVELOPER_NAME"
+          echo "$KEYSTORE_BASE64" | base64 -d > release-key.jks
 
           chmod +x gradlew
           ./gradlew assembleRelease \
@@ -92,10 +87,8 @@ jobs:
             -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
 
-      - name: Upload Release APK & Keystore Artifact
+      - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: All-Starz-v3-Release
-          path: |
-            android/app/build/outputs/apk/release/app-release.apk
-            android/release-key.jks
+          name: All-Starz-Release
+          path: android/app/build/outputs/apk/release/app-release.apk
