@@ -1,63 +1,110 @@
-name: Build Auto APK
+name: Build All Starz Release APK
 
 on:
+  workflow_dispatch:
   push:
-    branches: [ "main" ]
-
-permissions:
-  contents: write
+    branches: [ main ]
 
 jobs:
-  build-android:
+  build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Récupérer le code
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Configurer Node.js
+      - name: Extract project zip
+        run: |
+          ZIP_FILE=$(ls *.zip | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "Aucun fichier zip trouve !"
+            exit 1
+          fi
+          mkdir -p app-src
+          unzip -q "$ZIP_FILE" -d app-src
+          if [ $(ls -A app-src | wc -l) -eq 1 ] && [ -d "app-src/$(ls -A app-src)" ]; then
+            SUBDIR=$(ls -A app-src)
+            mv app-src/"$SUBDIR"/* app-src/
+            mv app-src/"$SUBDIR"/.* app-src/ 2>/dev/null || true
+            rmdir app-src/"$SUBDIR"
+          fi
+
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '20'
 
-      - name: Configurer Java 21
+      - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Installer et préparer le jeu web
+      - name: Install dependencies & Build Web App
+        working-directory: ./app-src
         run: |
           npm install
-          npm run build || true
-          mkdir -p dist
-          cp -r *.html *.js *.css *.json *.ico assets data public dist/ 2>/dev/null || true
+          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/haptics @capacitor/share @capacitor/status-bar @capacitor/app
+          npm run build
 
-      - name: Préparer Capacitor Android
+      - name: Configure Capacitor & Native Android
+        working-directory: ./app-src
         run: |
-          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/haptics @capacitor/share
-          if [ ! -f "capacitor.config.ts" ] && [ ! -f "capacitor.config.json" ]; then
-            npx cap init "All Starz" "com.allstarz.game" --web-dir dist
-          fi
-          if [ ! -d "android" ]; then
-            npx cap add android
-          fi
+          rm -rf android
+          npx cap init "All Starz" "com.allstarz.game" --web-dir=dist || true
+          npx cap add android
           npx cap sync android
 
-      - name: Compiler l'APK Android
-        run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk ../All-Starz.apk
+          mkdir -p android/app/src/main/res/values
+          cat << 'EOF' > android/app/src/main/res/values/styles.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="AppTheme" parent="Theme.AppCompat.NoActionBar">
+                  <item name="colorPrimary">#050508</item>
+                  <item name="colorPrimaryDark">#050508</item>
+                  <item name="colorAccent">#8B5CF6</item>
+                  <item name="android:statusBarColor">#050508</item>
+                  <item name="android:navigationBarColor">#050508</item>
+                  <item name="android:windowLightStatusBar">false</item>
+              </style>
+              <style name="AppTheme.NoActionBar" parent="AppTheme">
+                  <item name="windowActionBar">false</item>
+                  <item name="windowNoTitle">true</item>
+                  <item name="android:background">#050508</item>
+              </style>
+              <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+                  <item name="android:background">#050508</item>
+              </style>
+          </resources>
+          EOF
 
-      - name: Publier l'APK directement sans ZIP
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: latest-apk
-          name: "All Starz (Dernier APK)"
-          files: All-Starz.apk
-          prerelease: false
+      - name: Generate Keystore & Build Signed Release APK
+        working-directory: ./app-src/android
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          DEVELOPER_NAME: ${{ secrets.DEVELOPER_NAME }}
+        run: |
+          keytool -genkey -v -keystore release-key.jks \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -alias "$KEY_ALIAS" \
+            -storepass "$KEYSTORE_PASSWORD" \
+            -keypass "$KEY_PASSWORD" \
+            -dname "$DEVELOPER_NAME"
+
+          chmod +x gradlew
+          ./gradlew assembleRelease \
+            -Pandroid.injected.signing.store.file=$(pwd)/release-key.jks \
+            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+
+      - name: Upload Release APK & Keystore Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: All-Starz-v3-Release
+          path: |
+            app-src/android/app/build/outputs/apk/release/app-release.apk
+            app-src/android/release-key.jks
 
