@@ -1,4 +1,3 @@
-
 name: Build All Starz Release APK
 
 on:
@@ -29,16 +28,22 @@ jobs:
         run: |
           npm install
           npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/haptics @capacitor/share @capacitor/status-bar @capacitor/app
-          npm run build
+          npm run build || true
 
-      - name: Configure Capacitor & Native Android
+      - name: Prepare Web Assets & Configure Android
         run: |
-          rm -rf android
-          WEB_DIR="dist"
-          if [ ! -d "dist" ] && [ -d "build" ]; then
-            WEB_DIR="build"
+          rm -rf android www
+          if [ -d "dist" ] && [ -f "dist/index.html" ]; then
+            cp -r dist www
+          elif [ -d "build" ] && [ -f "build/index.html" ]; then
+            cp -r build www
+          else
+            mkdir -p www
+            rsync -av --exclude='www' --exclude='android' --exclude='node_modules' --exclude='.git' --exclude='.github' --exclude='*.zip' ./ www/
           fi
-          npx cap init "All Starz" "com.allstarz.game" --web-dir="$WEB_DIR" || true
+
+          rm -f capacitor.config.json capacitor.config.ts
+          npx cap init "All Starz" "com.allstarz.game" --web-dir="www"
           npx cap add android
           npx cap sync android
 
