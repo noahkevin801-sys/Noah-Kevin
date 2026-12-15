@@ -1,3 +1,4 @@
+
 name: Build All Starz Release APK
 
 on:
@@ -13,22 +14,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract project zip
-        run: |
-          ZIP_FILE=$(ls *.zip | head -n 1)
-          if [ -z "$ZIP_FILE" ]; then
-            echo "Aucun fichier zip trouve !"
-            exit 1
-          fi
-          mkdir -p app-src
-          unzip -q "$ZIP_FILE" -d app-src
-          if [ $(ls -A app-src | wc -l) -eq 1 ] && [ -d "app-src/$(ls -A app-src)" ]; then
-            SUBDIR=$(ls -A app-src)
-            mv app-src/"$SUBDIR"/* app-src/
-            mv app-src/"$SUBDIR"/.* app-src/ 2>/dev/null || true
-            rmdir app-src/"$SUBDIR"
-          fi
-
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -41,17 +26,19 @@ jobs:
           java-version: '21'
 
       - name: Install dependencies & Build Web App
-        working-directory: ./app-src
         run: |
           npm install
           npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/haptics @capacitor/share @capacitor/status-bar @capacitor/app
           npm run build
 
       - name: Configure Capacitor & Native Android
-        working-directory: ./app-src
         run: |
           rm -rf android
-          npx cap init "All Starz" "com.allstarz.game" --web-dir=dist || true
+          WEB_DIR="dist"
+          if [ ! -d "dist" ] && [ -d "build" ]; then
+            WEB_DIR="build"
+          fi
+          npx cap init "All Starz" "com.allstarz.game" --web-dir="$WEB_DIR" || true
           npx cap add android
           npx cap sync android
 
@@ -79,7 +66,7 @@ jobs:
           EOF
 
       - name: Generate Keystore & Build Signed Release APK
-        working-directory: ./app-src/android
+        working-directory: ./android
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -105,6 +92,5 @@ jobs:
         with:
           name: All-Starz-v3-Release
           path: |
-            app-src/android/app/build/outputs/apk/release/app-release.apk
-            app-src/android/release-key.jks
-
+            android/app/build/outputs/apk/release/app-release.apk
+            android/release-key.jks
