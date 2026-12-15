@@ -47,6 +47,12 @@ jobs:
           npx cap add android
           npx cap sync android
 
+          # Auto-incrementation automatique du versionCode et versionName
+          VERSION_CODE=$((100 + ${{ github.run_number }}))
+          VERSION_NAME="1.0.${{ github.run_number }}"
+          sed -i "s/versionCode [0-9]*/versionCode $VERSION_CODE/" android/app/build.gradle
+          sed -i "s/versionName \".*\"/versionName \"$VERSION_NAME\"/" android/app/build.gradle
+
           mkdir -p android/app/src/main/res/values
           cat << 'EOF' > android/app/src/main/res/values/styles.xml
           <?xml version="1.0" encoding="utf-8"?>
@@ -90,5 +96,5 @@ jobs:
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: All-Starz-Release
+          name: All-Starz-Release-v${{ github.run_number }}
           path: android/app/build/outputs/apk/release/app-release.apk
