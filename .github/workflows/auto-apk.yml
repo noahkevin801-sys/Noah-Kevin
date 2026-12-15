@@ -1,0 +1,101 @@
+name: Build All Starz Release APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install dependencies & Build Web App
+        run: |
+          npm install
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/haptics@6 @capacitor/share@6 @capacitor/status-bar@6
+          npm run build || true
+
+      - name: Prepare Web Assets & Configure Android
+        run: |
+          rm -rf android www
+          if [ -d "dist" ] && [ -f "dist/index.html" ]; then
+            cp -r dist www
+          elif [ -d "build" ] && [ -f "build/index.html" ]; then
+            cp -r build www
+          else
+            mkdir -p www
+            rsync -av --exclude='www' --exclude='android' --exclude='node_modules' --exclude='.git' --exclude='.github' --exclude='*.zip' ./ www/
+          fi
+
+          rm -f capacitor.config.json capacitor.config.ts
+          npx cap init "All Starz" "com.allstarz.game" --web-dir="www"
+          npx cap add android
+          npx cap sync android
+
+          mkdir -p android/app/src/main/res/values
+          cat << 'EOF' > android/app/src/main/res/values/styles.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="AppTheme" parent="Theme.AppCompat.NoActionBar">
+                  <item name="colorPrimary">#050508</item>
+                  <item name="colorPrimaryDark">#050508</item>
+                  <item name="colorAccent">#8B5CF6</item>
+                  <item name="android:statusBarColor">#050508</item>
+                  <item name="android:navigationBarColor">#050508</item>
+                  <item name="android:windowLightStatusBar">false</item>
+              </style>
+              <style name="AppTheme.NoActionBar" parent="AppTheme">
+                  <item name="windowActionBar">false</item>
+                  <item name="windowNoTitle">true</item>
+                  <item name="android:background">#050508</item>
+              </style>
+              <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+                  <item name="android:background">#050508</item>
+              </style>
+          </resources>
+          EOF
+
+      - name: Generate Keystore & Build Signed Release APK
+        working-directory: ./android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          DEVELOPER_NAME: ${{ secrets.DEVELOPER_NAME }}
+        run: |
+          keytool -genkey -v -keystore release-key.jks \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -alias "$KEY_ALIAS" \
+            -storepass "$KEYSTORE_PASSWORD" \
+            -keypass "$KEY_PASSWORD" \
+            -dname "$DEVELOPER_NAME"
+
+          chmod +x gradlew
+          ./gradlew assembleRelease \
+            -Pandroid.injected.signing.store.file=$(pwd)/release-key.jks \
+            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+
+      - name: Upload Release APK & Keystore Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: All-Starz-v3-Release
+          path: |
+            android/app/build/outputs/apk/release/app-release.apk
+            android/release-key.jks
