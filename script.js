@@ -19,7 +19,22 @@
   ];
   const THEME_KEY = 'all_starz_theme_v1';
   const COLOR_THEME_KEY = 'all_starz_color_theme_v1';
+  const UI_STYLE_KEY = 'all_starz_ui_style_v1';
   const PERF_MODE_KEY = 'all_starz_perf_mode_v1';
+  const UI_STYLES = [
+    {
+      id: 'liquid_glass',
+      name: 'Liquid Glass',
+      badge: 'Translucide & Fluide',
+      description: 'Surfaces vitrées, reflets lumineux, profondeur et effets de transparence.',
+    },
+    {
+      id: 'dark_premium',
+      name: 'Dark Premium',
+      badge: 'Sobre & Luxueux',
+      description: 'Noir profond, bleu nuit, gris anthracite opaque, bordures fines et bleu électrique.',
+    },
+  ];
   const COLOR_THEMES = [
     { id: 'royal_purple', name: 'Royal Purple', subtitle: 'Violet impérial & néon', c1: '#9333ea', c2: '#6d28d9', c3: '#c084fc' },
     { id: 'gold_luxury', name: 'Gold Luxury', subtitle: 'Or champagne & prestige', c1: '#d97706', c2: '#b45309', c3: '#fbbf24' },
@@ -949,10 +964,11 @@
   ];
 
   const ALLTIFY_PLAYLISTS = [
-    { id: 'indie_gems', name: 'Découvertes Indé', curator: 'Édito Alltify', genres: 'all', minListeners: 0, minQuality: 48, boost: 1.1, description: 'Vitrine des nouveaux talents indépendants.' },
-    { id: 'hits_fr', name: 'Alltify Hits France', curator: 'Édito Alltify', genres: 'all', minListeners: 1000, minQuality: 55, boost: 1.15, description: 'Les morceaux les plus chauds du moment.' },
-    { id: 'rap_elite', name: 'Rap & Trap Élite', curator: 'Urbain France', genres: ['urban', 'hiphop', 'trap'], minListeners: 2500, minQuality: 60, boost: 1.18, description: 'Sélection phare Rap, Hip-hop et Trap.' },
-    { id: 'electro_club', name: 'Électro & Club Prisme', curator: 'Prisme Nocturne', genres: ['electro', 'pop', 'afrobeat', 'latin'], minListeners: 2000, minQuality: 58, boost: 1.16, description: 'Rotation club, pop et sonorités solaires.' },
+    { id: 'rap_fr', name: 'Rap Français', curator: 'Édito Alltify France', genres: ['urban', 'hiphop', 'trap'], minListeners: 0, minQuality: 45, boost: 1.18, toneIdx: 1, description: 'Les têtes d’affiche et nouveaux talents du rap francophone.' },
+    { id: 'afro_hits', name: 'Afro Hits', curator: 'Alltify Afro', genres: ['afrobeat', 'latin', 'rnb', 'pop'], minListeners: 0, minQuality: 45, boost: 1.16, toneIdx: 4, description: 'Percussions solaires, afro-pop et vibes mondiales.' },
+    { id: 'top50_monde', name: 'Top 50 Monde', curator: 'Alltify Charts', genres: 'all', minListeners: 1500, minQuality: 56, boost: 1.24, toneIdx: 2, description: 'Les 50 titres les plus streamés sur la planète en ce moment.' },
+    { id: 'new_music_friday', name: 'New Music Friday', curator: 'Édito Nouveautés', genres: 'all', minListeners: 0, minQuality: 42, boost: 1.14, toneIdx: 0, description: 'Les meilleures sorties de la semaine sélectionnées chaque vendredi.' },
+    { id: 'electro_club', name: 'Électro & Club Prisme', curator: 'Prisme Nocturne', genres: ['electro', 'pop', 'indie', 'soul'], minListeners: 800, minQuality: 52, boost: 1.15, toneIdx: 3, description: 'Rotation club, synthés nocturnes et sons indie.' },
   ];
 
   function getEligiblePlaylistsForSong(song, state) {
@@ -1389,7 +1405,13 @@
       hashtags: Array.isArray(post.hashtags) ? post.hashtags.slice(0, 8) : [],
       mentions: Array.isArray(post.mentions) ? post.mentions.slice(0, 6) : [],
       location: post.location || '',
+      attachedSongId: post.attachedSongId || '',
       attachedSongTitle: post.attachedSongTitle || '',
+      attachedSongArtist: post.attachedSongArtist || '',
+      attachedSongTone: Number(post.attachedSongTone || 0),
+      attachedSongCover: post.attachedSongCover && String(post.attachedSongCover).length < 40000 ? post.attachedSongCover : '',
+      challengeType: post.challengeType || 'none',
+      videoScene: post.videoScene || '',
       mediaType: post.mediaType || '',
       mediaAspect: post.mediaAspect || '',
       mediaItems: cleanMedia,
@@ -1422,6 +1444,14 @@
       authorAvatar: p.authorAvatar || ARTIST_AVATARS[0].url,
       content: p.content || p.text || '',
       tag: p.tag || (p.postType ? '#' + String(p.postType).replace(/\s+/g, '') : '#' + plat.toUpperCase()),
+      hashtags: Array.isArray(p.hashtags) ? p.hashtags : [],
+      attachedSongId: p.attachedSongId || '',
+      attachedSongTitle: p.attachedSongTitle || '',
+      attachedSongArtist: p.attachedSongArtist || '',
+      attachedSongTone: Number(p.attachedSongTone || 0),
+      attachedSongCover: p.attachedSongCover || '',
+      challengeType: p.challengeType || 'none',
+      videoScene: p.videoScene || '',
       isWorldPost: true,
       isFirebasePost: true,
       isPlayer: !!(safeMyId && p.playerId === safeMyId),
@@ -1449,18 +1479,38 @@
       totalSales: Math.max(0, Number(pl.totalSales || 0)),
       totalStreams: Math.max(0, Number(pl.totalStreams || 0)),
       monthlyListeners: Math.max(0, Number(pl.monthlyListeners || 0)),
+      spotifyFollowers: Math.max(0, Number(pl.spotifyFollowers || 0)),
       cash: Math.round(Number(pl.cash || 0)),
       fame: Math.max(0, Number(pl.fame || 0)),
       popularity: Math.max(0, Number(pl.popularity !== undefined ? pl.popularity : (pl.fame || 0))),
       concertsPlayed: Math.max(0, Number(pl.concertsPlayed || 0)),
+      tourAttendance: Math.max(0, Number(pl.tourAttendance || 0)),
+      bestWeekStreams: Math.max(0, Number(pl.bestWeekStreams || (pl.topSong && pl.topSong.weeklyStreams) || 0)),
+      beefWins: Math.max(0, Number(pl.beefWins || 0)),
+      playerLabelId: pl.playerLabelId || null,
+      ownedLabelId: pl.ownedLabelId || null,
       topSong: pl.topSong || null,
       songs: Array.isArray(pl.songs) ? pl.songs : [],
+      releases: Array.isArray(pl.releases) ? pl.releases : [],
       updatedAt: pl.updatedAt || Date.now(),
     };
   }
 
   const OnlineRTDB = (() => {
-    let cache = { players: [], posts: [], featurings: [], messagesByConv: {} };
+    let cache = {
+      players: [],
+      posts: [],
+      featurings: [],
+      messagesByConv: {},
+      labels: [],
+      labelApplications: [],
+      labelPayouts: [],
+      beefs: [],
+      awards: {},
+      dmInbox: [],
+      artistFollows: {},
+      soundTrends: {},
+    };
     try {
       const raw = localStorage.getItem(ONLINE_RTDB_CACHE_KEY);
       if (raw) {
@@ -1470,6 +1520,14 @@
           if (Array.isArray(parsed.posts)) cache.posts = parsed.posts;
           if (Array.isArray(parsed.featurings)) cache.featurings = parsed.featurings;
           if (parsed.messagesByConv && typeof parsed.messagesByConv === 'object') cache.messagesByConv = parsed.messagesByConv;
+          if (Array.isArray(parsed.labels)) cache.labels = parsed.labels;
+          if (Array.isArray(parsed.labelApplications)) cache.labelApplications = parsed.labelApplications;
+          if (Array.isArray(parsed.labelPayouts)) cache.labelPayouts = parsed.labelPayouts;
+          if (Array.isArray(parsed.beefs)) cache.beefs = parsed.beefs;
+          if (parsed.awards && typeof parsed.awards === 'object') cache.awards = parsed.awards;
+          if (Array.isArray(parsed.dmInbox)) cache.dmInbox = parsed.dmInbox;
+          if (parsed.artistFollows && typeof parsed.artistFollows === 'object') cache.artistFollows = parsed.artistFollows;
+          if (parsed.soundTrends && typeof parsed.soundTrends === 'object') cache.soundTrends = parsed.soundTrends;
         }
       }
     } catch (_) {}
@@ -1489,6 +1547,14 @@
           posts: cache.posts.slice(0, 100),
           featurings: cache.featurings.slice(0, 80),
           messagesByConv: cache.messagesByConv,
+          labels: cache.labels.slice(0, 80),
+          labelApplications: cache.labelApplications.slice(0, 120),
+          labelPayouts: cache.labelPayouts.slice(0, 120),
+          beefs: cache.beefs.slice(0, 60),
+          awards: cache.awards || {},
+          dmInbox: cache.dmInbox.slice(0, 60),
+          artistFollows: cache.artistFollows || {},
+          soundTrends: cache.soundTrends || {},
         }));
       } catch (_) {}
     }
@@ -1516,6 +1582,8 @@
       if (!gameState || !gameState.artist || !gameState.playerId) return;
       const myId = sanitizeRtdbId(gameState.playerId);
       let stateChanged = processAcceptedOnlineFeaturings(gameState);
+      if (processIncomingLabelPayouts(gameState)) stateChanged = true;
+      if (processCompletedBeefs(gameState)) stateChanged = true;
 
       if (!Array.isArray(gameState.onlineNotifiedFeatIds)) gameState.onlineNotifiedFeatIds = [];
       cache.featurings.forEach((f) => {
@@ -1533,9 +1601,44 @@
         stateChanged = true;
       });
 
+      const myLabel = cache.labels.find((l) => l && l.ownerPlayerId === myId);
+      if (!Array.isArray(gameState.onlineNotifiedLabelAppIds)) gameState.onlineNotifiedLabelAppIds = [];
+      if (myLabel) {
+        cache.labelApplications.forEach((app) => {
+          if (!app || app.labelId !== myLabel.id || app.status !== 'pending') return;
+          if (gameState.onlineNotifiedLabelAppIds.includes(app.id)) return;
+          gameState.onlineNotifiedLabelAppIds.push(app.id);
+          if (gameState.onlineNotifiedLabelAppIds.length > 100) gameState.onlineNotifiedLabelAppIds = gameState.onlineNotifiedLabelAppIds.slice(-100);
+          gameState.notifications = addNotification(gameState.notifications || [], {
+            week: gameState.artist.weeksActive || 1,
+            title: `Candidature Label : ${app.applicantName || 'Artiste'}`,
+            message: `${app.applicantName || 'Un artiste'} souhaite signer chez ${myLabel.name}. Ouvre Labels pour répondre !`,
+            category: 'label',
+          });
+          showToast(`${app.applicantName || 'Un artiste'} postule pour ton label !`, 'ok');
+          stateChanged = true;
+        });
+      }
+
+      if (!Array.isArray(gameState.onlineNotifiedBeefIds)) gameState.onlineNotifiedBeefIds = [];
+      const now = Date.now();
+      cache.beefs.forEach((b) => {
+        if (!b || b.targetId !== myId || b.targetDissTitle || now >= (b.endsAt || 0)) return;
+        if (gameState.onlineNotifiedBeefIds.includes(b.id)) return;
+        gameState.onlineNotifiedBeefIds.push(b.id);
+        if (gameState.onlineNotifiedBeefIds.length > 80) gameState.onlineNotifiedBeefIds = gameState.onlineNotifiedBeefIds.slice(-80);
+        gameState.notifications = addNotification(gameState.notifications || [], {
+          week: gameState.artist.weeksActive || 1,
+          title: `Clash lancé contre toi par ${b.challengerName || 'un artiste'} !`,
+          message: `Diss Track : « ${b.challengerDissTitle} ». Réponds sur AllGram ou AllX avant la fin du chrono !`,
+          category: 'social',
+        });
+        showToast(`${b.challengerName || 'Un artiste'} te lance un Clash : « ${b.challengerDissTitle} » !`, 'error');
+        stateChanged = true;
+      });
+
       const myHandle = getAllGramHandle(gameState.artist.stageName).toLowerCase();
       if (!Array.isArray(gameState.onlineNotifiedPostIds)) gameState.onlineNotifiedPostIds = [];
-      const now = Date.now();
       cache.posts.forEach((p) => {
         if (!p || !p.id || p.playerId === myId) return;
         if (gameState.onlineNotifiedPostIds.includes(p.id)) return;
@@ -1571,6 +1674,8 @@
       inboxSubPlayerId = myId;
       unsubInbox = fb.subscribeDmInbox(myId, (items) => {
         if (!gameState || !Array.isArray(items)) return;
+        cache.dmInbox = items.slice();
+        persistCache();
         if (!Array.isArray(gameState.onlineNotifiedMsgIds)) gameState.onlineNotifiedMsgIds = [];
         const ss = ensureSocialState(gameState);
         let changed = false;
@@ -1630,7 +1735,20 @@
       fb.subscribePlayers((list) => {
         cache.players = Array.isArray(list) ? list : [];
         persistCache();
+        if (gameState && gameState.playerId) {
+          const myKey = sanitizeRtdbId(gameState.playerId);
+          const remoteMe = cache.players.find((p) => p && p.playerId === myKey);
+          if (remoteMe && (remoteMe.uiStyle === 'dark_premium' || remoteMe.uiStyle === 'liquid_glass')) {
+            let hasLocalUiStyle = false;
+            try { hasLocalUiStyle = !!localStorage.getItem(UI_STYLE_KEY); } catch (_) {}
+            if (!hasLocalUiStyle && getUiStyle() !== remoteMe.uiStyle) {
+              applyUiStyle(remoteMe.uiStyle, false);
+              saveGame();
+            }
+          }
+        }
         LiveWorldSync.mergeExternalArtists(cache.players.map(normalizeRtdbPlayerForWorld).filter(Boolean));
+        if (gameState) syncOnlineAwards(gameState);
         safeRefreshUi(true);
       });
 
@@ -1649,6 +1767,67 @@
         processIncomingAlerts();
         safeRefreshUi(false);
       });
+
+      if (fb.subscribeLabels) {
+        fb.subscribeLabels((list) => {
+          cache.labels = Array.isArray(list) ? list : [];
+          persistCache();
+          processIncomingAlerts();
+          safeRefreshUi(false);
+        });
+      }
+
+      if (fb.subscribeLabelApplications) {
+        fb.subscribeLabelApplications((list) => {
+          cache.labelApplications = Array.isArray(list) ? list : [];
+          persistCache();
+          processIncomingAlerts();
+          safeRefreshUi(false);
+        });
+      }
+
+      if (fb.subscribeLabelPayouts) {
+        fb.subscribeLabelPayouts((list) => {
+          cache.labelPayouts = Array.isArray(list) ? list : [];
+          persistCache();
+          processIncomingAlerts();
+          safeRefreshUi(false);
+        });
+      }
+
+      if (fb.subscribeBeefs) {
+        fb.subscribeBeefs((list) => {
+          cache.beefs = Array.isArray(list) ? list : [];
+          persistCache();
+          processIncomingAlerts();
+          safeRefreshUi(false);
+        });
+      }
+
+      if (fb.subscribeAwards) {
+        fb.subscribeAwards((obj) => {
+          cache.awards = obj && typeof obj === 'object' ? obj : {};
+          persistCache();
+          safeRefreshUi(false);
+        });
+      }
+
+      if (fb.subscribeArtistFollows) {
+        fb.subscribeArtistFollows((obj) => {
+          cache.artistFollows = obj && typeof obj === 'object' ? obj : {};
+          persistCache();
+          safeRefreshUi(false);
+        });
+      }
+
+      if (fb.subscribeSoundTrends) {
+        fb.subscribeSoundTrends((obj) => {
+          cache.soundTrends = obj && typeof obj === 'object' ? obj : {};
+          persistCache();
+          if (gameState) applyIncomingSoundTrends(gameState);
+          safeRefreshUi(false);
+        });
+      }
 
       ensureRoomSubscription('room_global');
       ensureRoomSubscription('room_collab');
@@ -1675,7 +1854,14 @@
       const totalSales = getArtistTotalSales(state);
       const genreObj = GENRES.find((g) => g.id === a.genre);
       const released = (state.songs || []).filter((s) => s.released).sort((x, y) => (y.weeklyStreams || 0) - (x.weeklyStreams || 0));
-      const sig = `${a.stageName}|${a.genre}|${Math.round(a.fans || 0)}|${totalSales}|${Math.round(a.cash || 0)}|${Math.round(a.totalStreams || 0)}|${released.length}`;
+      const tourAttendance = (state.concerts || []).reduce((acc, c) => acc + Math.max(0, Number(c.attendance || c.ticketsSold || 0)), 0);
+      const bestWeekStreams = released[0] ? Math.max(released[0].weeklyStreams || 0, released[0].bestWeekStreams || 0) : 0;
+      const beefWins = Math.max(0, Number(state.beefWins || 0));
+      const currentUiStyle = state.uiStyle || (a && a.uiStyle) || getUiStyle();
+      const myFollowNode = cache.artistFollows && cache.artistFollows[sanitizeRtdbId(state.playerId)];
+      const spotifyFollowers = Math.max(0, Math.round((a.fans || 0) * 0.72) + Number(myFollowNode && myFollowNode.count || 0));
+      const releasedSig = released.slice(0, 6).map((s) => `${s.id}:${Math.round(s.totalStreams || 0)}:${s.tiktokUses || 0}`).join(',');
+      const sig = `${a.stageName}|${a.genre}|${Math.round(a.fans || 0)}|${totalSales}|${Math.round(a.cash || 0)}|${Math.round(a.totalStreams || 0)}|${released.length}|${releasedSig}|${tourAttendance}|${beefWins}|${a.playerLabelId || ''}|${a.ownedLabelId || ''}|${currentUiStyle}|${spotifyFollowers}`;
       const now = Date.now();
       if (!force && sig === lastSyncSig && now - lastSyncTs < 3500) return;
       lastSyncSig = sig;
@@ -1692,12 +1878,42 @@
         totalSales,
         totalStreams: Math.round(a.totalStreams || 0),
         monthlyListeners: Math.round(a.monthlyListeners || 0),
+        spotifyFollowers,
         cash: Math.round(a.cash || 0),
         fame: Math.round(a.fame || 0),
         popularity: Math.round(a.popularity !== undefined ? a.popularity : (a.fame || 0)),
         concertsPlayed: Math.round(a.concertsPlayed || 0),
-        topSong: released[0] ? { id: released[0].id, title: released[0].title, genre: released[0].genre, weeklyStreams: released[0].weeklyStreams, totalStreams: released[0].totalStreams } : null,
-        songs: released.slice(0, 3).map((s) => ({ id: s.id, title: s.title, genre: s.genre, weeklyStreams: s.weeklyStreams, totalStreams: s.totalStreams })),
+        tourAttendance,
+        bestWeekStreams,
+        beefWins,
+        playerLabelId: a.playerLabelId || null,
+        ownedLabelId: a.ownedLabelId || null,
+        uiStyle: currentUiStyle === 'dark_premium' ? 'dark_premium' : 'liquid_glass',
+        topSong: released[0] ? { id: released[0].id, title: released[0].title, genre: released[0].genre, explicit: !!released[0].explicit, weeklyStreams: released[0].weeklyStreams, totalStreams: released[0].totalStreams } : null,
+        songs: released.slice(0, 16).map((s, idx) => ({
+          id: s.id,
+          title: s.title,
+          genre: s.genre,
+          explicit: !!s.explicit,
+          featuringArtist: s.featuringArtist || '',
+          weeklyStreams: Math.round(s.weeklyStreams || 0),
+          totalStreams: Math.round(s.totalStreams || 0),
+          durationSec: Math.round(s.durationSec || 192),
+          toneIdx: s.toneIdx !== undefined ? s.toneIdx : idx % 6,
+          coverUrl: s.coverUrl && String(s.coverUrl).length < 24000 ? s.coverUrl : '',
+          tiktokUses: Math.max(0, Number(s.tiktokUses || 0)),
+          releaseWeek: s.releaseWeek || 1,
+        })),
+        releases: (state.projects || []).slice(0, 10).map((p, idx) => ({
+          id: p.id,
+          title: p.title,
+          format: p.format || 'album',
+          releaseWeek: p.releaseWeek || 1,
+          totalStreams: Math.round(p.totalStreams || 0),
+          toneIdx: p.toneIdx !== undefined ? p.toneIdx : idx % 6,
+          coverUrl: p.coverUrl && String(p.coverUrl).length < 24000 ? p.coverUrl : '',
+          trackIds: Array.isArray(p.trackIds) ? p.trackIds.slice(0, 20) : [],
+        })),
         updatedAt: now,
       };
 
@@ -1706,7 +1922,10 @@
       ensureInboxSubscription();
 
       const fb = getBridge();
-      if (fb) fb.syncPlayer(payload).catch(() => {});
+      if (fb) {
+        fb.syncPlayer(payload).catch(() => {});
+        syncOnlineAwards(state);
+      }
     }
 
     function publishSocialPostToRtdb(state, post) {
@@ -1809,6 +2028,163 @@
       return f;
     }
 
+    function saveOnlineLabel(labelObj) {
+      if (!labelObj || !labelObj.id) return null;
+      const key = sanitizeRtdbId(labelObj.id);
+      const clean = Object.assign({}, labelObj, { id: key });
+      cache.labels = [clean].concat(cache.labels.filter((l) => l && l.id !== key));
+      persistCache();
+      const fb = getBridge();
+      if (fb && fb.saveLabel) fb.saveLabel(clean).catch(() => {});
+      return clean;
+    }
+
+    function updateOnlineLabel(labelId, patch) {
+      if (!labelId || !patch) return;
+      const key = sanitizeRtdbId(labelId);
+      const target = cache.labels.find((l) => l && l.id === key);
+      if (target) {
+        Object.assign(target, patch);
+        persistCache();
+      }
+      const fb = getBridge();
+      if (fb && fb.updateLabel) fb.updateLabel(key, patch).catch(() => {});
+    }
+
+    function sendLabelApplication(state, labelObj, pitch) {
+      if (!state || !state.artist || !labelObj || !labelObj.id) return null;
+      const now = Date.now();
+      const appObj = {
+        id: 'lapp_' + now + '_' + Math.floor(Math.random() * 9999),
+        labelId: sanitizeRtdbId(labelObj.id),
+        labelName: labelObj.name,
+        ownerPlayerId: sanitizeRtdbId(labelObj.ownerPlayerId),
+        applicantId: sanitizeRtdbId(state.playerId),
+        applicantName: state.artist.stageName,
+        applicantAvatar: state.artist.avatarUrl || ARTIST_AVATARS[0].url,
+        applicantGenre: state.artist.genre || 'pop',
+        applicantFans: Math.round(state.artist.fans || 0),
+        applicantListeners: Math.round(state.artist.monthlyListeners || 0),
+        pitch: String(pitch || 'Prêt à signer et lancer de nouveaux hits ensemble !').slice(0, 140),
+        status: 'pending',
+        createdAt: now,
+      };
+      cache.labelApplications = [appObj].concat(cache.labelApplications);
+      persistCache();
+      const fb = getBridge();
+      if (fb && fb.sendLabelApplication) fb.sendLabelApplication(appObj).catch(() => {});
+      return appObj;
+    }
+
+    function respondLabelApplication(appId, status, labelObj) {
+      const app = cache.labelApplications.find((a) => a && a.id === appId);
+      if (app) {
+        app.status = status;
+        app.respondedAt = Date.now();
+      }
+      const fb = getBridge();
+      if (fb && fb.respondLabelApplication) fb.respondLabelApplication(appId, status).catch(() => {});
+      if (status === 'accepted' && app && labelObj) {
+        const memberObj = {
+          playerId: sanitizeRtdbId(app.applicantId),
+          stageName: app.applicantName || 'Artiste',
+          avatarUrl: app.applicantAvatar || ARTIST_AVATARS[0].url,
+          genre: app.applicantGenre || 'pop',
+          fans: Math.round(app.applicantFans || 0),
+          joinedAt: Date.now(),
+        };
+        if (!labelObj.roster || typeof labelObj.roster !== 'object') labelObj.roster = {};
+        labelObj.roster[memberObj.playerId] = memberObj;
+        if (fb && fb.addLabelRosterMember) fb.addLabelRosterMember(labelObj.id, memberObj).catch(() => {});
+      }
+      persistCache();
+      return app;
+    }
+
+    function pushLabelPayout(payoutObj) {
+      if (!payoutObj || !payoutObj.id) return null;
+      const key = sanitizeRtdbId(payoutObj.id);
+      const clean = Object.assign({}, payoutObj, { id: key });
+      cache.labelPayouts = [clean].concat(cache.labelPayouts.filter((x) => x && x.id !== key)).slice(0, 200);
+      persistCache();
+      const fb = getBridge();
+      if (fb && fb.createLabelPayout) fb.createLabelPayout(clean).catch(() => {});
+      return clean;
+    }
+
+    function createBeef(state, targetPlayer, dissTitle, punchline) {
+      if (!state || !state.artist || !targetPlayer) return null;
+      const now = Date.now();
+      const targetId = sanitizeRtdbId(targetPlayer.playerId || targetPlayer.id);
+      const beef = {
+        id: 'beef_' + now + '_' + Math.floor(Math.random() * 9999),
+        challengerId: sanitizeRtdbId(state.playerId),
+        challengerName: state.artist.stageName,
+        challengerAvatar: state.artist.avatarUrl || ARTIST_AVATARS[0].url,
+        challengerDissTitle: String(dissTitle || '').trim().slice(0, 64),
+        challengerPunchline: String(punchline || '').trim().slice(0, 160),
+        targetId,
+        targetName: targetPlayer.stageName || targetPlayer.name || 'Artiste',
+        targetAvatar: targetPlayer.avatarUrl || ARTIST_AVATARS[0].url,
+        targetDissTitle: '',
+        targetPunchline: '',
+        status: 'open',
+        votesA: 0,
+        votesB: 0,
+        voters: {},
+        createdAt: now,
+        endsAt: now + 10 * 60 * 1000,
+      };
+      cache.beefs = [beef].concat(cache.beefs);
+      persistCache();
+      const fb = getBridge();
+      if (fb && fb.createBeef) fb.createBeef(beef).catch(() => {});
+      return beef;
+    }
+
+    function respondBeef(beefId, dissTitle, punchline) {
+      const b = cache.beefs.find((x) => x && x.id === beefId);
+      if (b) {
+        b.targetDissTitle = String(dissTitle || '').trim().slice(0, 64);
+        b.targetPunchline = String(punchline || '').trim().slice(0, 160);
+        b.status = 'active';
+        b.respondedAt = Date.now();
+        persistCache();
+      }
+      const fb = getBridge();
+      if (fb && fb.respondBeef) fb.respondBeef(beefId, dissTitle, punchline).catch(() => {});
+      return b;
+    }
+
+    function voteBeef(state, beefId, side) {
+      if (!state || !state.playerId || !beefId || (side !== 'A' && side !== 'B')) return;
+      const uKey = sanitizeRtdbId(state.playerId);
+      const b = cache.beefs.find((x) => x && x.id === beefId);
+      if (b) {
+        if (!b.voters || typeof b.voters !== 'object') b.voters = {};
+        const prev = b.voters[uKey];
+        if (prev !== side) {
+          if (prev === 'A') b.votesA = Math.max(0, Number(b.votesA || 0) - 1);
+          if (prev === 'B') b.votesB = Math.max(0, Number(b.votesB || 0) - 1);
+          b.voters[uKey] = side;
+          if (side === 'A') b.votesA = Math.max(0, Number(b.votesA || 0) + 1);
+          if (side === 'B') b.votesB = Math.max(0, Number(b.votesB || 0) + 1);
+          persistCache();
+        }
+      }
+      const fb = getBridge();
+      if (fb && fb.voteBeef) fb.voteBeef(beefId, uKey, side).catch(() => {});
+    }
+
+    function setAwardHolder(awardKey, holderObj) {
+      if (!awardKey || !holderObj) return;
+      if (!cache.awards || typeof cache.awards !== 'object') cache.awards = {};
+      cache.awards[awardKey] = holderObj;
+      persistCache();
+      const fb = getBridge();
+      if (fb && fb.setAwardHolder) fb.setAwardHolder(awardKey, holderObj).catch(() => {});
+    }
+
     function sendRoomOrDmMessage(state, roomId, msgObj, toPlayerId, toName) {
       if (!state || !state.artist || !roomId || !msgObj) return;
       const key = sanitizeRtdbId(roomId);
@@ -1834,6 +2210,63 @@
       if (fb) fb.sendPrivateMessage(key, payload).catch(() => {});
     }
 
+    function toggleArtistFollow(state, targetId, doFollow) {
+      if (!state || !state.playerId || !targetId) return;
+      const tKey = sanitizeRtdbId(targetId);
+      const fKey = sanitizeRtdbId(state.playerId);
+      if (!cache.artistFollows || typeof cache.artistFollows !== 'object') cache.artistFollows = {};
+      const cur = cache.artistFollows[tKey] && typeof cache.artistFollows[tKey] === 'object'
+        ? Object.assign({}, cache.artistFollows[tKey])
+        : { count: 0, followers: {} };
+      const followers = cur.followers && typeof cur.followers === 'object' ? Object.assign({}, cur.followers) : {};
+      if (doFollow) {
+        if (!followers[fKey]) {
+          followers[fKey] = true;
+          cur.count = Math.max(0, Number(cur.count || 0) + 1);
+        }
+      } else if (followers[fKey]) {
+        delete followers[fKey];
+        cur.count = Math.max(0, Number(cur.count || 0) - 1);
+      }
+      cur.followers = followers;
+      cur.updatedAt = Date.now();
+      cache.artistFollows[tKey] = cur;
+      persistCache();
+      const fb = getBridge();
+      if (fb && fb.toggleArtistFollow) fb.toggleArtistFollow(tKey, fKey, !!doFollow).catch(() => {});
+    }
+
+    function getArtistFollowInfo(targetId, myPlayerId) {
+      const tKey = sanitizeRtdbId(targetId);
+      const node = cache.artistFollows && cache.artistFollows[tKey];
+      const fKey = myPlayerId ? sanitizeRtdbId(myPlayerId) : '';
+      const followers = node && node.followers && typeof node.followers === 'object' ? node.followers : {};
+      return {
+        count: Math.max(0, Number(node && node.count || 0)),
+        isFollowing: !!(fKey && followers[fKey]),
+      };
+    }
+
+    function boostSoundVirality(soundKey, metaObj) {
+      if (!soundKey) return;
+      const sKey = sanitizeRtdbId(soundKey);
+      if (!cache.soundTrends || typeof cache.soundTrends !== 'object') cache.soundTrends = {};
+      const cur = cache.soundTrends[sKey] && typeof cache.soundTrends[sKey] === 'object'
+        ? Object.assign({}, cache.soundTrends[sKey])
+        : { uses: 0, challengeCount: 0, streamBoost: 0 };
+      cur.uses = Math.max(0, Number(cur.uses || 0) + Math.max(1, Number(metaObj && metaObj.uses || 1)));
+      if (metaObj && metaObj.isChallenge) cur.challengeCount = Math.max(0, Number(cur.challengeCount || 0) + 1);
+      cur.streamBoost = Math.max(0, Number(cur.streamBoost || 0) + Math.max(0, Number(metaObj && metaObj.streamBoost || 0)));
+      if (metaObj && metaObj.songTitle) cur.songTitle = metaObj.songTitle;
+      if (metaObj && metaObj.artistId) cur.artistId = sanitizeRtdbId(metaObj.artistId);
+      if (metaObj && metaObj.songId) cur.songId = metaObj.songId;
+      cur.lastUsedAt = Date.now();
+      cache.soundTrends[sKey] = cur;
+      persistCache();
+      const fb = getBridge();
+      if (fb && fb.boostSoundVirality) fb.boostSoundVirality(sKey, metaObj).catch(() => {});
+    }
+
     return {
       init() {
         if (cache.players.length > 0) LiveWorldSync.mergeExternalArtists(cache.players.map(normalizeRtdbPlayerForWorld).filter(Boolean));
@@ -1845,6 +2278,17 @@
       getPlayers() { return cache.players.slice(); },
       getPosts() { return cache.posts.slice(); },
       getFeaturings() { return cache.featurings.slice(); },
+      getLabels() { return cache.labels.slice(); },
+      getLabelApplications() { return cache.labelApplications.slice(); },
+      getLabelPayouts() { return cache.labelPayouts.slice(); },
+      getBeefs() { return cache.beefs.slice(); },
+      getAwards() { return cache.awards || {}; },
+      getDmInbox() { return cache.dmInbox.slice(); },
+      getArtistFollows() { return cache.artistFollows || {}; },
+      getArtistFollowInfo,
+      toggleArtistFollow,
+      getSoundTrends() { return cache.soundTrends || {}; },
+      boostSoundVirality,
       ensureRoomSubscription,
       getRoomMessages(roomId) {
         if (!roomId) return [];
@@ -1859,9 +2303,986 @@
       addCommentToPost,
       sendFeaturing,
       respondFeaturing,
+      saveOnlineLabel,
+      updateOnlineLabel,
+      sendLabelApplication,
+      respondLabelApplication,
+      pushLabelPayout,
+      createBeef,
+      respondBeef,
+      voteBeef,
+      setAwardHolder,
       sendRoomOrDmMessage,
     };
   })();
+
+  /* ==========================================================================
+   * 1B-AUDIO. WEB AUDIO API MUSIC PREVIEW & STREAM SYNTHESIS ENGINE
+   * ========================================================================== */
+  const StarzAudioEngine = (() => {
+    let ctx = null;
+    let masterGain = null;
+    let loopTimer = null;
+    let progressTimer = null;
+    let currentTrack = null;
+    let playing = false;
+    let muted = false;
+    let stepIdx = 0;
+    let startedAtMs = 0;
+    let pausedElapsedSec = 0;
+    let durationSec = 192;
+
+    function ensureContext() {
+      if (typeof window === 'undefined') return null;
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      if (!ctx) {
+        try {
+          ctx = new Ctx();
+          masterGain = ctx.createGain();
+          masterGain.gain.value = muted ? 0 : 0.24;
+          masterGain.connect(ctx.destination);
+        } catch (_) {
+          return null;
+        }
+      }
+      if (ctx && ctx.state === 'suspended') {
+        try { ctx.resume().catch(() => {}); } catch (_) {}
+      }
+      if (masterGain && ctx) {
+        try { masterGain.gain.setValueAtTime(muted ? 0 : 0.24, ctx.currentTime); } catch (_) {}
+      }
+      return ctx;
+    }
+
+    function hashString(str) {
+      let h = 2166136261;
+      const s = String(str || 'allstarz');
+      for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    }
+
+    function midiToFreq(midi) {
+      return 440 * Math.pow(2, (midi - 69) / 12);
+    }
+
+    function getGenreProfile(genre, seedHash) {
+      const g = String(genre || 'pop').toLowerCase();
+      const scales = [
+        [0, 2, 4, 7, 9],      // Pentatonic major
+        [0, 3, 5, 7, 10],     // Minor pentatonic
+        [0, 2, 3, 7, 8],      // Dark minor / trap
+        [0, 4, 7, 11, 14],    // Dreamy maj7
+      ];
+      if (g === 'trap' || g === 'urban' || g === 'hiphop') {
+        return { bpm: 94 + (seedHash % 20), root: 45 + (seedHash % 7), scale: scales[1 + (seedHash % 2)], wave: 'triangle', bassWave: 'sine', bounce: 'trap' };
+      }
+      if (g === 'afrobeat' || g === 'latin') {
+        return { bpm: 106 + (seedHash % 14), root: 50 + (seedHash % 6), scale: scales[0], wave: 'sine', bassWave: 'triangle', bounce: 'afro' };
+      }
+      if (g === 'electro') {
+        return { bpm: 122 + (seedHash % 10), root: 48 + (seedHash % 7), scale: scales[3], wave: 'sawtooth', bassWave: 'sawtooth', bounce: 'four' };
+      }
+      if (g === 'rnb' || g === 'soul') {
+        return { bpm: 84 + (seedHash % 14), root: 47 + (seedHash % 6), scale: scales[3], wave: 'sine', bassWave: 'sine', bounce: 'rnb' };
+      }
+      return { bpm: 110 + (seedHash % 16), root: 48 + (seedHash % 8), scale: scales[seedHash % 2], wave: 'triangle', bassWave: 'sine', bounce: 'pop' };
+    }
+
+    function triggerNote(freq, dur, type, gainPeak, filterHz) {
+      if (!ctx || !masterGain || muted) return;
+      try {
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const filt = ctx.createBiquadFilter();
+        osc.type = type || 'triangle';
+        osc.frequency.setValueAtTime(freq, now);
+        filt.type = 'lowpass';
+        filt.frequency.setValueAtTime(filterHz || 1900, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(Math.max(0.005, gainPeak), now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        osc.connect(filt);
+        filt.connect(gain);
+        gain.connect(masterGain);
+        osc.start(now);
+        osc.stop(now + dur + 0.03);
+      } catch (_) {}
+    }
+
+    function triggerKick(isHard) {
+      if (!ctx || !masterGain || muted) return;
+      try {
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(isHard ? 145 : 120, now);
+        osc.frequency.exponentialRampToValueAtTime(38, now + 0.14);
+        gain.gain.setValueAtTime(isHard ? 0.55 : 0.42, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        osc.connect(gain);
+        gain.connect(masterGain);
+        osc.start(now);
+        osc.stop(now + 0.2);
+      } catch (_) {}
+    }
+
+    function triggerHat(isSnare) {
+      if (!ctx || !masterGain || muted) return;
+      try {
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(isSnare ? 340 : 4200, now);
+        osc.frequency.exponentialRampToValueAtTime(isSnare ? 130 : 2800, now + (isSnare ? 0.08 : 0.03));
+        gain.gain.setValueAtTime(isSnare ? 0.12 : 0.05, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + (isSnare ? 0.1 : 0.035));
+        osc.connect(gain);
+        gain.connect(masterGain);
+        osc.start(now);
+        osc.stop(now + 0.12);
+      } catch (_) {}
+    }
+
+    function scheduleTick() {
+      if (!playing || !currentTrack) return;
+      const seedHash = hashString((currentTrack.id || '') + '|' + (currentTrack.title || '') + '|' + (currentTrack.seed || 0));
+      const prof = getGenreProfile(currentTrack.genre, seedHash);
+      const barStep = stepIdx % 16;
+      const chordIdx = Math.floor((stepIdx / 16) % 4);
+      const chordOffsets = [0, 5, 7, 3];
+      const rootMidi = prof.root + chordOffsets[(chordIdx + (seedHash % 4)) % 4];
+
+      if (prof.bounce === 'four') {
+        if (barStep % 4 === 0) triggerKick(true);
+        if (barStep % 4 === 2) triggerHat(false);
+        if (barStep === 4 || barStep === 12) triggerHat(true);
+      } else if (prof.bounce === 'trap') {
+        if (barStep === 0 || barStep === 6 || barStep === 10) triggerKick(true);
+        if (barStep === 4 || barStep === 12) triggerHat(true);
+        if (barStep % 2 === 0 || (seedHash % 3 === 0 && barStep === 11)) triggerHat(false);
+      } else if (prof.bounce === 'afro') {
+        if (barStep === 0 || barStep === 6 || barStep === 12) triggerKick(false);
+        if (barStep === 3 || barStep === 10 || barStep === 14) triggerHat(true);
+        if (barStep % 2 === 1) triggerHat(false);
+      } else {
+        if (barStep === 0 || barStep === 8 || (barStep === 10 && seedHash % 2 === 0)) triggerKick(false);
+        if (barStep === 4 || barStep === 12) triggerHat(true);
+        if (barStep % 2 === 0) triggerHat(false);
+      }
+
+      if (barStep === 0 || barStep === 8) {
+        triggerNote(midiToFreq(rootMidi - 12), 0.36, prof.bassWave, 0.28, 420);
+      }
+      if (barStep === 0 || (prof.bounce === 'afro' && barStep === 6)) {
+        triggerNote(midiToFreq(rootMidi + 12), 0.45, 'sine', 0.11, 1400);
+        triggerNote(midiToFreq(rootMidi + 12 + prof.scale[1]), 0.45, 'sine', 0.08, 1400);
+        triggerNote(midiToFreq(rootMidi + 12 + prof.scale[2]), 0.45, 'sine', 0.08, 1400);
+      }
+      if (barStep % 2 === 0 && (((seedHash >> (barStep % 8)) & 1) === 1 || barStep === 2 || barStep === 10)) {
+        const noteStep = prof.scale[(barStep + chordIdx + seedHash) % prof.scale.length];
+        triggerNote(midiToFreq(rootMidi + 24 + noteStep), 0.24, prof.wave, 0.11, 2400);
+      }
+      stepIdx += 1;
+    }
+
+    function getElapsedSec() {
+      if (!playing) return Math.min(durationSec, pausedElapsedSec);
+      const delta = (Date.now() - startedAtMs) / 1000;
+      const raw = pausedElapsedSec + Math.max(0, delta);
+      if (durationSec <= 0) return 0;
+      return raw % durationSec;
+    }
+
+    function updateProgressDom() {
+      const elapsed = getElapsedSec();
+      const dur = Math.max(1, durationSec);
+      const pct = Math.min(100, Math.max(0, (elapsed / dur) * 100));
+      const miniFill = document.getElementById('alltify-mini-progress-fill');
+      if (miniFill) miniFill.style.width = pct.toFixed(2) + '%';
+      const fullFill = document.getElementById('alltify-full-progress-fill');
+      if (fullFill) fullFill.style.width = pct.toFixed(2) + '%';
+      const fullTime = document.getElementById('alltify-full-elapsed');
+      if (fullTime) fullTime.textContent = formatDurationSec(Math.floor(elapsed));
+      const tokFill = document.getElementById('alltok-video-progress-fill');
+      if (tokFill && currentTrack && currentTrack.mode === 'tiktok') {
+        const tokDur = Math.max(12, Math.min(35, Number(currentTrack.durationSec) || 18));
+        const tokPct = ((elapsed % tokDur) / tokDur) * 100;
+        tokFill.style.width = tokPct.toFixed(2) + '%';
+      }
+    }
+
+    function startTimers() {
+      if (loopTimer) clearInterval(loopTimer);
+      if (progressTimer) clearInterval(progressTimer);
+      const seedHash = hashString((currentTrack && currentTrack.id) || 'allstarz');
+      const prof = getGenreProfile(currentTrack && currentTrack.genre, seedHash);
+      const stepMs = Math.max(115, Math.round((60000 / prof.bpm) / 4));
+      scheduleTick();
+      loopTimer = setInterval(scheduleTick, stepMs);
+      progressTimer = setInterval(updateProgressDom, 220);
+      updateProgressDom();
+    }
+
+    function stopTimers() {
+      if (loopTimer) { clearInterval(loopTimer); loopTimer = null; }
+      if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+    }
+
+    return {
+      play(trackObj) {
+        if (!trackObj) return;
+        const sameTrack = currentTrack && currentTrack.id === trackObj.id && currentTrack.mode === trackObj.mode;
+        currentTrack = Object.assign({}, trackObj);
+        durationSec = Math.max(15, Number(trackObj.durationSec) || (trackObj.mode === 'tiktok' ? 18 : 192));
+        if (!sameTrack) {
+          pausedElapsedSec = 0;
+          stepIdx = 0;
+        }
+        muted = !!trackObj.muted;
+        ensureContext();
+        playing = true;
+        startedAtMs = Date.now();
+        startTimers();
+        if (window.StarzAnimations) {
+          window.StarzAnimations.updateAudioBridge({ playing: true, mode: currentTrack.mode || 'music', genre: currentTrack.genre || 'pop', seed: currentTrack.seed || 0 });
+        }
+      },
+      pause() {
+        if (playing) {
+          pausedElapsedSec = getElapsedSec();
+          playing = false;
+        }
+        stopTimers();
+        updateProgressDom();
+        if (window.StarzAnimations) {
+          window.StarzAnimations.updateAudioBridge({ playing: false });
+        }
+      },
+      resume() {
+        if (!currentTrack) return;
+        ensureContext();
+        playing = true;
+        startedAtMs = Date.now();
+        startTimers();
+        if (window.StarzAnimations) {
+          window.StarzAnimations.updateAudioBridge({ playing: true, mode: currentTrack.mode || 'music', genre: currentTrack.genre || 'pop', seed: currentTrack.seed || 0 });
+        }
+      },
+      stop() {
+        playing = false;
+        pausedElapsedSec = 0;
+        stopTimers();
+        updateProgressDom();
+        if (window.StarzAnimations) {
+          window.StarzAnimations.updateAudioBridge({ playing: false });
+        }
+      },
+      setMuted(nextMuted) {
+        muted = !!nextMuted;
+        if (!muted) ensureContext();
+        if (masterGain && ctx) {
+          try { masterGain.gain.setValueAtTime(muted ? 0 : 0.24, ctx.currentTime); } catch (_) {}
+        }
+      },
+      seekRatio(ratio) {
+        const r = Math.max(0, Math.min(1, Number(ratio) || 0));
+        pausedElapsedSec = Math.round(r * durationSec);
+        startedAtMs = Date.now();
+        updateProgressDom();
+      },
+      getProgress() {
+        const el = getElapsedSec();
+        return {
+          playing,
+          muted,
+          elapsedSec: Math.floor(el),
+          durationSec,
+          pct: durationSec > 0 ? Math.min(100, (el / durationSec) * 100) : 0,
+          trackId: currentTrack ? currentTrack.id : null,
+          mode: currentTrack ? currentTrack.mode : null,
+        };
+      },
+    };
+  })();
+
+  /* ==========================================================================
+   * 1B-VIRAL. TIKTOK SOUND VIRALITY -> SPOTIFY STREAM SURGE
+   * ========================================================================== */
+  function getSoundTrendKey(artistIdOrName, songTitle) {
+    return sanitizeRtdbId(String(artistIdOrName || 'starz') + '__' + String(songTitle || 'sound').toLowerCase().trim());
+  }
+
+  function applyTikTokSoundVirality(state, opts) {
+    if (!state || !state.artist) return { boosted: false, streamGain: 0, usesAdded: 0, songTitle: '' };
+    const options = opts || {};
+    const cType = options.challengeType || 'teaser';
+    const isChallenge = cType === 'dance' || cType === 'teaser';
+    const usesAdded = cType === 'dance' ? (24 + Math.floor(Math.random() * 48)) : cType === 'teaser' ? (10 + Math.floor(Math.random() * 22)) : (4 + Math.floor(Math.random() * 8));
+    const targetTitle = String(options.songTitle || '').trim();
+    const targetSongId = String(options.songId || '').trim();
+    const myPid = sanitizeRtdbId(state.playerId || 'player');
+
+    let song = null;
+    if (targetSongId) {
+      song = (state.songs || []).find((s) => s.released && s.id === targetSongId);
+    }
+    if (!song && targetTitle) {
+      song = (state.songs || []).find((s) => s.released && s.title.toLowerCase() === targetTitle.toLowerCase());
+    }
+    if (!song && !options.remoteOnly) {
+      song = (state.songs || []).find((s) => s.released);
+    }
+
+    if (song) {
+      song.tiktokUses = Math.max(0, Number(song.tiktokUses || 0)) + usesAdded;
+      song.tiktokVirality = clamp(Math.round(Number(song.tiktokVirality || 0) + (cType === 'dance' ? 18 : cType === 'teaser' ? 11 : 5)), 0, 100);
+      song.viralBoostWeeks = Math.max(Number(song.viralBoostWeeks || 0), cType === 'dance' ? 3 : 2);
+      const baseWeekly = Math.max(240, Number(song.weeklyStreams || 0));
+      const rate = cType === 'dance' ? 0.24 : cType === 'teaser' ? 0.14 : 0.06;
+      const streamGain = Math.max(120, Math.round(baseWeekly * rate + usesAdded * 18));
+      song.weeklyStreams += streamGain;
+      song.dailyStreams = Math.max(15, Math.round(song.weeklyStreams / 7));
+      song.totalStreams += streamGain;
+      song.bestWeekStreams = Math.max(Number(song.bestWeekStreams || 0), song.weeklyStreams);
+      song.certification = computeCertification(song.totalStreams);
+      state.artist.totalStreams += streamGain;
+      state.artist.monthlyListeners = Math.max(Number(state.artist.monthlyListeners || 0), Math.round((state.artist.fans || 0) * 1.25 + streamGain * 0.65));
+
+      const sKey = getSoundTrendKey(myPid, song.title);
+      if (!state.claimedSoundTrendBoosts || typeof state.claimedSoundTrendBoosts !== 'object') state.claimedSoundTrendBoosts = {};
+      state.claimedSoundTrendBoosts[sKey] = Math.max(0, Number(state.claimedSoundTrendBoosts[sKey] || 0)) + streamGain;
+      OnlineRTDB.boostSoundVirality(sKey, {
+        uses: usesAdded,
+        isChallenge,
+        streamBoost: streamGain,
+        songTitle: song.title,
+        songId: song.id,
+        artistId: myPid,
+      });
+      recalculateCharts(state);
+      return { boosted: true, streamGain, usesAdded, songTitle: song.title, songId: song.id };
+    }
+
+    if (targetTitle) {
+      const remoteArtistId = options.artistId || 'world';
+      const sKey = getSoundTrendKey(remoteArtistId, targetTitle);
+      const remoteBoost = cType === 'dance' ? 950 : cType === 'teaser' ? 480 : 180;
+      OnlineRTDB.boostSoundVirality(sKey, {
+        uses: usesAdded,
+        isChallenge,
+        streamBoost: remoteBoost,
+        songTitle: targetTitle,
+        songId: targetSongId || '',
+        artistId: remoteArtistId,
+      });
+      return { boosted: true, streamGain: remoteBoost, usesAdded, songTitle: targetTitle, isRemote: true };
+    }
+    return { boosted: false, streamGain: 0, usesAdded: 0, songTitle: '' };
+  }
+
+  function applyIncomingSoundTrends(state) {
+    if (!state || !state.artist || !state.playerId) return false;
+    const trends = OnlineRTDB.getSoundTrends ? OnlineRTDB.getSoundTrends() : {};
+    const myPid = sanitizeRtdbId(state.playerId);
+    if (!state.claimedSoundTrendBoosts || typeof state.claimedSoundTrendBoosts !== 'object') state.claimedSoundTrendBoosts = {};
+    let changed = false;
+    Object.keys(trends).forEach((sKey) => {
+      const tr = trends[sKey];
+      if (!tr || tr.artistId !== myPid) return;
+      const totalRemote = Math.max(0, Number(tr.streamBoost || 0));
+      const claimed = Math.max(0, Number(state.claimedSoundTrendBoosts[sKey] || 0));
+      if (totalRemote > claimed) {
+        const diff = totalRemote - claimed;
+        const song = (state.songs || []).find((s) => s.released && ((tr.songId && s.id === tr.songId) || (tr.songTitle && s.title.toLowerCase() === String(tr.songTitle).toLowerCase())));
+        state.claimedSoundTrendBoosts[sKey] = totalRemote;
+        if (song) {
+          song.weeklyStreams += diff;
+          song.dailyStreams = Math.max(12, Math.round(song.weeklyStreams / 7));
+          song.totalStreams += diff;
+          song.tiktokUses = Math.max(Number(song.tiktokUses || 0), Number(tr.uses || 0));
+          song.tiktokVirality = clamp(Math.round(Number(song.tiktokVirality || 0) + 12), 0, 100);
+          song.viralBoostWeeks = Math.max(Number(song.viralBoostWeeks || 0), 2);
+          song.certification = computeCertification(song.totalStreams);
+          state.artist.totalStreams += diff;
+          state.artist.monthlyListeners += Math.round(diff * 0.45);
+          state.notifications = addNotification(state.notifications || [], {
+            week: state.artist.weeksActive || 1,
+            title: `Buzz AllTok : « ${song.title} » décolle !`,
+            message: `Un joueur ou fan a repris ton son sur AllTok (+${formatFullNumber(diff)} écoutes sur Alltify).`,
+            category: 'social',
+          });
+          showToast(`Ton son « ${song.title} » cartonne sur AllTok (+${formatCompactNumber(diff)} streams Alltify) !`, 'ok');
+          changed = true;
+        }
+      }
+    });
+    if (changed) {
+      recalculateCharts(state);
+      saveGame();
+    }
+    return changed;
+  }
+
+  /* ==========================================================================
+   * 1C. MULTIPLAYER LABELS, CLASHES (BEEFS), AWARDS & LIVE BADGES
+   * ========================================================================== */
+  const LABEL_FOUND_MIN_FANS = 1000;
+  const LABEL_FOUND_COST = 2500;
+
+  function getActiveOnlineLabelForArtist(state) {
+    if (!state || !state.artist || !state.artist.playerLabelId) return null;
+    const myId = sanitizeRtdbId(state.playerId);
+    const lbl = OnlineRTDB.getLabels().find((l) => l && l.id === state.artist.playerLabelId);
+    if (!lbl) return null;
+    if (lbl.ownerPlayerId === myId) return lbl;
+    const roster = lbl.roster && typeof lbl.roster === 'object' ? lbl.roster : {};
+    if (roster[myId]) return lbl;
+    return null;
+  }
+
+  function getOwnedOnlineLabel(state) {
+    if (!state || !state.playerId) return null;
+    const myId = sanitizeRtdbId(state.playerId);
+    return OnlineRTDB.getLabels().find((l) => l && l.ownerPlayerId === myId) || null;
+  }
+
+  function remitOnlineLabelRoyalty(state, grossAmount, sourceLabel) {
+    if (!state || !state.artist || !state.playerId) return { cut: 0, netAmount: grossAmount, labelName: '' };
+    const gross = Math.max(0, Math.round(Number(grossAmount) || 0));
+    if (gross <= 0) return { cut: 0, netAmount: 0, labelName: '' };
+    const lbl = getActiveOnlineLabelForArtist(state);
+    const myId = sanitizeRtdbId(state.playerId);
+    if (!lbl || lbl.ownerPlayerId === myId) return { cut: 0, netAmount: gross, labelName: lbl ? lbl.name : '' };
+    const pct = clamp(Math.round(Number(lbl.royaltySharePct) || 20), 5, 60);
+    const cut = Math.round(gross * (pct / 100));
+    if (cut < 1) return { cut: 0, netAmount: gross, labelName: lbl.name };
+
+    OnlineRTDB.pushLabelPayout({
+      id: 'lpay_' + Date.now() + '_' + Math.floor(Math.random() * 9999),
+      labelId: lbl.id,
+      labelName: lbl.name,
+      type: 'royalty',
+      fromPlayerId: myId,
+      fromName: state.artist.stageName,
+      toPlayerId: lbl.ownerPlayerId,
+      toName: lbl.ownerName || 'Propriétaire Label',
+      amount: cut,
+      pct,
+      sourceLabel: sourceLabel || 'Sortie / Tournée',
+      createdAt: Date.now(),
+    });
+    state.finances = addFinanceEntry(state.finances, {
+      week: state.artist.weeksActive || 1,
+      label: `Part Label ${lbl.name} (${pct}% · ${sourceLabel || 'Revenus'})`,
+      category: 'label',
+      amount: -cut,
+    });
+    return { cut, netAmount: Math.max(0, gross - cut), labelName: lbl.name };
+  }
+
+  function processIncomingLabelPayouts(state) {
+    if (!state || !state.artist || !state.playerId) return false;
+    if (!Array.isArray(state.claimedLabelPayoutIds)) state.claimedLabelPayoutIds = [];
+    const myId = sanitizeRtdbId(state.playerId);
+    let changed = false;
+
+    const myAcceptedApp = OnlineRTDB.getLabelApplications().find((app) =>
+      app && app.applicantId === myId && app.status === 'accepted' && !state.artist.playerLabelId
+    );
+    if (myAcceptedApp) {
+      state.artist.playerLabelId = myAcceptedApp.labelId;
+      state.notifications = addNotification(state.notifications || [], {
+        week: state.artist.weeksActive || 1,
+        title: `Signé chez ${myAcceptedApp.labelName || 'Label'} !`,
+        message: 'Ta candidature a été acceptée. Tu es désormais artiste officiel du label.',
+        category: 'label',
+      });
+      showToast(`Félicitations ! Tu es signé chez ${myAcceptedApp.labelName} !`, 'ok');
+      changed = true;
+    }
+
+    OnlineRTDB.getLabelPayouts().forEach((pay) => {
+      if (!pay || !pay.id || pay.toPlayerId !== myId) return;
+      if (state.claimedLabelPayoutIds.includes(pay.id)) return;
+      const amt = Math.max(0, Math.round(Number(pay.amount) || 0));
+      state.claimedLabelPayoutIds.push(pay.id);
+      if (state.claimedLabelPayoutIds.length > 200) state.claimedLabelPayoutIds = state.claimedLabelPayoutIds.slice(-200);
+      if (amt <= 0) return;
+
+      state.artist.cash = (state.artist.cash || 0) + amt;
+      state.artist.totalRevenue = (state.artist.totalRevenue || 0) + amt;
+
+      if (pay.type === 'budget') {
+        state.artist.hype = clamp((state.artist.hype || 0) + 4, 0, 100);
+        state.finances = addFinanceEntry(state.finances, {
+          week: state.artist.weeksActive || 1,
+          label: `Budget Promo/Tournée · ${pay.labelName || 'Label'}`,
+          category: 'label',
+          amount: amt,
+        });
+        state.notifications = addNotification(state.notifications || [], {
+          week: state.artist.weeksActive || 1,
+          title: `Budget reçu : +${formatCurrency(amt)}`,
+          message: `${pay.labelName || 'Ton label'} t’a versé un budget promo & tournée (${pay.sourceLabel || 'Soutien label'}).`,
+          category: 'label',
+        });
+        showToast(`+${formatCurrency(amt)} budget promo reçu de ${pay.labelName || 'ton label'} !`, 'ok');
+      } else if (pay.type === 'signing_bonus') {
+        state.finances = addFinanceEntry(state.finances, {
+          week: state.artist.weeksActive || 1,
+          label: `Prime de signature · ${pay.labelName || 'Label'}`,
+          category: 'label',
+          amount: amt,
+        });
+        state.notifications = addNotification(state.notifications || [], {
+          week: state.artist.weeksActive || 1,
+          title: `Prime de signature : +${formatCurrency(amt)}`,
+          message: `Bienvenue chez ${pay.labelName || 'ton nouveau label'} !`,
+          category: 'label',
+        });
+      } else {
+        state.finances = addFinanceEntry(state.finances, {
+          week: state.artist.weeksActive || 1,
+          label: `Royalties Label (${pay.fromName || 'Artiste'} · ${pay.pct || 20}%)`,
+          category: 'label',
+          amount: amt,
+        });
+        state.notifications = addNotification(state.notifications || [], {
+          week: state.artist.weeksActive || 1,
+          title: `Part Label : +${formatCurrency(amt)}`,
+          message: `${pay.fromName || 'Un artiste'} a généré des revenus (${pay.sourceLabel || 'Sortie/Tournée'}).`,
+          category: 'label',
+        });
+        showToast(`+${formatCurrency(amt)} de part label (${pay.fromName || 'Artiste'}) !`, 'ok');
+      }
+      changed = true;
+    });
+
+    if (changed) saveGame();
+    return changed;
+  }
+
+  function processCompletedBeefs(state) {
+    if (!state || !state.artist || !state.playerId) return false;
+    if (!Array.isArray(state.claimedBeefIds)) state.claimedBeefIds = [];
+    const myId = sanitizeRtdbId(state.playerId);
+    const now = Date.now();
+    let changed = false;
+
+    OnlineRTDB.getBeefs().forEach((b) => {
+      if (!b || !b.id || now < (b.endsAt || 0)) return;
+      const isChallenger = b.challengerId === myId;
+      const isTarget = b.targetId === myId;
+      if (!isChallenger && !isTarget) return;
+      if (state.claimedBeefIds.includes(b.id)) return;
+
+      state.claimedBeefIds.push(b.id);
+      if (state.claimedBeefIds.length > 120) state.claimedBeefIds = state.claimedBeefIds.slice(-120);
+
+      const vA = Math.max(0, Number(b.votesA || 0));
+      const vB = Math.max(0, Number(b.votesB || 0));
+      let winnerSide = 'draw';
+      if (!b.targetDissTitle && vB === 0) winnerSide = 'A';
+      else if (vA > vB) winnerSide = 'A';
+      else if (vB > vA) winnerSide = 'B';
+
+      const won = (winnerSide === 'A' && isChallenger) || (winnerSide === 'B' && isTarget);
+      const isDraw = winnerSide === 'draw';
+
+      if (won) {
+        const fanBonus = Math.max(1500, Math.round((state.artist.fans || 0) * 0.18 + 1500));
+        const streamBonus = Math.max(25000, Math.round((state.artist.monthlyListeners || 0) * 0.45 + 25000));
+        state.beefWins = Math.max(0, Number(state.beefWins || 0)) + 1;
+        state.artist.fans = (state.artist.fans || 0) + fanBonus;
+        state.artist.monthlyListeners = (state.artist.monthlyListeners || 0) + Math.round(fanBonus * 2.2);
+        state.artist.totalStreams = (state.artist.totalStreams || 0) + streamBonus;
+        state.artist.hype = clamp((state.artist.hype || 0) + 12, 0, 100);
+        applyPopularityDelta(state, 4);
+        const topSong = (state.songs || []).filter((s) => s.released).sort((x, y) => (y.weeklyStreams || 0) - (x.weeklyStreams || 0))[0];
+        if (topSong) {
+          topSong.weeklyStreams += streamBonus;
+          topSong.dailyStreams = Math.round(topSong.weeklyStreams / 7);
+          topSong.totalStreams += streamBonus;
+          topSong.certification = computeCertification(topSong.totalStreams);
+        }
+        state.notifications = addNotification(state.notifications || [], {
+          week: state.artist.weeksActive || 1,
+          title: `Clash remporté contre ${isChallenger ? b.targetName : b.challengerName} !`,
+          message: `Tu remportes le vote du public (+${formatFullNumber(fanBonus)} fans, +${formatCompactNumber(streamBonus)} streams) !`,
+          category: 'social',
+        });
+        showToast(`Victoire au Clash ! +${formatFullNumber(fanBonus)} fans & +${formatCompactNumber(streamBonus)} streams !`, 'ok');
+      } else {
+        const buzzFans = isDraw ? 650 : 250;
+        const buzzStreams = isDraw ? 8000 : 3200;
+        state.artist.fans = (state.artist.fans || 0) + buzzFans;
+        state.artist.totalStreams = (state.artist.totalStreams || 0) + buzzStreams;
+        state.artist.hype = clamp((state.artist.hype || 0) + 4, 0, 100);
+        state.notifications = addNotification(state.notifications || [], {
+          week: state.artist.weeksActive || 1,
+          title: isDraw ? `Clash à égalité vs ${isChallenger ? b.targetName : b.challengerName}` : `Clash terminé vs ${isChallenger ? b.targetName : b.challengerName}`,
+          message: `Le buzz médiatique t’apporte +${formatFullNumber(buzzFans)} fans et +${formatCompactNumber(buzzStreams)} streams.`,
+          category: 'social',
+        });
+        showToast(isDraw ? `Clash terminé à égalité (+${buzzFans} fans)` : `Clash terminé (+${buzzFans} fans de buzz)`, 'ok');
+      }
+      changed = true;
+    });
+
+    if (changed) {
+      recalculateCharts(state);
+      saveGame();
+      OnlineRTDB.syncPlayer(state, true);
+    }
+    return changed;
+  }
+
+  const AWARD_DEFS = [
+    { key: 'best_tour', label: 'Meilleure Tournée', shortLabel: 'Tournée', icon: '🏟️' },
+    { key: 'hit_of_week', label: 'Hit de la Semaine', shortLabel: 'Hit Sem.', icon: '💿' },
+    { key: 'clash_king', label: 'Roi du Clash', shortLabel: 'Clash', icon: '🔥' },
+    { key: 'most_popular', label: 'Artiste le Plus Populaire', shortLabel: 'Populaire', icon: '👑' },
+  ];
+
+  function computeLocalPlayerMetrics(state) {
+    if (!state || !state.artist) return null;
+    const released = (state.songs || []).filter((s) => s.released).sort((x, y) => (y.weeklyStreams || 0) - (x.weeklyStreams || 0));
+    const tourAttendance = (state.concerts || []).reduce((acc, c) => acc + Math.max(0, Number(c.attendance || c.ticketsSold || 0)), 0);
+    return {
+      playerId: sanitizeRtdbId(state.playerId),
+      stageName: state.artist.stageName || 'Artiste',
+      avatarUrl: state.artist.avatarUrl || ARTIST_AVATARS[0].url,
+      tourScore: Math.max(tourAttendance, (state.artist.concertsPlayed || 0) * 180),
+      hitScore: released[0] ? Math.max(released[0].weeklyStreams || 0, 0) : 0,
+      hitTitle: released[0] ? released[0].title : '',
+      clashScore: Math.max(0, Number(state.beefWins || 0)),
+      popScore: Math.max(0, Number(state.artist.fans || 0)),
+    };
+  }
+
+  function computeAwardHolders(state) {
+    const rtdbAwards = OnlineRTDB.getAwards() || {};
+    const players = OnlineRTDB.getPlayers().slice();
+    const myMetrics = computeLocalPlayerMetrics(state);
+    const pool = players.map((pl) => ({
+      playerId: sanitizeRtdbId(pl.playerId),
+      stageName: pl.stageName || 'Artiste',
+      avatarUrl: pl.avatarUrl || ARTIST_AVATARS[0].url,
+      tourScore: Math.max(Number(pl.tourAttendance || 0), Number(pl.concertsPlayed || 0) * 180),
+      hitScore: Math.max(Number(pl.bestWeekStreams || (pl.topSong && pl.topSong.weeklyStreams) || 0), 0),
+      hitTitle: pl.topSong && pl.topSong.title ? pl.topSong.title : '',
+      clashScore: Math.max(0, Number(pl.beefWins || 0)),
+      popScore: Math.max(0, Number(pl.fans || 0)),
+    }));
+    if (myMetrics && !pool.some((x) => x.playerId === myMetrics.playerId)) {
+      pool.push(myMetrics);
+    }
+
+    const pickLeader = (awardKey, scoreField, minVal) => {
+      let best = null;
+      pool.forEach((p) => {
+        const val = Number(p[scoreField] || 0);
+        if (val >= minVal && (!best || val > best.score)) {
+          best = {
+            awardKey,
+            playerId: p.playerId,
+            stageName: p.stageName,
+            avatarUrl: p.avatarUrl,
+            score: val,
+            detail: awardKey === 'hit_of_week' && p.hitTitle ? p.hitTitle : '',
+            updatedAt: Date.now(),
+          };
+        }
+      });
+      const existing = rtdbAwards[awardKey];
+      if (existing && existing.playerId && Number(existing.score || 0) > (best ? best.score : 0)) {
+        return existing;
+      }
+      return best || existing || null;
+    };
+
+    return {
+      best_tour: pickLeader('best_tour', 'tourScore', 1),
+      hit_of_week: pickLeader('hit_of_week', 'hitScore', 1),
+      clash_king: pickLeader('clash_king', 'clashScore', 1),
+      most_popular: pickLeader('most_popular', 'popScore', 1),
+    };
+  }
+
+  function syncOnlineAwards(state) {
+    if (!state || !state.playerId) return;
+    const holders = computeAwardHolders(state);
+    const rtdbAwards = OnlineRTDB.getAwards() || {};
+    const myId = sanitizeRtdbId(state.playerId);
+    AWARD_DEFS.forEach((def) => {
+      const h = holders[def.key];
+      const cur = rtdbAwards[def.key];
+      if (h && h.playerId === myId && (!cur || cur.playerId !== myId || Number(h.score || 0) > Number(cur.score || 0))) {
+        OnlineRTDB.setAwardHolder(def.key, h);
+      }
+    });
+  }
+
+  function getPlayerAwardBadges(state, playerId, artistName) {
+    if (!state) return [];
+    const holders = computeAwardHolders(state);
+    const targetId = playerId ? sanitizeRtdbId(playerId) : '';
+    const targetName = artistName ? String(artistName).toLowerCase() : '';
+    const badges = [];
+    AWARD_DEFS.forEach((def) => {
+      const h = holders[def.key];
+      if (!h) return;
+      const matchId = targetId && h.playerId && sanitizeRtdbId(h.playerId) === targetId;
+      const matchName = targetName && h.stageName && String(h.stageName).toLowerCase() === targetName && (!targetId || targetId === 'player' || targetId === sanitizeRtdbId(state.playerId));
+      if (matchId || matchName) {
+        badges.push({
+          key: def.key,
+          label: def.label,
+          shortLabel: def.shortLabel,
+          icon: def.icon,
+          score: h.score || 0,
+          detail: h.detail || '',
+        });
+      }
+    });
+    return badges;
+  }
+
+  function renderAwardBadgesHtml(badges, compact) {
+    if (!Array.isArray(badges) || badges.length === 0) return '';
+    return `
+      <div class="award-badges-row">
+        ${badges.map((b) => `
+          <span class="award-badge-gold ${compact ? 'compact' : ''}" title="${escapeHtml(b.label)}${b.detail ? ' · ' + escapeHtml(b.detail) : ''}">
+            <span aria-hidden="true">${b.icon}</span>
+            <span>${escapeHtml(compact ? b.shortLabel : b.label)}</span>
+          </span>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  function getLiveNotificationBadges(state) {
+    if (!state || !state.playerId) return { chat: 0, feat: 0, labels: 0, beef: 0, totalApps: 0 };
+    const myId = sanitizeRtdbId(state.playerId);
+    const seen = state.onlineSeenBadgeIds && typeof state.onlineSeenBadgeIds === 'object' ? state.onlineSeenBadgeIds : {};
+    const seenFeat = new Set(Array.isArray(seen.feat) ? seen.feat : []);
+    const seenLabelApp = new Set(Array.isArray(seen.labelApp) ? seen.labelApp : []);
+    const seenBeef = new Set(Array.isArray(seen.beef) ? seen.beef : []);
+    const seenDm = new Set(Array.isArray(seen.dm) ? seen.dm : []);
+
+    const pendingFeats = OnlineRTDB.getFeaturings().filter((f) => f && f.toPlayerId === myId && f.status === 'pending' && !seenFeat.has(f.id));
+
+    const myLabel = getOwnedOnlineLabel(state);
+    const pendingLabelApps = myLabel
+      ? OnlineRTDB.getLabelApplications().filter((app) => app && app.labelId === myLabel.id && app.status === 'pending' && !seenLabelApp.has(app.id))
+      : [];
+
+    const now = Date.now();
+    const pendingBeefs = OnlineRTDB.getBeefs().filter((b) => b && b.targetId === myId && !b.targetDissTitle && now < (b.endsAt || 0) && !seenBeef.has(b.id));
+
+    let unseenDmCount = 0;
+    OnlineRTDB.getDmInbox().forEach((item) => {
+      if (item && item.lastMsgId && item.fromPlayerId !== myId && !seenDm.has(item.lastMsgId)) {
+        unseenDmCount += 1;
+      }
+    });
+    const ss = ensureSocialState(state);
+    const localUnreadDms = ss && ss.dmMeta && ss.dmMeta.unreadById
+      ? Object.values(ss.dmMeta.unreadById).reduce((acc, n) => acc + Math.max(0, Number(n) || 0), 0)
+      : 0;
+    const chatCount = Math.max(unseenDmCount, localUnreadDms > 0 && !seen.chatClearedAt ? localUnreadDms : unseenDmCount);
+
+    const featCount = pendingFeats.length;
+    const labelsCount = pendingLabelApps.length;
+    const beefCount = pendingBeefs.length;
+
+    return {
+      chat: chatCount,
+      feat: featCount,
+      labels: labelsCount,
+      beef: beefCount,
+      totalApps: labelsCount + beefCount,
+    };
+  }
+
+  function markCategoryAlertsSeen(state, cat) {
+    if (!state || !state.playerId) return;
+    if (!state.onlineSeenBadgeIds || typeof state.onlineSeenBadgeIds !== 'object') {
+      state.onlineSeenBadgeIds = { feat: [], labelApp: [], beef: [], dm: [], chatClearedAt: 0 };
+    }
+    const s = state.onlineSeenBadgeIds;
+    const myId = sanitizeRtdbId(state.playerId);
+    let dirty = false;
+
+    if (cat === 'chat') {
+      if (!Array.isArray(s.dm)) s.dm = [];
+      OnlineRTDB.getDmInbox().forEach((item) => {
+        if (item && item.lastMsgId && !s.dm.includes(item.lastMsgId)) {
+          s.dm.push(item.lastMsgId);
+          dirty = true;
+        }
+      });
+      if (s.dm.length > 150) s.dm = s.dm.slice(-150);
+      if (!s.chatClearedAt) {
+        s.chatClearedAt = Date.now();
+        dirty = true;
+      }
+      const ss = ensureSocialState(state);
+      if (ss && ss.dmMeta && ss.dmMeta.unreadById) {
+        Object.keys(ss.dmMeta.unreadById).forEach((k) => {
+          if (ss.dmMeta.unreadById[k] > 0) {
+            ss.dmMeta.unreadById[k] = 0;
+            dirty = true;
+          }
+        });
+      }
+    } else if (cat === 'feat') {
+      if (!Array.isArray(s.feat)) s.feat = [];
+      OnlineRTDB.getFeaturings().forEach((f) => {
+        if (f && f.toPlayerId === myId && !s.feat.includes(f.id)) {
+          s.feat.push(f.id);
+          dirty = true;
+        }
+      });
+      if (s.feat.length > 120) s.feat = s.feat.slice(-120);
+    } else if (cat === 'labels') {
+      if (!Array.isArray(s.labelApp)) s.labelApp = [];
+      const myLabel = getOwnedOnlineLabel(state);
+      if (myLabel) {
+        OnlineRTDB.getLabelApplications().forEach((app) => {
+          if (app && app.labelId === myLabel.id && !s.labelApp.includes(app.id)) {
+            s.labelApp.push(app.id);
+            dirty = true;
+          }
+        });
+      }
+      if (s.labelApp.length > 120) s.labelApp = s.labelApp.slice(-120);
+    } else if (cat === 'beef') {
+      if (!Array.isArray(s.beef)) s.beef = [];
+      OnlineRTDB.getBeefs().forEach((b) => {
+        if (b && b.targetId === myId && !s.beef.includes(b.id)) {
+          s.beef.push(b.id);
+          dirty = true;
+        }
+      });
+      if (s.beef.length > 100) s.beef = s.beef.slice(-100);
+    }
+
+    if (dirty) saveGame();
+  }
+
+  function formatBeefCountdown(endsAt) {
+    const remMs = Math.max(0, Number(endsAt || 0) - Date.now());
+    if (remMs <= 0) return 'Terminé';
+    const totalSec = Math.ceil(remMs / 1000);
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    return (mins < 10 ? '0' : '') + mins + ':' + (secs < 10 ? '0' : '') + secs;
+  }
+
+  function renderBeefCardHtml(b) {
+    if (!b) return '';
+    const myId = gameState ? sanitizeRtdbId(gameState.playerId) : '';
+    const now = Date.now();
+    const ended = now >= (b.endsAt || 0);
+    const vA = Math.max(0, Number(b.votesA || 0));
+    const vB = Math.max(0, Number(b.votesB || 0));
+    const totalVotes = vA + vB;
+    const pctA = totalVotes > 0 ? Math.round((vA / totalVotes) * 100) : 50;
+    const pctB = totalVotes > 0 ? 100 - pctA : 50;
+    const myVote = b.voters && myId ? b.voters[myId] : null;
+    const isTarget = myId && b.targetId === myId;
+    const canRespond = isTarget && !b.targetDissTitle && !ended;
+    const winnerName = ended
+      ? ((!b.targetDissTitle && vB === 0) || vA > vB ? b.challengerName : (vB > vA ? b.targetName : 'Égalité'))
+      : '';
+    const winA = ended && ((!b.targetDissTitle && vB === 0) || vA > vB);
+    const winB = ended && vB > vA;
+
+    return `
+      <article class="beef-card stack-sm" data-beef-id="${escapeHtml(b.id)}">
+        <div class="flex-between flex-wrap" style="gap:6px">
+          <div class="flex-row" style="gap:6px">
+            <span style="font-size:15px" aria-hidden="true">🔥</span>
+            <strong class="text-xs font-extrabold" style="letter-spacing:0.04em;text-transform:uppercase">Clash Musical Live</strong>
+          </div>
+          <span class="beef-timer-pill ${ended ? 'ended' : ''} mono">${ended ? '🏆 Terminé' : '⏱ ' + formatBeefCountdown(b.endsAt)}</span>
+        </div>
+
+        <div class="beef-fighters-grid">
+          <div class="beef-fighter-box ${myVote === 'A' ? 'is-voted' : ''} ${winA ? 'is-winner' : ''}">
+            <div class="flex-row" style="gap:7px">
+              <img class="avatar-img" style="width:32px;height:32px" src="${escapeHtml(b.challengerAvatar || ARTIST_AVATARS[0].url)}" alt="${escapeHtml(b.challengerName)}" />
+              <div class="min-w-0">
+                <div class="text-xs font-extrabold truncate">${escapeHtml(b.challengerName)}</div>
+                <div class="text-xs text-rose font-bold truncate">« ${escapeHtml(b.challengerDissTitle)} »</div>
+              </div>
+            </div>
+            ${b.challengerPunchline ? `<div class="text-xs text-muted" style="line-height:1.35">“${escapeHtml(b.challengerPunchline)}”</div>` : ''}
+            <div class="flex-between" style="margin-top:auto;padding-top:4px">
+              <span class="mono text-xs font-extrabold">${vA} vote(s) · ${pctA}%</span>
+              ${!ended ? `
+                <button type="button" class="btn btn-sm ${myVote === 'A' ? 'btn-primary' : 'btn-subtle'} btn-interactive" data-action="beef-vote" data-id="${escapeHtml(b.id)}" data-side="A">
+                  ${myVote === 'A' ? 'Voté ✓' : 'Voter'}
+                </button>
+              ` : ''}
+            </div>
+          </div>
+
+          <div class="beef-vs-badge" aria-hidden="true">VS</div>
+
+          <div class="beef-fighter-box ${myVote === 'B' ? 'is-voted' : ''} ${winB ? 'is-winner' : ''}">
+            <div class="flex-row" style="gap:7px">
+              <img class="avatar-img" style="width:32px;height:32px" src="${escapeHtml(b.targetAvatar || ARTIST_AVATARS[1].url)}" alt="${escapeHtml(b.targetName)}" />
+              <div class="min-w-0">
+                <div class="text-xs font-extrabold truncate">${escapeHtml(b.targetName)}</div>
+                <div class="text-xs text-sky font-bold truncate">${b.targetDissTitle ? '« ' + escapeHtml(b.targetDissTitle) + ' »' : 'En attente de réponse...'}</div>
+              </div>
+            </div>
+            ${b.targetPunchline ? `<div class="text-xs text-muted" style="line-height:1.35">“${escapeHtml(b.targetPunchline)}”</div>` : ''}
+            <div class="flex-between" style="margin-top:auto;padding-top:4px">
+              <span class="mono text-xs font-extrabold">${vB} vote(s) · ${pctB}%</span>
+              ${!ended ? `
+                <button type="button" class="btn btn-sm ${myVote === 'B' ? 'btn-primary' : 'btn-subtle'} btn-interactive" data-action="beef-vote" data-id="${escapeHtml(b.id)}" data-side="B">
+                  ${myVote === 'B' ? 'Voté ✓' : 'Voter'}
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        </div>
+
+        <div class="beef-vote-bar" aria-label="Score des votes">
+          <div class="beef-vote-fill-a" style="width:${pctA}%"></div>
+          <div class="beef-vote-fill-b" style="width:${pctB}%"></div>
+        </div>
+
+        ${canRespond ? `
+          <form class="beef-respond-form glass-subtle card-pad-sm stack-xs" data-id="${escapeHtml(b.id)}">
+            <div class="text-xs font-extrabold text-rose">Tu es visé ! Réponds avec ton propre Diss Track :</div>
+            <div class="flex-row flex-wrap" style="gap:6px">
+              <input class="input-field flex-1 beef-resp-title" type="text" maxlength="64" placeholder="Titre de ton Diss Track..." required />
+              <button type="submit" class="btn btn-sm btn-rose btn-interactive">Riposter</button>
+            </div>
+            <input class="input-field beef-resp-punch" type="text" maxlength="140" placeholder="Punchline (optionnel)..." />
+          </form>
+        ` : ''}
+
+        ${ended ? `
+          <div class="beef-winner-banner">
+            ${winnerName === 'Égalité' ? '🤝 Match nul · Le buzz profite aux deux artistes !' : '🏆 Vainqueur : ' + escapeHtml(winnerName) + ' (Bonus massif fans & streams)'}
+          </div>
+        ` : ''}
+      </article>
+    `;
+  }
 
   function processAcceptedOnlineFeaturings(state) {
     if (!state || !state.artist || !state.playerId) return false;
@@ -3846,6 +5267,15 @@
     };
   }
 
+  function formatAccueilDateSingle(dayOffset) {
+    const d = new Date(BASE_DATE_MS + (dayOffset || 0) * 86400000);
+    const dayNum = new Intl.DateTimeFormat('fr-FR', { day: 'numeric' }).format(d);
+    const monthRaw = new Intl.DateTimeFormat('fr-FR', { month: 'long' }).format(d);
+    const yearNum = new Intl.DateTimeFormat('fr-FR', { year: 'numeric' }).format(d);
+    const monthCap = monthRaw.charAt(0).toUpperCase() + monthRaw.slice(1);
+    return `${dayNum} ${monthCap} ${yearNum}`;
+  }
+
   function goldBellSvg() {
     return `<svg width="30" height="30" viewBox="0 0 36 36" fill="none" aria-hidden="true">
       <defs>
@@ -4083,6 +5513,9 @@
       eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
       maximize: '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>',
       lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+      shuffle: '<polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/>',
+      mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/>',
+      smartphone: '<rect x="5" y="2" width="14" height="20" rx="2.5"/><line x1="12" y1="18" x2="12.01" y2="18"/>',
     };
     return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || ''}</svg>`;
   }
@@ -4212,18 +5645,23 @@
         : ARTIST_AVATARS[0].url;
 
     const stageName = (params.stageName || '').trim() || 'Carter Knowlls';
+    const activeStyle = getUiStyle();
     const initState = {
       version: SAVE_VERSION,
       playerId: LiveWorldSync.generatePlayerId(),
+      uiStyle: activeStyle,
       artist: {
         stageName,
+        uiStyle: activeStyle,
         bio: 'Artiste indépendant · ' + params.genre.toUpperCase(),
         genre: params.genre,
         origin: params.origin,
         avatarUrl: params.avatarUrl || fallbackAvatar,
         cash: originDef.startingCash,
-        energy: 50,
+        energy: 88,
         maxEnergy: 100,
+        inspiration: 82,
+        startAge: 16,
         popularity: 0,
         hype: 0,
         reputation: 50,
@@ -4232,6 +5670,8 @@
         monthlyListeners: 0,
         skills: Object.assign({}, originDef.bonusSkills),
         labelId: 'independent',
+        playerLabelId: null,
+        ownedLabelId: null,
         hiredStaffIds: [],
         dayOffset: 0,
         weeksActive: 1,
@@ -4244,6 +5684,7 @@
         lastReleaseOutcome: null,
         lastBreakthrough: null,
         allgramFollowing: ['@kaelen_93', '@nayamusic'],
+        spotifyFollowingIds: [],
         alltifyHistory: [],
         alltubSubs: ['r_kaelen_vid', 'r_soren_vid', 'r_naya_short'],
         alltifyLikedIds: ['mix_kaelen', 'mix_pop_fr'],
@@ -4260,11 +5701,18 @@
       merch: INITIAL_MERCH_CATALOG.map((m) => Object.assign({}, m)),
       charts: generateInitialCharts(),
       socialPosts: createSeedSocialPosts(),
+      claimedSoundTrendBoosts: {},
       onlineClaimedFeatIds: [],
       onlineLikedPostIds: [],
       onlineNotifiedFeatIds: [],
       onlineNotifiedPostIds: [],
       onlineNotifiedMsgIds: [],
+      onlineNotifiedLabelAppIds: [],
+      onlineNotifiedBeefIds: [],
+      claimedLabelPayoutIds: [],
+      claimedBeefIds: [],
+      beefWins: 0,
+      onlineSeenBadgeIds: { feat: [], labelApp: [], beef: [], dm: [], chatClearedAt: 0 },
       streamNews: [
         { id: 'n1', dateLabel: 'Lun 30 oct.', title: 'Alltify met à jour ses playlists découvertes', detail: 'Les nouveaux artistes indépendants bénéficient d’un coup de projecteur.', category: 'industry' },
         { id: 'n2', dateLabel: 'Lun 30 oct.', title: 'Kaelen domine le Top 50 avec « Chronographe »', detail: 'La barre des 130 000 écoutes hebdomadaires est franchie sur Chartz.', category: 'chart', deltaText: '#1 Global' },
@@ -4537,35 +5985,47 @@
   function getGlobalArtistsLeaderboard(state) {
     const a = state.artist;
     const playerReleased = state.songs.filter((s) => s.released).sort((x, y) => y.totalStreams - x.totalStreams);
+    const myRtdbFollow = OnlineRTDB.getArtistFollowInfo(state.playerId || 'player', state.playerId);
     const list = [
       {
         id: state.playerId || 'player',
+        playerId: sanitizeRtdbId(state.playerId || 'player'),
         name: a.stageName,
         genre: a.genre,
         avatarUrl: a.avatarUrl,
         monthlyListeners: a.monthlyListeners,
         fans: a.fans,
+        spotifyFollowers: Math.max(0, Math.round((a.fans || 0) * 0.72) + myRtdbFollow.count),
         totalStreams: a.totalStreams,
         fame: a.fame,
         concertsPlayed: a.concertsPlayed,
         topSongTitle: playerReleased[0] ? playerReleased[0].title : null,
+        songs: playerReleased,
+        releases: state.projects || [],
+        bio: a.bio || '',
         kind: 'player',
       },
     ];
 
     LiveWorldSync.readArtists().forEach((ra) => {
       if (!ra || ra.playerId === state.playerId) return;
+      const rtdbFollow = OnlineRTDB.getArtistFollowInfo(ra.playerId, state.playerId);
       list.push({
         id: ra.playerId,
+        playerId: ra.playerId,
         name: ra.stageName,
         genre: ra.genre || 'pop',
         avatarUrl: ra.avatarUrl || ARTIST_AVATARS[0].url,
         monthlyListeners: ra.monthlyListeners || 0,
         fans: ra.fans || 0,
+        spotifyFollowers: Math.max(Number(ra.spotifyFollowers || 0), Math.round((ra.fans || 0) * 0.72) + rtdbFollow.count),
         totalStreams: ra.totalStreams || 0,
         fame: ra.fame || 0,
         concertsPlayed: ra.concertsPlayed || 0,
         topSongTitle: ra.topSong ? ra.topSong.title : null,
+        songs: Array.isArray(ra.songs) ? ra.songs : [],
+        releases: Array.isArray(ra.releases) ? ra.releases : [],
+        bio: ra.bio || 'Artiste multijoueur All Starz.',
         kind: 'live',
       });
     });
@@ -4628,8 +6088,9 @@
 
   function trainArtistSkill(state, skill) {
     if (skill === 'rest') {
-      if (state.artist.energy >= state.artist.maxEnergy) {
-        return { ok: false, msg: 'Énergie déjà au maximum (' + state.artist.maxEnergy + '/100).' };
+      const curInsp = clamp(Math.round(toFiniteNum(state.artist.inspiration, 82)), 0, 100);
+      if (state.artist.energy >= state.artist.maxEnergy && curInsp >= 100) {
+        return { ok: false, msg: 'Énergie et inspiration déjà au maximum.' };
       }
       const cost = state.artist.cash >= 90 ? 90 : 0;
       if (cost > 0) {
@@ -4638,7 +6099,8 @@
         state.finances = addFinanceEntry(state.finances, { week: state.artist.weeksActive, label: 'Repos & récupération', category: 'event', amount: -cost });
       }
       state.artist.energy = clamp(state.artist.energy + 38, 0, state.artist.maxEnergy);
-      return { ok: true, msg: 'Énergie restaurée (+38).' };
+      state.artist.inspiration = clamp(curInsp + 24, 0, 100);
+      return { ok: true, msg: 'Vie (+38) et inspiration (+24) restaurées.' };
     }
     const energyCost = 15;
     const cashCost = 80;
@@ -4650,6 +6112,7 @@
     state.artist.cash -= cashCost;
     state.artist.totalExpenses += cashCost;
     state.artist.energy -= energyCost;
+    state.artist.inspiration = clamp(toFiniteNum(state.artist.inspiration, 82) + 5, 0, 100);
     state.artist.skills[skill] = clamp(cur + gain, 1, 99);
     state.finances = addFinanceEntry(state.finances, { week: state.artist.weeksActive, label: 'Session coaching (' + skill + ')', category: 'studio', amount: -cashCost });
     return { ok: true, msg: `+${gain} en ${skill}.` };
@@ -4780,6 +6243,7 @@
       coverUrl: params.coverUrl || '',
       toneIdx: params.toneIdx !== undefined ? params.toneIdx : (state.songs.length % 6),
       durationSec: params.durationSec || 192,
+      explicit: !!params.explicit,
       isFinalized: true,
       released: false,
       releaseOutcome: null,
@@ -4800,6 +6264,8 @@
       certification: 'none',
       lifecyclePhase: 'sortie',
       viralBoostWeeks: 0,
+      tiktokUses: 0,
+      tiktokVirality: 0,
     };
 
     state.artist.cash -= totalCost;
@@ -4873,6 +6339,16 @@
 
     state.artist.cash -= promoCost;
     state.artist.totalExpenses += promoCost;
+    const launchRoyaltyGross = Math.round(initialWeekly * 0.0034);
+    if (launchRoyaltyGross > 0) {
+      const splitRes = remitOnlineLabelRoyalty(state, launchRoyaltyGross, `Sortie « ${song.title} »`);
+      if (splitRes.netAmount > 0) {
+        state.artist.cash += splitRes.netAmount;
+        state.artist.totalRevenue += splitRes.netAmount;
+        song.revenueEarned = (song.revenueEarned || 0) + splitRes.netAmount;
+        state.finances = addFinanceEntry(state.finances, { week: state.artist.weeksActive, label: `Revenus sortie « ${song.title} »`, category: 'streaming', amount: splitRes.netAmount });
+      }
+    }
     applyPopularityDelta(state, outcome.popDelta + (promoIds.length > 0 && outcome.isSuccess ? 1 : 0));
     state.artist.fame = clamp((state.artist.fame || 0) + outcome.fameDelta, 0, 100);
     state.artist.fans = Math.max(0, (state.artist.fans || 0) + fansDelta);
@@ -5196,6 +6672,16 @@
       state.artist.cash -= promoBudget;
       state.artist.totalExpenses += promoBudget;
       state.finances = addFinanceEntry(state.finances, { week: state.artist.weeksActive, label: `Promo ${rule.label} « ${project.title} »`, category: 'promo', amount: -promoBudget });
+    }
+    const projLaunchGross = Math.round(totalProjWeekStreams * 0.0034);
+    if (projLaunchGross > 0) {
+      const pSplit = remitOnlineLabelRoyalty(state, projLaunchGross, `${rule.label} « ${project.title} »`);
+      if (pSplit.netAmount > 0) {
+        state.artist.cash += pSplit.netAmount;
+        state.artist.totalRevenue += pSplit.netAmount;
+        project.revenueEarned = pSplit.netAmount;
+        state.finances = addFinanceEntry(state.finances, { week: state.artist.weeksActive, label: `Revenus sortie ${rule.label} « ${project.title} »`, category: 'streaming', amount: pSplit.netAmount });
+      }
     }
     applyPopularityDelta(state, popRaw);
     state.artist.fame = clamp((state.artist.fame || 0) + fameRaw, 0, 100);
@@ -7223,6 +8709,11 @@
     if (!venue) return { ok: false, msg: 'Salle introuvable.' };
 
     const fc = estimateTourDateForecast(state, target);
+    if (o.extraProdCost && Number(o.extraProdCost) > 0) {
+      const addP = Math.round(Number(o.extraProdCost));
+      fc.costs.productionCost += addP;
+      fc.costs.totalCost += addP;
+    }
     if (state.artist.cash < fc.costs.totalCost) {
       return { ok: false, msg: `Solde insuffisant (${formatCurrency(fc.costs.totalCost)} requis).` };
     }
@@ -7539,8 +9030,10 @@
     recalculateTourMetrics(tour);
     updateTourRecordsAndBadges(state, tour, log);
 
-    state.artist.cash = state.artist.cash - fc.costs.totalCost + grossRevenue;
-    state.artist.totalRevenue += grossRevenue;
+    const tourLabelCutBase = netProfit > 0 ? netProfit : Math.round(ticketRevenue * 0.35);
+    const tourLabelSplit = remitOnlineLabelRoyalty(state, tourLabelCutBase, `Tournée · ${venue.city}`);
+    state.artist.cash = state.artist.cash - fc.costs.totalCost + grossRevenue - tourLabelSplit.cut;
+    state.artist.totalRevenue += Math.max(0, grossRevenue - tourLabelSplit.cut);
     state.artist.totalExpenses += fc.costs.totalCost;
     state.artist.energy -= fc.energyCost;
     state.artist.fans += fansGained;
@@ -7854,15 +9347,19 @@
     let dayStreams = 0;
     state.songs.forEach((s) => {
       if (!s.released) return;
-      const ds = Math.max(12, Math.round((s.weeklyStreams / 7) * (0.88 + Math.random() * 0.24)));
+      const tiktokDayMul = 1 + Math.min(0.45, Number(s.tiktokVirality || 0) / 180);
+      const ds = Math.max(12, Math.round((s.weeklyStreams / 7) * tiktokDayMul * (0.88 + Math.random() * 0.24)));
       dayStreams += ds;
       s.dailyStreams = ds;
       s.totalStreams += ds;
       s.revenueEarned += ds * 0.0034 * label.royaltyRate;
       s.certification = computeCertification(s.totalStreams);
+      if ((s.tiktokVirality || 0) > 0) s.tiktokVirality = Math.max(0, s.tiktokVirality - 2);
     });
 
-    const dayRev = Math.round(dayStreams * 0.0034 * label.royaltyRate);
+    const dayRevRaw = Math.round(dayStreams * 0.0034 * label.royaltyRate);
+    const daySplit = dayRevRaw >= 10 ? remitOnlineLabelRoyalty(state, dayRevRaw, 'Streams quotidiens') : { cut: 0, netAmount: dayRevRaw };
+    const dayRev = daySplit.netAmount;
     const curPop = getArtistPopularity(state.artist);
     const churn = dayStreams === 0 && (state.artist.fans || 0) > 0 && Math.random() < 0.35
       ? -Math.max(1, Math.round(state.artist.fans * 0.004))
@@ -7881,6 +9378,7 @@
     state.artist.cash += dayRev;
     state.artist.totalRevenue += dayRev;
     state.artist.energy = clamp(state.artist.energy + 12, 0, state.artist.maxEnergy);
+    state.artist.inspiration = clamp(toFiniteNum(state.artist.inspiration, 82) + 4, 0, 100);
     state.artist.fans = Math.max(0, (state.artist.fans || 0) + rawFansDelta);
     state.artist.monthlyListeners = Math.max(0, Math.round(state.artist.fans * 1.2 + dayStreams * 2.1));
     state.artist.totalStreams += dayStreams;
@@ -7947,10 +9445,11 @@
       const decayRate = (age <= 2 ? 1.01 : age <= 5 ? 0.9 : age <= 8 ? 0.8 : 0.7) * outcomeBonus;
       const popLift = 1 + curPop / 520;
       const viralMul = song.viralBoostWeeks > 0 ? 1.24 : 1.0;
+      const tiktokMul = 1 + Math.min(0.55, Number(song.tiktokVirality || 0) / 140);
       const playlists = getEligiblePlaylistsForSong(song, state);
       const playlistMul = playlists.length > 0 ? Math.max.apply(null, playlists.map((p) => p.boost)) : 1.0;
 
-      const nextWeekly = Math.max(75, Math.round(song.weeklyStreams * decayRate * popLift * viralMul * playlistMul * (0.92 + Math.random() * 0.16)));
+      const nextWeekly = Math.max(75, Math.round(song.weeklyStreams * decayRate * popLift * viralMul * tiktokMul * playlistMul * (0.92 + Math.random() * 0.16)));
       const prevCert = song.certification;
       song.totalStreams += nextWeekly;
       song.weeklyStreams = nextWeekly;
@@ -7960,6 +9459,7 @@
       song.revenueEarned += nextWeekly * 0.0034 * label.royaltyRate * (hasManager ? 1.1 : 1);
       song.certification = computeCertification(song.totalStreams);
       song.viralBoostWeeks = Math.max(0, song.viralBoostWeeks - 1);
+      if ((song.tiktokVirality || 0) > 0) song.tiktokVirality = Math.max(0, song.tiktokVirality - 8);
       if (song.certification !== 'none' && song.certification !== prevCert) {
         newCerts.push({ title: song.title, level: song.certification });
       }
@@ -7985,7 +9485,9 @@
       }
     });
 
-    const streamingRevenue = Math.round(weekStreamsTotal * 0.0034 * label.royaltyRate * (hasManager ? 1.1 : 1));
+    const streamingRevenueRaw = Math.round(weekStreamsTotal * 0.0034 * label.royaltyRate * (hasManager ? 1.1 : 1));
+    const weekSplit = streamingRevenueRaw >= 10 ? remitOnlineLabelRoyalty(state, streamingRevenueRaw, 'Streams hebdomadaires') : { cut: 0, netAmount: streamingRevenueRaw };
+    const streamingRevenue = weekSplit.netAmount;
     let merchRevenue = 0;
     state.merch.forEach((item) => {
       if (!item.unlocked) return;
@@ -8025,6 +9527,7 @@
     state.artist.totalRevenue += streamingRevenue + merchRevenue;
     state.artist.totalExpenses += upkeepCost;
     state.artist.energy = clamp(state.artist.energy + 44, 0, state.artist.maxEnergy);
+    state.artist.inspiration = clamp(toFiniteNum(state.artist.inspiration, 82) + 12, 0, 100);
     applyPopularityDelta(state, popWeeklyDelta);
     state.artist.fame = clamp((state.artist.fame || 0) + fameWeeklyDelta, 0, 100);
     state.artist.fans = Math.max(0, (state.artist.fans || 0) + rawFansDelta);
@@ -8093,6 +9596,56 @@
     };
     refreshTourPresales(state);
     evolveSocialUniverseStep(state, 2, false, Date.now());
+    return state;
+  }
+
+  function advanceSingleMonth(state) {
+    let streamsGained = 0;
+    let streamingRevenue = 0;
+    let merchRevenue = 0;
+    let upkeepCost = 0;
+    let netCashDelta = 0;
+    let fansGained = 0;
+    let popDelta = 0;
+    let fameDelta = 0;
+    const allCerts = [];
+    let latestEvent = state.pendingEvent || null;
+
+    for (let i = 0; i < 4; i++) {
+      state.pendingEvent = null;
+      advanceSingleWeek(state);
+      const ws = state.lastWeeklySummary;
+      if (ws) {
+        streamsGained += ws.streamsGained || 0;
+        streamingRevenue += ws.streamingRevenue || 0;
+        merchRevenue += ws.merchRevenue || 0;
+        upkeepCost += ws.upkeepCost || 0;
+        netCashDelta += ws.netCashDelta || 0;
+        fansGained += ws.fansGained || 0;
+        popDelta += ws.popDelta || 0;
+        fameDelta += ws.fameDelta || 0;
+        if (Array.isArray(ws.newCertifications)) {
+          ws.newCertifications.forEach((c) => allCerts.push(c));
+        }
+      }
+      if (!latestEvent && state.pendingEvent) {
+        latestEvent = state.pendingEvent;
+      }
+    }
+
+    state.pendingEvent = latestEvent;
+    state.lastMonthlySummary = {
+      week: state.artist.weeksActive,
+      streamsGained,
+      streamingRevenue,
+      merchRevenue,
+      upkeepCost,
+      netCashDelta,
+      fansGained,
+      popDelta,
+      fameDelta,
+      newCertifications: allCerts,
+    };
     return state;
   }
 
@@ -8811,14 +10364,24 @@
     alltifyNav: 'home', // home | search | library | notifs | history | settings
     alltifyFilter: 'all', // all | music | podcasts
     alltifySearch: '',
-    alltifyNowPlaying: { id: 'mix_kaelen', title: 'Jovial · Mix Starz', artist: 'Kaelen, Naya & Soren', seed: 1, toneIdx: 2 },
+    alltifyShuffle: false,
+    alltifyArtistDiscoTab: 'popular', // popular | albums | singles
+    alltifyViewPlaylistId: null,
+    alltifyNowPlaying: { id: 'mix_kaelen', title: 'Jovial · Mix Starz', artist: 'Kaelen, Naya & Soren', genre: 'pop', seed: 1, toneIdx: 2, durationSec: 188 },
     alltifyPlaying: false,
 
-    // Artist Profile Featuring Composer UI
+    // Artist Profile Featuring & Clash Composer UI
     inspectFeatOpen: false,
     inspectFeatTitle: '',
     inspectFeatDealType: 'split', // split | cost
     inspectFeatDealValue: 50,
+    inspectBeefOpen: false,
+    inspectBeefTitle: '',
+    inspectBeefPunch: '',
+    allgramBeefOpen: false,
+    allgramBeefTitle: '',
+    allgramBeefPunch: '',
+    labelsSubTab: 'online', // online | manage | npc
 
     // Tour Manager & Map UI
     mapFocus: 'world', // world | europe | americas | southamerica | africa | asia | oceania
@@ -8852,12 +10415,17 @@
     allcloudPlayingTitle: 'Studio 4 (Maquette 03h du matin)',
     allcloudPlayingArtist: 'Yara',
 
-    alltokTopTab: 'foryou', // following | foryou | trends
+    alltokTopTab: 'foryou', // following | foryou
     alltokNav: 'home', // home | discover | inbox | profile
     alltokIndex: 0,
     alltokMuted: true,
+    alltokPaused: false,
+    alltokPauseFlash: '',
     alltokCandidateLimit: 40,
     alltokComposeOpen: false,
+    alltokChallengeType: 'teaser', // teaser | dance | studio | live
+    alltokVideoScene: 'studio', // studio | concert | clip | dance
+    alltokSelectedSongId: '',
     alltokSearch: '',
     alltokFollowedIds: ['acc_0', 'acc_2'],
     alltokSavedIds: [],
@@ -8988,15 +10556,66 @@
     allTicketPublicEventId: null,
     allTicketPublicTier: 'standard',
     allTicketPublicQty: 1,
+
+    // 3D Hybrid Stage UI state
+    studio3dKind: 'headphones',
+    award3dLevel: 'award',
+    avatar3dAnim: 'idle',
   };
+
+  let _uiStyleSwitchTimer = null;
 
   function isDarkTheme() {
     return document.documentElement.classList.contains('dark');
   }
 
+  function updateMetaThemeColor() {
+    try {
+      const metaTheme = document.querySelector('meta[name="theme-color"]');
+      if (!metaTheme) return;
+      if (getUiStyle() === 'dark_premium') {
+        metaTheme.setAttribute('content', '#050814');
+      } else {
+        metaTheme.setAttribute('content', isDarkTheme() ? '#060911' : '#eef2f7');
+      }
+    } catch (_) {}
+  }
+
+  function getUiStyle() {
+    const attr = document.documentElement.getAttribute('data-ui-style');
+    if (attr === 'dark_premium' || attr === 'liquid_glass') return attr;
+    try {
+      const stored = localStorage.getItem(UI_STYLE_KEY);
+      if (stored === 'dark_premium' || stored === 'liquid_glass') return stored;
+    } catch (_) {}
+    return 'liquid_glass';
+  }
+
+  function applyUiStyle(styleId, animate) {
+    const valid = UI_STYLES.some((s) => s.id === styleId) ? styleId : 'liquid_glass';
+    const prev = document.documentElement.getAttribute('data-ui-style') || 'liquid_glass';
+    if (animate && valid !== prev) {
+      document.documentElement.classList.add('ui-style-switching');
+      if (_uiStyleSwitchTimer) clearTimeout(_uiStyleSwitchTimer);
+      _uiStyleSwitchTimer = setTimeout(() => {
+        document.documentElement.classList.remove('ui-style-switching');
+        _uiStyleSwitchTimer = null;
+      }, 360);
+    }
+    document.documentElement.setAttribute('data-ui-style', valid);
+    try { localStorage.setItem(UI_STYLE_KEY, valid); } catch (_) {}
+    if (gameState) {
+      gameState.uiStyle = valid;
+      if (gameState.artist) gameState.artist.uiStyle = valid;
+    }
+    updateMetaThemeColor();
+    return valid;
+  }
+
   function applyTheme(dark) {
     document.documentElement.classList.toggle('dark', !!dark);
     try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light'); } catch (_) {}
+    updateMetaThemeColor();
   }
 
   function getColorTheme() {
@@ -9126,6 +10745,9 @@
 
     if (tour.stops) delete tour.stops;
     ensureTourPro(tour, state);
+    if (window.StarzTourEngine && window.StarzTourEngine.TourPersistence) {
+      window.StarzTourEngine.TourPersistence.migrateTourV31(tour, state);
+    }
     recalculateTourMetrics(tour);
     return tour;
   }
@@ -9142,6 +10764,10 @@
     }
 
     const rawArtist = Object.assign({}, parsed.artist);
+    const rawUiStyle = parsed.uiStyle || rawArtist.uiStyle;
+    const validUiStyle = rawUiStyle === 'dark_premium' || rawUiStyle === 'liquid_glass' ? rawUiStyle : getUiStyle();
+    parsed.uiStyle = validUiStyle;
+    rawArtist.uiStyle = validUiStyle;
     const stageName = String(rawArtist.stageName || rawArtist.name || rawArtist.artistName || 'Artiste').trim() || 'Artiste';
     const genre = GENRES.some((g) => g.id === rawArtist.genre) ? rawArtist.genre : 'pop';
     const origin = ORIGINS.some((o) => o.id === rawArtist.origin) ? rawArtist.origin : 'bedroom';
@@ -9182,8 +10808,10 @@
       origin,
       avatarUrl,
       cash,
-      energy: clamp(Math.round(toFiniteNum(rawArtist.energy, 50)), 0, maxEnergy),
+      energy: clamp(Math.round(toFiniteNum(rawArtist.energy, 85)), 0, maxEnergy),
       maxEnergy,
+      inspiration: clamp(Math.round(toFiniteNum(rawArtist.inspiration, 82)), 0, 100),
+      startAge: clamp(Math.round(toFiniteNum(rawArtist.startAge, 16)), 14, 70),
       popularity: migPop,
       hype: migPop,
       reputation: clamp(Math.round(toFiniteNum(rawArtist.reputation, 50)), 0, 100),
@@ -9197,6 +10825,8 @@
         stage: clamp(Math.round(toFiniteNum(rawSkills.stage, 25)), 1, 99),
       },
       labelId,
+      playerLabelId: rawArtist.playerLabelId || null,
+      ownedLabelId: rawArtist.ownedLabelId || null,
       hiredStaffIds: Array.isArray(rawArtist.hiredStaffIds) ? rawArtist.hiredStaffIds.filter((x) => typeof x === 'string') : [],
       dayOffset,
       weeksActive,
@@ -9208,10 +10838,16 @@
       lastReleaseWeek: Math.max(0, Math.round(toFiniteNum(rawArtist.lastReleaseWeek, 0))),
       lastReleaseOutcome: rawArtist.lastReleaseOutcome || null,
       allgramFollowing: Array.isArray(rawArtist.allgramFollowing) ? rawArtist.allgramFollowing : ['@kaelen_93', '@nayamusic'],
+      spotifyFollowingIds: Array.isArray(rawArtist.spotifyFollowingIds) ? rawArtist.spotifyFollowingIds : [],
       alltifyHistory: Array.isArray(rawArtist.alltifyHistory) ? rawArtist.alltifyHistory : [],
       alltubSubs: Array.isArray(rawArtist.alltubSubs) ? rawArtist.alltubSubs : ['r_kaelen_vid', 'r_soren_vid', 'r_naya_short'],
       alltifyLikedIds: Array.isArray(rawArtist.alltifyLikedIds) ? rawArtist.alltifyLikedIds : ['mix_kaelen', 'mix_pop_fr'],
+      avatar3d: rawArtist.avatar3d && typeof rawArtist.avatar3d === 'object' ? Object.assign({}, rawArtist.avatar3d) : null,
     });
+
+    if (!parsed.claimedSoundTrendBoosts || typeof parsed.claimedSoundTrendBoosts !== 'object') {
+      parsed.claimedSoundTrendBoosts = {};
+    }
 
     const rawSongs = Array.isArray(parsed.songs) ? parsed.songs : [];
     parsed.songs = rawSongs
@@ -9231,6 +10867,7 @@
           id: s.id || 'song_mig_' + idx + '_' + Date.now(),
           title: String(s.title || s.name || ('Titre #' + (idx + 1))),
           genre: sGenre,
+          explicit: !!s.explicit,
           mood: s.mood || SONG_MOODS[0],
           theme: s.theme || SONG_THEMES[0],
           vocalStyle: s.vocalStyle || VOCAL_STYLES[0],
@@ -9255,6 +10892,8 @@
           certification: s.certification || computeCertification(totalStreams),
           lifecyclePhase: s.lifecyclePhase || 'sortie',
           viralBoostWeeks: Math.max(0, Math.round(toFiniteNum(s.viralBoostWeeks, 0))),
+          tiktokUses: Math.max(0, Math.round(toFiniteNum(s.tiktokUses, 0))),
+          tiktokVirality: Math.max(0, Math.round(toFiniteNum(s.tiktokVirality, 0))),
         });
       });
 
@@ -9329,6 +10968,14 @@
     if (!Array.isArray(parsed.onlineNotifiedFeatIds)) parsed.onlineNotifiedFeatIds = [];
     if (!Array.isArray(parsed.onlineNotifiedPostIds)) parsed.onlineNotifiedPostIds = [];
     if (!Array.isArray(parsed.onlineNotifiedMsgIds)) parsed.onlineNotifiedMsgIds = [];
+    if (!Array.isArray(parsed.onlineNotifiedLabelAppIds)) parsed.onlineNotifiedLabelAppIds = [];
+    if (!Array.isArray(parsed.onlineNotifiedBeefIds)) parsed.onlineNotifiedBeefIds = [];
+    if (!Array.isArray(parsed.claimedLabelPayoutIds)) parsed.claimedLabelPayoutIds = [];
+    if (!Array.isArray(parsed.claimedBeefIds)) parsed.claimedBeefIds = [];
+    if (typeof parsed.beefWins !== 'number' || !Number.isFinite(parsed.beefWins)) parsed.beefWins = 0;
+    if (!parsed.onlineSeenBadgeIds || typeof parsed.onlineSeenBadgeIds !== 'object') {
+      parsed.onlineSeenBadgeIds = { feat: [], labelApp: [], beef: [], dm: [], chatClearedAt: 0 };
+    }
     if (!parsed.cooldownEventTemplates || typeof parsed.cooldownEventTemplates !== 'object') parsed.cooldownEventTemplates = {};
     if (typeof parsed.lastEventWeek !== 'number') parsed.lastEventWeek = 0;
     if (!Array.isArray(parsed.notes)) {
@@ -9392,7 +11039,7 @@
         if (raw) return { key, raw };
       }
       // Scan any unknown legacy localStorage keys belonging to ALL STARZ saves
-      const ignored = new Set([THEME_KEY, COLOR_THEME_KEY, PERF_MODE_KEY, SEEN_CERTS_KEY, INTRO_SEEN_KEY, WORLD_ARTISTS_KEY, WORLD_FEED_KEY, WORLD_CHAT_KEY]);
+      const ignored = new Set([THEME_KEY, COLOR_THEME_KEY, UI_STYLE_KEY, PERF_MODE_KEY, SEEN_CERTS_KEY, INTRO_SEEN_KEY, WORLD_ARTISTS_KEY, WORLD_FEED_KEY, WORLD_CHAT_KEY]);
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
         if (!k || ignored.has(k)) continue;
@@ -9606,17 +11253,40 @@
     `;
   }
 
+  function getArtistAge(artist) {
+    if (!artist || typeof artist !== 'object') return 16;
+    const baseAge = clamp(Math.round(toFiniteNum(artist.startAge, 16)), 14, 70);
+    const days = Math.max(0, Math.round(toFiniteNum(artist.dayOffset, 0)));
+    const weeks = Math.max(1, Math.round(toFiniteNum(artist.weeksActive, 1)));
+    const yearsElapsed = Math.max(Math.floor(days / 365), Math.floor((weeks - 1) / 52));
+    return baseAge + yearsElapsed;
+  }
+
+  function getArtistInspiration(state) {
+    if (!state || !state.artist) return 82;
+    return clamp(Math.round(toFiniteNum(state.artist.inspiration, 82)), 0, 100);
+  }
+
+  function getArtistSubscribersCount(state) {
+    if (!state || !state.artist) return 0;
+    const onlineSubCount = typeof getOnlineArtistFollowerCount === 'function' ? (getOnlineArtistFollowerCount(state.playerId) || 0) : 0;
+    const postCount = Array.isArray(state.socialPosts) ? state.socialPosts.filter((p) => p && p.isPlayer).length : 0;
+    const baseSubs = Math.round((state.artist.fans || 0) * 0.72) + onlineSubCount + postCount * 3;
+    return Math.max(0, baseSubs);
+  }
+
   function renderCoachingAndMissionsHtml() {
     const a = gameState.artist;
+    const inspVal = getArtistInspiration(gameState);
     const missions = computeMissions(gameState);
     return `
       <div class="grid-12">
         <section class="glass card-pad col-span-6 stack-sm">
           <div class="flex-between">
             <h2 style="font-size:17px;font-weight:800">Coaching & Repos</h2>
-            <button type="button" class="btn btn-sm btn-emerald btn-interactive" data-action="train-skill" data-skill="rest">Repos (+38 Én.)</button>
+            <button type="button" class="btn btn-sm btn-emerald btn-interactive" data-action="train-skill" data-skill="rest">Repos (+38 Vie · +24 Insp.)</button>
           </div>
-          <div class="text-xs text-muted">Énergie ${a.energy}/${a.maxEnergy} · 80 € & 15 Énergie par séance · Notoriété ${a.fame}/100</div>
+          <div class="text-xs text-muted">Vie ${a.energy}/${a.maxEnergy} · Inspiration ${inspVal}/100 · 80 € & 15 Vie par séance</div>
           <div class="grid-4">
             ${[
               { k: 'vocals', l: 'Voix' },
@@ -9662,92 +11332,116 @@
     const a = gameState.artist;
     const activeTour = gameState.activeTour;
     const nextStop = activeTour && activeTour.dates ? activeTour.dates.find((d) => d.status === 'scheduled' || d.status === 'postponed') : null;
-    const unreadCount = gameState.notifications.filter((n) => !n.read).length + getIncomingPendingFeaturings(gameState).length;
-    const dateLines = formatAccueilDateLines(a.dayOffset);
-    const stressVal = getArtistStress(gameState);
-    const energyVal = clamp(Math.round(a.energy || 0), 0, 100);
-    const repVal = clamp(Math.round(a.reputation || 0), 0, 100);
+    const dateSingle = formatAccueilDateSingle(a.dayOffset);
+    const artistAge = getArtistAge(a);
+    const maxEnergy = Math.max(100, Number(a.maxEnergy) || 100);
+    const lifeVal = clamp(Math.round(((a.energy || 0) / maxEnergy) * 100), 0, 100);
+    const inspVal = getArtistInspiration(gameState);
     const popVal = getArtistPopularity(a);
+    const repVal = clamp(Math.round(a.reputation || 0), 0, 100);
+    const subCount = getArtistSubscribersCount(gameState);
     const fm = ensureFanManager(gameState);
-    const su = ensureSocialUniverse(gameState);
-    const offlineRecap = su ? su.offlineRecap : null;
 
     const tpGlobal = ensureTourProGlobal(gameState);
-    const pressFeed = []
-      .concat((gameState.pressReleases || []).map((pr) => ({
-        title: pr.title || pr.headline || 'Communiqué officiel',
-        sub: pr.summary || pr.body || 'AllPress',
-        meta: pr.dateLabel || 'Communiqué',
-      })))
-      .concat((tpGlobal.pressArchive || []).map((rev) => ({
-        title: rev.headline || rev.outlet || 'Critique concert',
-        sub: `${rev.outlet || 'Presse'} · ${rev.verdict || ''}`.trim(),
-        meta: rev.rating ? `${rev.rating}/10` : 'Live',
-      })))
-      .concat((gameState.streamNews || []).map((n) => ({
-        title: n.title,
-        sub: n.detail || '',
-        meta: n.deltaText || n.dateLabel || '',
-      })))
-      .slice(0, 6);
-
-    const missions = computeMissions(gameState);
-    const scheduledToday = ensureReleaseCalendar(gameState).filter((r) => r.status === 'scheduled' && r.targetDayOffset <= a.dayOffset);
-    const dailyTasks = [];
+    const newsItems = [];
 
     if (fm && fm.pendingSocialEvent) {
-      dailyTasks.push({
+      newsItems.push({
         title: `${fm.pendingSocialEvent.platform} · ${fm.pendingSocialEvent.title}`,
         sub: 'Événement fans en attente',
         meta: 'Répondre',
         action: 'open-fan-modal',
         attr: '',
+        tone: 'accent',
       });
     }
     if (nextStop && nextStop.dayOffset <= a.dayOffset) {
-      dailyTasks.push({
+      newsItems.push({
         title: `Concert · ${nextStop.city}`,
         sub: `${nextStop.venueName} · All Ticket`,
         meta: 'Jouer',
         action: 'quick-nav-app',
         attr: 'data-app="tours"',
+        tone: 'accent',
       });
     }
-    scheduledToday.forEach((rel) => {
-      dailyTasks.push({
-        title: `Sortie : ${rel.title}`,
-        sub: 'Publication prévue aujourd’hui',
-        meta: 'Sortir',
-        action: 'rel-publish-now',
-        attr: `data-id="${escapeHtml(rel.id)}"`,
+    ensureReleaseCalendar(gameState)
+      .filter((r) => r.status === 'scheduled' && r.targetDayOffset <= a.dayOffset)
+      .forEach((rel) => {
+        newsItems.push({
+          title: `Sortie : ${rel.title}`,
+          sub: 'Publication prévue aujourd’hui',
+          meta: 'Sortir',
+          action: 'rel-publish-now',
+          attr: `data-id="${escapeHtml(rel.id)}"`,
+          tone: 'accent',
+        });
       });
-    });
+
+    const missions = computeMissions(gameState);
     missions.filter((m) => m.completed && !m.claimed).forEach((m) => {
-      dailyTasks.push({
+      newsItems.push({
         title: m.title,
-        sub: `+${formatCurrency(m.rewardCash)}`,
-        meta: 'Récupérer',
+        sub: `Récompense : +${formatCurrency(m.rewardCash)}`,
+        meta: 'Réclamer',
         action: 'claim-mission',
         attr: `data-id="${escapeHtml(m.id)}"`,
+        tone: 'accent',
       });
     });
-    missions.filter((m) => !m.completed).slice(0, Math.max(0, 4 - dailyTasks.length)).forEach((m) => {
-      const targetTab = m.id === 'm_top_200' ? 'charts' : (m.id === 'm_first_concert' || m.id === 'm_1000_fans') ? 'apps' : 'music';
-      dailyTasks.push({
-        title: m.title,
-        sub: m.description,
-        meta: `${formatCompactNumber(m.currentValue)}/${formatCompactNumber(m.targetValue)}`,
-        action: 'nav-tab',
-        attr: `data-tab="${targetTab}"`,
+
+    (gameState.pressReleases || []).slice(0, 3).forEach((pr) => {
+      newsItems.push({
+        title: pr.title || pr.headline || 'Communiqué officiel',
+        sub: pr.summary || pr.body || 'AllPress',
+        meta: pr.dateLabel || 'Presse',
+        action: 'quick-nav-app',
+        attr: 'data-app="allpress"',
+        tone: '',
       });
     });
+
+    (tpGlobal.pressArchive || []).slice(0, 2).forEach((rev) => {
+      newsItems.push({
+        title: rev.headline || rev.outlet || 'Critique concert',
+        sub: `${rev.outlet || 'Presse'} · ${rev.verdict || ''}`.trim(),
+        meta: rev.rating ? `${rev.rating}/10` : 'Live',
+        action: 'quick-nav-app',
+        attr: 'data-app="allpress"',
+        tone: '',
+      });
+    });
+
+    (gameState.streamNews || []).slice(0, 4).forEach((n) => {
+      newsItems.push({
+        title: n.title,
+        sub: n.detail || '',
+        meta: n.deltaText || n.dateLabel || '',
+        action: 'quick-nav-app',
+        attr: 'data-app="allpress"',
+        tone: '',
+      });
+    });
+
+    if (newsItems.length < 4) {
+      missions.filter((m) => !m.completed).slice(0, 4 - newsItems.length).forEach((m) => {
+        const targetTab = m.id === 'm_top_200' ? 'charts' : (m.id === 'm_first_concert' || m.id === 'm_1000_fans') ? 'apps' : 'music';
+        newsItems.push({
+          title: m.title,
+          sub: m.description,
+          meta: `${formatCompactNumber(m.currentValue)}/${formatCompactNumber(m.targetValue)}`,
+          action: 'nav-tab',
+          attr: `data-tab="${targetTab}"`,
+          tone: '',
+        });
+      });
+    }
 
     return `
       <div class="accueil-screen">
         <header class="accueil-top-header">
           <div class="glass accueil-date-pill" aria-label="${escapeHtml(formatGameDate(a.dayOffset))}">
-            <span>${escapeHtml(dateLines.top)}</span>
-            <span>${escapeHtml(dateLines.bottom)}</span>
+            <span>${escapeHtml(dateSingle)}</span>
           </div>
           <div class="accueil-top-actions">
             <button type="button" class="day-week-btn accueil-day-pill btn-interactive" data-action="advance-day">Jour</button>
@@ -9755,83 +11449,61 @@
           </div>
         </header>
 
-        <section class="glass glass-live-shimmer accueil-hero-card" aria-label="Profil de l’artiste">
-          <button type="button" class="accueil-avatar-btn btn-interactive" data-action="open-avatar-picker" aria-label="Modifier la photo de profil">
-            <img class="accueil-avatar-img" src="${escapeHtml(a.avatarUrl)}" alt="${escapeHtml(a.stageName)}" />
-            <span class="accueil-avatar-plus" aria-hidden="true">+</span>
-          </button>
+        <section class="accueil-row-profile-cash" aria-label="Identité et finances">
+          <div class="glass glass-live-shimmer accueil-hero-card">
+            <button type="button" class="accueil-avatar-btn btn-interactive" data-action="open-avatar-picker" aria-label="Modifier la photo de profil">
+              <img class="accueil-avatar-img" src="${escapeHtml(a.avatarUrl)}" alt="${escapeHtml(a.stageName)}" />
+              <span class="accueil-avatar-plus" aria-hidden="true">${svgIcon('plus', 13)}</span>
+            </button>
 
-          <div class="accueil-hero-mid">
-            <div class="accueil-hero-name">${escapeHtml(a.stageName)}</div>
+            <div class="accueil-hero-mid">
+              <div class="accueil-hero-name">${escapeHtml(a.stageName)}</div>
+              <div class="accueil-hero-age">
+                <span>Tu as ${artistAge} ans</span>
+              </div>
+            </div>
           </div>
 
-          <button type="button" class="glass-subtle accueil-bell-circle btn-interactive" data-action="open-notifs" aria-label="Notifications" title="Notifications">
-            ${goldBellSvg()}
-            ${unreadCount > 0 ? `<span class="accueil-bell-badge mono">${unreadCount}</span>` : ''}
+          <div class="accueil-cash-month-wrap">
+            <button type="button" class="glass accueil-cash-card btn-interactive" data-action="quick-nav-app" data-app="allbank" title="Ouvrir AllBank & Finances">
+              <span class="accueil-cash-value mono">${escapeHtml(formatCurrency(a.cash))}</span>
+            </button>
+            <button type="button" class="day-week-btn accueil-month-pill btn-interactive" data-action="advance-month" title="Avancer d'un mois">Mois</button>
+          </div>
+        </section>
+
+        <section class="glass accueil-stats-card" aria-label="Statistiques principales">
+          <button type="button" class="accueil-stat-row btn-interactive" data-action="open-coaching-modal" title="Vie : ${lifeVal}% · Repos & Coaching">
+            <span class="accueil-stat-label">Vie</span>
+            <div class="accueil-stat-track"><div class="accueil-stat-fill" style="width:${Math.max(4, lifeVal)}%"></div></div>
+          </button>
+
+          <button type="button" class="accueil-stat-row btn-interactive" data-action="open-coaching-modal" title="Inspiration : ${inspVal}% · Repos & Coaching">
+            <span class="accueil-stat-label">Inspiration</span>
+            <div class="accueil-stat-track"><div class="accueil-stat-fill" style="width:${Math.max(4, inspVal)}%"></div></div>
+          </button>
+
+          <button type="button" class="accueil-stat-row btn-interactive" data-action="nav-tab" data-tab="apps" title="Popularité : ${popVal}% · Réseaux & Promo">
+            <span class="accueil-stat-label">Popularité</span>
+            <div class="accueil-stat-track"><div class="accueil-stat-fill" style="width:${Math.max(4, popVal)}%"></div></div>
+          </button>
+
+          <button type="button" class="accueil-stat-row btn-interactive" data-action="nav-tab" data-tab="charts" title="Réputation : ${repVal}% · Classements">
+            <span class="accueil-stat-label">Réputation</span>
+            <div class="accueil-stat-track"><div class="accueil-stat-fill" style="width:${Math.max(4, repVal)}%"></div></div>
           </button>
         </section>
 
-        ${offlineRecap ? `
-          <section class="glass offline-recap-card" aria-label="Activité pendant ton absence">
-            <div class="flex-between" style="gap:8px">
-              <div class="flex-row" style="gap:6px">
-                ${svgIcon('sparkles', 15)}
-                <strong class="text-sm">Pendant ton absence (${escapeHtml(offlineRecap.elapsedLabel)})</strong>
-              </div>
-              <button type="button" class="icon-btn" style="width:28px;height:28px" data-action="dismiss-offline-recap" aria-label="Fermer">${svgIcon('close', 14)}</button>
-            </div>
-            <div class="text-xs text-muted">${escapeHtml(offlineRecap.headline)}</div>
-            <div class="flex-between flex-wrap text-xs mono" style="gap:8px">
-              <span>+${offlineRecap.newPostsCount} publication(s)</span>
-              <span>+${offlineRecap.playerLikesGained} J’aime · +${offlineRecap.playerCommentsGained} comm.</span>
-              <button type="button" class="btn btn-sm btn-subtle btn-interactive" data-action="quick-nav-app" data-app="allgram">Ouvrir Social</button>
-            </div>
-          </section>
-        ` : ''}
-
-        <div class="accueil-mid-grid">
-          <section class="glass accueil-stats-card" aria-label="Statistiques principales">
-            <button type="button" class="accueil-stat-row btn-interactive" data-action="open-coaching-modal" title="Énergie : ${energyVal}% · Coaching & Repos">
-              <span class="accueil-stat-label">Énergie</span>
-              <div class="accueil-stat-track"><div class="accueil-stat-fill" style="width:${energyVal}%"></div></div>
-            </button>
-
-            <button type="button" class="accueil-stat-row btn-interactive" data-action="open-coaching-modal" title="Stress : ${stressVal}% · Repos">
-              <span class="accueil-stat-label">Stress</span>
-              <div class="accueil-stat-track"><div class="accueil-stat-fill" style="width:${stressVal}%"></div></div>
-            </button>
-
-            <button type="button" class="accueil-stat-row btn-interactive" data-action="nav-tab" data-tab="charts" title="Réputation : ${repVal}% · Classements">
-              <span class="accueil-stat-label">Réputation</span>
-              <div class="accueil-stat-track"><div class="accueil-stat-fill" style="width:${repVal}%"></div></div>
-            </button>
-
-            <button type="button" class="accueil-stat-row btn-interactive" data-action="nav-tab" data-tab="apps" title="Popularité : ${popVal}% · Réseaux">
-              <span class="accueil-stat-label">Popularité</span>
-              <div class="accueil-stat-track"><div class="accueil-stat-fill" style="width:${popVal}%"></div></div>
-            </button>
-          </section>
-
-          <div class="accueil-kpi-stack">
-            <button type="button" class="glass accueil-kpi-card btn-interactive" data-action="open-fan-modal" title="Gérer la fanbase (${formatFullNumber(a.fans)} fans)">
-              <span class="accueil-kpi-value">${escapeHtml(formatCompactNumber(a.fans))} Fans</span>
-            </button>
-            <button type="button" class="glass accueil-kpi-card btn-interactive" data-action="quick-nav-app" data-app="allbank" title="Ouvrir AllBank & Finances">
-              <span class="accueil-kpi-value">${escapeHtml(formatCurrency(a.cash))}</span>
-            </button>
-          </div>
-        </div>
-
         <div class="accueil-bottom-split">
-          <section class="glass accueil-press-card" aria-label="Press">
-            <div class="accueil-card-head">
-              <button type="button" class="accueil-press-title btn-interactive" data-action="quick-nav-app" data-app="allpress">Press</button>
-              <span class="news-live-dot" aria-hidden="true"></span>
+          <section class="glass accueil-news-card" aria-label="Actualités">
+            <div class="accueil-news-head">
+              <button type="button" class="accueil-news-title btn-interactive" data-action="quick-nav-app" data-app="allpress" title="Ouvrir AllPress">Actualités</button>
             </div>
-            ${pressFeed.length > 0 ? `
+
+            ${newsItems.length > 0 ? `
               <div class="accueil-feed-list">
-                ${pressFeed.map((item) => `
-                  <button type="button" class="glass-subtle accueil-feed-row btn-interactive" data-action="quick-nav-app" data-app="allpress">
+                ${newsItems.slice(0, 8).map((item) => `
+                  <button type="button" class="glass-subtle accueil-feed-row ${item.tone === 'accent' ? 'is-priority' : ''} btn-interactive" data-action="${escapeHtml(item.action)}" ${item.attr || ''}>
                     <div class="accueil-feed-row-main">
                       <div class="accueil-feed-row-title">${escapeHtml(item.title)}</div>
                       ${item.sub ? `<div class="accueil-feed-row-sub">${escapeHtml(item.sub)}</div>` : ''}
@@ -9842,33 +11514,27 @@
               </div>
             ` : `
               <button type="button" class="glass-subtle accueil-empty-mini btn-interactive" data-action="quick-nav-app" data-app="allpress">
-                Aucune dépêche pour l’instant · Ouvrir AllPress
+                Aucune actualité pour l’instant · Ouvrir AllPress
               </button>
             `}
           </section>
 
-          <section class="glass accueil-tasks-card" aria-label="Tâches à accomplir ce jour">
-            <div class="accueil-card-head">
-              <h2 class="accueil-tasks-title">Tâches à accomplir ce jour</h2>
-            </div>
-            ${dailyTasks.length > 0 ? `
-              <div class="accueil-feed-list">
-                ${dailyTasks.map((t) => `
-                  <button type="button" class="glass-subtle accueil-feed-row btn-interactive" data-action="${escapeHtml(t.action)}" ${t.attr}>
-                    <div class="accueil-feed-row-main">
-                      <div class="accueil-feed-row-title">${escapeHtml(t.title)}</div>
-                      <div class="accueil-feed-row-sub">${escapeHtml(t.sub)}</div>
-                    </div>
-                    <span class="accueil-feed-row-meta mono">${escapeHtml(t.meta)}</span>
-                  </button>
-                `).join('')}
-              </div>
-            ` : `
-              <button type="button" class="glass-subtle accueil-empty-mini btn-interactive" data-action="open-coaching-modal">
-                Tout est à jour aujourd’hui · Coaching
-              </button>
-            `}
-          </section>
+          <div class="accueil-kpi-stack">
+            <button type="button" class="glass accueil-kpi-card btn-interactive" data-action="open-fan-modal" title="Gérer la fanbase (${formatFullNumber(a.fans)} fans)">
+              <span class="accueil-kpi-value mono">${escapeHtml(formatCompactNumber(a.fans))}</span>
+              <span class="accueil-kpi-label">Fans</span>
+            </button>
+
+            <button type="button" class="glass accueil-kpi-card btn-interactive" data-action="quick-nav-app" data-app="alltify" title="Ouvrir Alltify (${formatFullNumber(a.monthlyListeners)} auditeurs)">
+              <span class="accueil-kpi-value mono">${escapeHtml(formatCompactNumber(a.monthlyListeners))}</span>
+              <span class="accueil-kpi-label">Auditeurs</span>
+            </button>
+
+            <button type="button" class="glass accueil-kpi-card btn-interactive" data-action="quick-nav-app" data-app="allgram" title="Ouvrir AllGram (${formatFullNumber(subCount)} abonnés)">
+              <span class="accueil-kpi-value mono">${escapeHtml(formatCompactNumber(subCount))}</span>
+              <span class="accueil-kpi-label">${subCount > 1 ? 'Abonnés' : 'Abonné'}</span>
+            </button>
+          </div>
         </div>
       </div>
     `;
@@ -9901,6 +11567,7 @@
       title: presetTitle || '',
       toneIdx: (state && state.songs ? state.songs.length : 0) % 6,
       coverUrl: '',
+      explicit: false,
       genre: a.genre || 'pop',
       subGenre: '',
       language: 'Français',
@@ -10095,6 +11762,219 @@
     return `<div class="${cls} tone-${Number(toneIdx || 0) % 6}">${escapeHtml((labelText || 'AS').slice(0, 2).toUpperCase())}</div>`;
   }
 
+  function getPlayerAvatar3dConfig(state) {
+    const a = state && state.artist ? state.artist : {};
+    if (window.StarzThreeAvatars && typeof window.StarzThreeAvatars.resolveArtistLook === 'function') {
+      return window.StarzThreeAvatars.resolveArtistLook({
+        id: state ? state.playerId : 'player',
+        name: a.stageName || 'Artiste',
+        genre: a.genre || 'pop',
+        avatar3d: a.avatar3d || null,
+      });
+    }
+    return a.avatar3d || {};
+  }
+
+  function renderThreeViewportHtml(opts) {
+    const o = opts || {};
+    const type = o.type || 'object';
+    const kind = o.kind || 'vinyl_album';
+    const sizeCls = o.sizeCls || '';
+    const priority = o.priority || 2;
+    const hint = o.hint !== undefined ? o.hint : '3D Interactive';
+    const cfgJson = JSON.stringify(o.config || {});
+    return `<div class="three-mount-box ${sizeCls}" data-three-mount="1" data-three-type="${escapeHtml(type)}" data-three-kind="${escapeHtml(kind)}" data-three-priority="${priority}" data-three-hint="${escapeHtml(hint)}" data-three-config="${escapeHtml(cfgJson)}"></div>`;
+  }
+
+  function renderGraphicsSettingsSectionHtml() {
+    const prefs = window.StarzGraphicsPrefs ? window.StarzGraphicsPrefs.get() : {
+      preset: 'balanced', animations: true, depthEffects: true, shadows: true, textureQuality: 'medium', enable3D: true,
+    };
+    const caps = window.Starz3DStage && window.Starz3DStage.getCapabilities ? window.Starz3DStage.getCapabilities() : { supported: true, isSoftwareGl: false };
+    const presetCards = [
+      { id: 'performance', title: 'Performance', sub: 'Fluide 60fps · Batterie max · Sans ombres' },
+      { id: 'balanced', title: 'Balanced', sub: 'Équilibre mobile optimal · Textures HD' },
+      { id: 'ultra', title: 'Ultra', sub: 'Reflets max · Textures 1024px · Ombres' },
+    ];
+    return `
+      <section class="glass card-pad stack-md" id="gfx-perf-settings">
+        <div class="flex-between flex-wrap" style="gap:8px">
+          <div>
+            <div class="text-xs font-extrabold text-sky">MOTEUR HYBRIDE 2D + 3D</div>
+            <h2 style="font-size:18px;font-weight:800">GRAPHICS & PERFORMANCE</h2>
+            <p class="text-xs text-muted">Ajuste le rendu 3D, les ombres, la qualité des textures et les animations selon ton appareil.</p>
+          </div>
+          <span class="time-rank-pill mono">${caps.supported ? (caps.isSoftwareGl ? 'WebGL Logiciel' : 'WebGL GPU Actif') : 'Fallback 2D'}</span>
+        </div>
+
+        ${prefs.autoDowngraded ? `
+          <div class="glass-subtle card-pad-sm text-xs text-amber font-bold">
+            Optimisation automatique appliquée suite à une baisse de fluidité détectée.
+          </div>
+        ` : ''}
+
+        <div class="gfx-preset-grid" role="radiogroup" aria-label="Préréglages graphiques">
+          ${presetCards.map((pc) => `
+            <button type="button" class="gfx-preset-btn btn-interactive ${prefs.preset === pc.id ? 'active' : ''}" data-action="gfx-preset" data-preset="${pc.id}" aria-checked="${prefs.preset === pc.id ? 'true' : 'false'}">
+              <div class="flex-between w-full">
+                <strong class="text-sm">${pc.title}</strong>
+                ${prefs.preset === pc.id ? `<span class="text-xs text-emerald font-extrabold">Actif</span>` : ''}
+              </div>
+              <span class="text-xs text-muted" style="font-size:11px;line-height:1.35">${pc.sub}</span>
+            </button>
+          `).join('')}
+        </div>
+
+        <div class="grid-2">
+          <div class="gfx-toggle-row">
+            <div>
+              <div class="text-xs font-extrabold">Objets & Avatars 3D</div>
+              <div class="text-xs text-muted" style="font-size:10.5px">Désactiver bascule en aperçus 2D ultra-légers</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-interactive ${prefs.enable3D ? 'btn-primary' : 'btn-subtle'}" data-action="gfx-toggle" data-key="enable3D">${prefs.enable3D ? 'Activé' : 'Désactivé'}</button>
+          </div>
+
+          <div class="gfx-toggle-row">
+            <div>
+              <div class="text-xs font-extrabold">Animations avancées</div>
+              <div class="text-xs text-muted" style="font-size:10.5px">Transitions, visualiseurs audio & particules</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-interactive ${prefs.animations ? 'btn-primary' : 'btn-subtle'}" data-action="gfx-toggle" data-key="animations">${prefs.animations ? 'Activé' : 'Désactivé'}</button>
+          </div>
+
+          <div class="gfx-toggle-row">
+            <div>
+              <div class="text-xs font-extrabold">Effets de profondeur</div>
+              <div class="text-xs text-muted" style="font-size:10.5px">Parallaxe cartes & relief tactile 3D</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-interactive ${prefs.depthEffects ? 'btn-primary' : 'btn-subtle'}" data-action="gfx-toggle" data-key="depthEffects">${prefs.depthEffects ? 'Activé' : 'Désactivé'}</button>
+          </div>
+
+          <div class="gfx-toggle-row">
+            <div>
+              <div class="text-xs font-extrabold">Ombres 3D</div>
+              <div class="text-xs text-muted" style="font-size:10.5px">Ombres douces temps réel sous les modèles</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-interactive ${prefs.shadows ? 'btn-primary' : 'btn-subtle'}" data-action="gfx-toggle" data-key="shadows">${prefs.shadows ? 'Activé' : 'Désactivé'}</button>
+          </div>
+        </div>
+
+        <div class="gfx-toggle-row flex-wrap">
+          <div>
+            <div class="text-xs font-extrabold">Qualité des textures</div>
+            <div class="text-xs text-muted" style="font-size:10.5px">Résolution des pochettes, vinyles et métaux (256 / 512 / 1024 px)</div>
+          </div>
+          <div class="quick-chip-row">
+            ${[
+              { id: 'low', label: 'Low' },
+              { id: 'medium', label: 'Med' },
+              { id: 'high', label: 'High' },
+            ].map((tq) => `
+              <button type="button" class="quick-chip-btn btn-interactive ${prefs.textureQuality === tq.id ? 'active' : ''}" data-action="gfx-tex" data-val="${tq.id}">${tq.label}</button>
+            `).join('')}
+          </div>
+        </div>
+      </section>
+    `;
+  }
+
+  function renderAvatar3dCustomizerHtml(a) {
+    const av = window.StarzThreeAvatars;
+    const look = getPlayerAvatar3dConfig(gameState);
+    const animState = ui.avatar3dAnim || 'idle';
+    const outfits = av ? av.OUTFIT_STYLES : [];
+    const hairs = av ? av.HAIR_STYLES : [];
+    const accs = av ? av.ACCESSORIES : [];
+    const accents = av ? av.ACCENT_COLORS : [];
+    const skins = av ? av.SKIN_TONES : [];
+
+    return `
+      <section class="glass card-pad stack-md">
+        <div class="flex-between flex-wrap" style="gap:8px">
+          <div>
+            <div class="text-xs font-extrabold text-violet">PERSONNAGE 3D TEMPS RÉEL</div>
+            <h2 style="font-size:18px;font-weight:800">Avatar & Style de Scène</h2>
+            <p class="text-xs text-muted">Fais pivoter ou touche ton artiste 3D pour déclencher ses animations.</p>
+          </div>
+          <div class="quick-chip-row">
+            ${[
+              { id: 'idle', label: 'Idle' },
+              { id: 'perform', label: 'Scène' },
+              { id: 'celebration', label: 'Victoire' },
+            ].map((am) => `
+              <button type="button" class="quick-chip-btn btn-interactive ${animState === am.id ? 'active' : ''}" data-action="avatar3d-anim" data-anim="${am.id}">${am.label}</button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="grid-12">
+          <div class="col-span-5">
+            ${renderThreeViewportHtml({
+              type: 'avatar',
+              kind: 'avatar',
+              sizeCls: 'is-tall',
+              priority: 8,
+              hint: 'Touchez / Glissez 3D',
+              config: {
+                animState,
+                accentColor: (accents.find((c) => c.id === look.accentColor) || {}).hex || '#8b5cf6',
+                profile: {
+                  id: gameState.playerId,
+                  name: a.stageName,
+                  genre: a.genre,
+                  avatar3d: look,
+                },
+              },
+            })}
+          </div>
+          <div class="col-span-7 stack-sm">
+            <div>
+              <div class="field-label">Tenue de scène</div>
+              <div class="avatar3d-chip-row">
+                ${outfits.map((o) => `
+                  <button type="button" class="quick-chip-btn btn-interactive ${look.outfitStyle === o.id ? 'active' : ''}" data-action="avatar3d-set" data-field="outfitStyle" data-val="${o.id}">${escapeHtml(o.label)}</button>
+                `).join('')}
+              </div>
+            </div>
+            <div>
+              <div class="field-label">Coiffure</div>
+              <div class="avatar3d-chip-row">
+                ${hairs.map((h) => `
+                  <button type="button" class="quick-chip-btn btn-interactive ${look.hairStyle === h.id ? 'active' : ''}" data-action="avatar3d-set" data-field="hairStyle" data-val="${h.id}">${escapeHtml(h.label)}</button>
+                `).join('')}
+              </div>
+            </div>
+            <div>
+              <div class="field-label">Accessoire</div>
+              <div class="avatar3d-chip-row">
+                ${accs.map((ac) => `
+                  <button type="button" class="quick-chip-btn btn-interactive ${look.accessory === ac.id ? 'active' : ''}" data-action="avatar3d-set" data-field="accessory" data-val="${ac.id}">${escapeHtml(ac.label)}</button>
+                `).join('')}
+              </div>
+            </div>
+            <div>
+              <div class="field-label">Teint & Couleur néon</div>
+              <div class="avatar3d-chip-row">
+                ${skins.map((sk) => `
+                  <button type="button" class="quick-chip-btn btn-interactive ${look.skinTone === sk.id ? 'active' : ''}" data-action="avatar3d-set" data-field="skinTone" data-val="${sk.id}">
+                    <span style="display:inline-block;width:10px;height:10px;border-radius:999px;background:${sk.hex};margin-right:4px"></span>${escapeHtml(sk.label)}
+                  </button>
+                `).join('')}
+              </div>
+              <div class="avatar3d-chip-row" style="margin-top:6px">
+                ${accents.map((col) => `
+                  <button type="button" class="quick-chip-btn btn-interactive ${look.accentColor === col.id ? 'active' : ''}" data-action="avatar3d-set" data-field="accentColor" data-val="${col.id}">
+                    <span style="display:inline-block;width:10px;height:10px;border-radius:999px;background:${col.hex};margin-right:4px"></span>${escapeHtml(col.label)}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    `;
+  }
+
   function renderStudioWorkspace() {
     const a = gameState.artist;
     const draft = getActiveSongDraft(gameState);
@@ -10146,6 +12026,21 @@
               <div class="glass-subtle card-pad-sm"><div class="kpi-label">Production</div><div class="mono font-extrabold text-violet">${ev.productionQuality}/99</div></div>
               <div class="glass-subtle card-pad-sm"><div class="kpi-label">Qualité estimée</div><div class="mono font-extrabold text-amber">${ev.overallQuality}/99</div></div>
             </div>
+
+            ${renderThreeViewportHtml({
+              type: 'object',
+              kind: 'vinyl_album',
+              sizeCls: 'is-compact',
+              priority: 6,
+              hint: 'Pochette 3D',
+              config: {
+                title: draft.title || 'Nouveau Titre',
+                artist: a.stageName,
+                toneIdx: Number(draft.toneIdx || 0),
+                coverUrl: draft.coverUrl || '',
+                accentColor: '#8b5cf6',
+              },
+            })}
 
             <div class="flex-row flex-wrap">
               <button type="button" class="btn btn-primary btn-interactive" data-action="studio-sec" data-sec="identite">Configurer l’identité</button>
@@ -10236,6 +12131,15 @@
           <div>
             <label class="field-label" for="sd-concept">Concept artistique & intention</label>
             <textarea id="sd-concept" class="textarea-field studio-draft-inp" data-field="concept" maxlength="260" placeholder="Décris l’histoire du titre, l’image voulue et l’émotion...">${escapeHtml(draft.concept || '')}</textarea>
+          </div>
+          <div class="glass-subtle card-pad-sm flex-between">
+            <div class="min-w-0">
+              <div class="text-sm font-extrabold">Contenu Explicite (Badge E)</div>
+              <div class="text-xs text-muted">Affiche le badge officiel « E » dans les classements et titres populaires Alltify.</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-interactive ${draft.explicit ? 'btn-primary' : 'btn-subtle'}" data-action="studio-toggle-explicit">
+              ${draft.explicit ? 'Explicit (E) ✓' : 'Standard'}
+            </button>
           </div>
           <div class="flex-between">
             <button type="button" class="btn btn-subtle btn-interactive" data-action="studio-sec" data-sec="accueil">Retour</button>
@@ -11076,6 +12980,49 @@
         <div id="music-list-area">
           ${renderMusicListHtml()}
         </div>
+
+        <section class="glass three-stage-card card-pad stack-sm">
+          <div class="flex-between flex-wrap" style="gap:8px">
+            <div>
+              <div class="text-xs font-extrabold text-sky">VITRINE STUDIO 3D INTERACTIVE</div>
+              <h2 style="font-size:17px;font-weight:800">Matériel & Vinyle du Studio</h2>
+            </div>
+            ${window.StarzAnimations ? window.StarzAnimations.renderAudioVisualizerHtml({ bars: 18, accent: '#a78bfa' }) : ''}
+          </div>
+          ${(() => {
+            const gearList = [
+              { id: 'headphones', label: 'Casque', hint: 'Casque Studio 3D' },
+              { id: 'microphone', label: 'Micro', hint: 'Micro Condensateur 3D' },
+              { id: 'speaker', label: 'Enceinte', hint: 'Moniteur Studio 3D' },
+              { id: 'studio_console', label: 'Console', hint: 'Console MPC 3D' },
+              { id: 'vinyl_album', label: 'Vinyle', hint: 'Vinyle Relief 3D' },
+              { id: 'smartphone', label: 'Mobile', hint: 'All Starz Hub 3D' },
+            ];
+            const activeKind = gearList.some((g) => g.id === ui.studio3dKind) ? ui.studio3dKind : 'headphones';
+            const activeObj = gearList.find((g) => g.id === activeKind) || gearList[0];
+            const latestSong = (gameState.songs || []).slice().reverse().find((s) => s.released) || getActiveSongDraft(gameState);
+            return `
+              <div class="quick-chip-row">
+                ${gearList.map((g) => `
+                  <button type="button" class="quick-chip-btn btn-interactive ${activeKind === g.id ? 'active' : ''}" data-action="studio-3d-kind" data-kind="${g.id}">${g.label}</button>
+                `).join('')}
+              </div>
+              ${renderThreeViewportHtml({
+                type: 'object',
+                kind: activeKind,
+                priority: 7,
+                hint: activeObj.hint + ' · Glisser',
+                config: {
+                  title: latestSong && latestSong.title ? latestSong.title : 'Session Studio',
+                  artist: a.stageName,
+                  toneIdx: latestSong && latestSong.toneIdx ? Number(latestSong.toneIdx) : 0,
+                  coverUrl: latestSong && latestSong.coverUrl ? latestSong.coverUrl : '',
+                  accentColor: '#8b5cf6',
+                },
+              })}
+            `;
+          })()}
+        </section>
       </div>
     `;
   }
@@ -11097,12 +13044,13 @@
       const rest = list.slice(1);
       return `
         <div class="stack-sm">
-          <button type="button" class="glass chart-top1-card btn-interactive ${top1.isPlayer ? 'is-player' : ''}" data-action="inspect-artist" data-name="${escapeHtml(top1.artistName)}" data-pid="${escapeHtml(top1.playerId || '')}">
+          <button type="button" class="glass chart-top1-card anim-reveal depth-tilt-card btn-interactive ${top1.isPlayer ? 'is-player' : ''}" data-action="inspect-artist" data-name="${escapeHtml(top1.artistName)}" data-pid="${escapeHtml(top1.playerId || '')}">
             <div class="chart-top1-main">
               <div class="min-w-0 flex-1">
                 <div class="text-xs text-muted">${escapeHtml(getGenreLabel(top1.genre))} · ${formatCompactNumber(top1.weeklyStreams)} streams/sem.</div>
                 <div style="font-size:19px;font-weight:800" class="truncate">${escapeHtml(top1.title)}</div>
                 <div class="text-sm font-bold text-sky truncate">${escapeHtml(top1.artistName)}${top1.isRemotePlayer ? ' · En ligne' : ''}</div>
+                ${renderAwardBadgesHtml(getPlayerAwardBadges(gameState, top1.playerId || (top1.isPlayer ? gameState.playerId : ''), top1.artistName), true)}
               </div>
               <div class="chart-top1-cover tone-${top1.toneIdx % 6}">${escapeHtml(top1.title.slice(0, 2).toUpperCase())}</div>
             </div>
@@ -11118,7 +13066,7 @@
               const deltaStr = delta > 0 ? `+${delta}` : delta < 0 ? `${delta}` : '=';
               const deltaCls = delta > 0 ? 'text-emerald' : delta < 0 ? 'text-rose' : 'text-muted';
               return `
-                <button type="button" class="glass chart-row-card btn-interactive ${c.isPlayer ? 'is-player' : ''}" data-action="inspect-artist" data-name="${escapeHtml(c.artistName)}" data-pid="${escapeHtml(c.playerId || '')}">
+                <button type="button" class="glass chart-row-card anim-reveal btn-interactive ${c.isPlayer ? 'is-player' : ''}" data-action="inspect-artist" data-name="${escapeHtml(c.artistName)}" data-pid="${escapeHtml(c.playerId || '')}">
                   <div class="flex-row min-w-0 flex-1">
                     <div class="cover-thumb tone-${c.toneIdx % 6}" style="width:46px;height:46px;border-radius:14px">${escapeHtml(c.title.slice(0, 2).toUpperCase())}</div>
                     <div class="min-w-0">
@@ -11150,12 +13098,13 @@
     const restArt = artistsBoard.slice(1);
     return `
       <div class="stack-sm">
-        <button type="button" class="glass chart-top1-card btn-interactive ${top1Art.kind === 'player' ? 'is-player' : ''}" data-action="inspect-artist" data-name="${escapeHtml(top1Art.name)}" data-pid="${escapeHtml(top1Art.id)}">
+        <button type="button" class="glass chart-top1-card anim-reveal depth-tilt-card btn-interactive ${top1Art.kind === 'player' ? 'is-player' : ''}" data-action="inspect-artist" data-name="${escapeHtml(top1Art.name)}" data-pid="${escapeHtml(top1Art.id)}">
           <div class="chart-top1-main">
             <div class="min-w-0 flex-1">
               <div class="text-xs text-muted">${escapeHtml(getGenreLabel(top1Art.genre))} · ${formatCompactNumber(top1Art.monthlyListeners)} aud./mois</div>
               <div style="font-size:19px;font-weight:800" class="truncate">${escapeHtml(top1Art.name)}${top1Art.kind === 'player' ? ' (Toi)' : ''}</div>
               <div class="text-sm font-bold text-sky truncate">${top1Art.topSongTitle ? '« ' + escapeHtml(top1Art.topSongTitle) + ' »' : 'Artiste actif'}</div>
+              ${renderAwardBadgesHtml(getPlayerAwardBadges(gameState, top1Art.id, top1Art.name), true)}
             </div>
             <img class="chart-top1-cover" style="object-fit:cover" src="${escapeHtml(top1Art.avatarUrl)}" alt="${escapeHtml(top1Art.name)}" />
           </div>
@@ -11163,18 +13112,22 @@
         </button>
 
         <div class="stack-xs">
-          ${restArt.map((art) => `
-            <button type="button" class="glass chart-row-card btn-interactive ${art.kind === 'player' ? 'is-player' : ''}" data-action="inspect-artist" data-name="${escapeHtml(art.name)}" data-pid="${escapeHtml(art.id)}">
-              <div class="flex-row min-w-0 flex-1">
-                <img class="avatar-img" style="width:46px;height:46px;border-radius:14px" src="${escapeHtml(art.avatarUrl)}" alt="${escapeHtml(art.name)}" />
-                <div class="min-w-0">
-                  <div class="text-sm font-extrabold truncate">${escapeHtml(art.name)}${art.kind === 'player' ? ' (Toi)' : art.kind === 'live' ? ' · En ligne' : ''}</div>
-                  <div class="text-xs text-muted truncate">${formatCompactNumber(art.monthlyListeners)} aud./m${art.topSongTitle ? ' · « ' + escapeHtml(art.topSongTitle) + ' »' : ''}</div>
+          ${restArt.map((art) => {
+            const artBadges = getPlayerAwardBadges(gameState, art.id, art.name);
+            return `
+              <button type="button" class="glass chart-row-card anim-reveal btn-interactive ${art.kind === 'player' ? 'is-player' : ''}" data-action="inspect-artist" data-name="${escapeHtml(art.name)}" data-pid="${escapeHtml(art.id)}">
+                <div class="flex-row min-w-0 flex-1">
+                  <img class="avatar-img" style="width:46px;height:46px;border-radius:14px" src="${escapeHtml(art.avatarUrl)}" alt="${escapeHtml(art.name)}" />
+                  <div class="min-w-0">
+                    <div class="text-sm font-extrabold truncate">${escapeHtml(art.name)}${art.kind === 'player' ? ' (Toi)' : art.kind === 'live' ? ' · En ligne' : ''}</div>
+                    <div class="text-xs text-muted truncate">${formatCompactNumber(art.monthlyListeners)} aud./m${art.topSongTitle ? ' · « ' + escapeHtml(art.topSongTitle) + ' »' : ''}</div>
+                    ${renderAwardBadgesHtml(artBadges, true)}
+                  </div>
                 </div>
-              </div>
-              <div class="text-sm mono font-extrabold" style="flex-shrink:0">N°:${art.rank}</div>
-            </button>
-          `).join('')}
+                <div class="text-sm mono font-extrabold" style="flex-shrink:0">N°:${art.rank}</div>
+              </button>
+            `;
+          }).join('')}
         </div>
       </div>
     `;
@@ -11788,7 +13741,7 @@
     const info = resolvePostMediaInfo(p, idx);
 
     return `
-      <article class="allgram-post-card">
+      <article class="allgram-post-card anim-reveal depth-tilt-card">
         <div class="allgram-post-head">
           <button type="button" class="allgram-post-author btn-interactive" data-action="${isPreview ? '' : (p.isPlayer ? 'allgram-tab' : 'allgram-open-artist')}" data-tab="profile" data-handle="${escapeHtml(p.authorHandle || '')}" data-name="${escapeHtml(p.authorName)}" data-pid="${escapeHtml(p.playerId || '')}">
             <div class="allgram-post-avatar-ring">
@@ -12344,6 +14297,7 @@
               <span class="text-xs text-muted">· ${escapeHtml(prof.roleLabel || prof.genre)} · ${escapeHtml(prof.city)}</span>
               ${relLabel ? `<span class="artist-relation-pill ${prof.relation === 'ally' ? 'ally' : 'rival'}">${relLabel}</span>` : ''}
             </div>
+            ${renderAwardBadgesHtml(getPlayerAwardBadges(gameState, prof.playerId || prof.id, prof.name), false)}
             <p class="text-xs text-muted" style="line-height:1.45">${escapeHtml(prof.bio || 'Actif sur AllGram.')}</p>
           </div>
 
@@ -12358,8 +14312,41 @@
               <button type="button" class="allgram-pill-btn btn-interactive text-sky" data-action="open-artist-feat" data-name="${escapeHtml(prof.name)}" data-pid="${escapeHtml(prof.playerId)}">
                 Featuring
               </button>
+              <button type="button" class="allgram-pill-btn btn-interactive text-rose" data-action="allgram-beef-toggle">
+                ${ui.allgramBeefOpen ? 'Annuler Clash' : 'Lancer un Clash'}
+              </button>
             ` : ''}
           </div>
+          <div style="padding:0 16px 12px">
+            ${renderThreeViewportHtml({
+              type: 'avatar',
+              kind: 'avatar',
+              sizeCls: 'is-compact',
+              priority: 7,
+              hint: 'Avatar 3D · Touchez',
+              config: {
+                animState: 'idle',
+                accentColor: '#f472b6',
+                profile: {
+                  id: prof.playerId || prof.id || prof.handle || prof.name,
+                  name: prof.name,
+                  genre: prof.genre || 'pop',
+                  avatar3d: prof.avatar3d || null,
+                },
+              },
+            })}
+          </div>
+          ${prof.playerId && prof.playerId !== gameState.playerId && ui.allgramBeefOpen ? `
+            <form id="allgram-beef-form" class="glass-subtle card-pad-sm stack-xs" style="margin:0 16px 10px" data-pid="${escapeHtml(prof.playerId)}" data-name="${escapeHtml(prof.name)}" data-avatar="${escapeHtml(prof.avatarUrl || '')}">
+              <div class="flex-between">
+                <strong class="text-xs text-rose">LANCER UN CLASH (BEEF) VS ${escapeHtml(prof.name.toUpperCase())}</strong>
+                <button type="button" class="text-xs text-muted btn-interactive" data-action="allgram-beef-toggle">Annuler</button>
+              </div>
+              <input id="allgram-beef-title" class="input-field" type="text" maxlength="64" value="${escapeHtml(ui.allgramBeefTitle || '')}" placeholder="Titre de ton Diss Track..." required />
+              <input id="allgram-beef-punch" class="input-field" type="text" maxlength="140" value="${escapeHtml(ui.allgramBeefPunch || '')}" placeholder="Punchline (optionnel)..." />
+              <button type="submit" class="btn btn-sm btn-rose btn-interactive w-full">🔥 Publier le Clash (10 min)</button>
+            </form>
+          ` : ''}
           ${prof.playerId && prof.playerId !== gameState.playerId ? (() => {
             const profIncoming = getIncomingPendingFeaturings(gameState).filter((f) => f.fromPlayerId === sanitizeRtdbId(prof.playerId));
             if (profIncoming.length === 0) return '';
@@ -12576,6 +14563,12 @@
 
         <div class="stack-xs">
           ${renderPendingFeaturingsAlertsHtml(false)}
+          ${(() => {
+            const myId = sanitizeRtdbId(gameState.playerId);
+            const nowTs = Date.now();
+            const incomingBeefs = OnlineRTDB.getBeefs().filter((b) => b && b.targetId === myId && !b.targetDissTitle && nowTs < (b.endsAt || 0));
+            return incomingBeefs.length > 0 ? `<div class="stack-xs" style="padding:8px 12px 0">${incomingBeefs.map(renderBeefCardHtml).join('')}</div>` : '';
+          })()}
           ${su && su.offlineRecap ? `
             <div class="allgram-activity-row" style="background:color-mix(in srgb, var(--accent-primary) 10%, transparent)">
               <div class="min-w-0">
@@ -12662,12 +14655,33 @@
 
         <div class="allgram-profile-bio">
           <div class="text-sm font-extrabold">${escapeHtml(a.stageName)} <span class="text-xs text-muted">· ${escapeHtml(getGenreLabel(a.genre))}</span></div>
+          ${renderAwardBadgesHtml(getPlayerAwardBadges(gameState, gameState.playerId, a.stageName), false)}
           <p class="text-xs text-muted" style="line-height:1.45">${escapeHtml(a.bio || 'Artiste All Starz en pleine ascension.')}</p>
         </div>
 
         <div class="allgram-profile-actions">
           <button type="button" class="allgram-pill-btn btn-interactive" data-action="nav-tab" data-tab="settings">Modifier le profil</button>
           <button type="button" class="allgram-pill-btn btn-interactive" data-action="allgram-toggle-compose">Nouveau post</button>
+        </div>
+
+        <div style="padding:0 16px 12px">
+          ${renderThreeViewportHtml({
+            type: 'avatar',
+            kind: 'avatar',
+            sizeCls: 'is-compact',
+            priority: 7,
+            hint: 'Mon Avatar 3D',
+            config: {
+              animState: ui.avatar3dAnim || 'idle',
+              accentColor: '#8b5cf6',
+              profile: {
+                id: gameState.playerId,
+                name: a.stageName,
+                genre: a.genre,
+                avatar3d: getPlayerAvatar3dConfig(gameState),
+              },
+            },
+          })}
         </div>
 
         <div class="allgram-stories-rail" aria-label="Moments à la une">
@@ -12821,7 +14835,11 @@
           `;
         })()}
 
-        ${''}
+        ${(() => {
+          const nowTs = Date.now();
+          const liveBeefs = OnlineRTDB.getBeefs().filter((b) => b && (nowTs < (b.endsAt || 0) || (nowTs - (b.endsAt || 0)) < 600000)).slice(0, 4);
+          return liveBeefs.length > 0 ? `<div class="stack-sm" style="padding:10px 12px 2px">${liveBeefs.map(renderBeefCardHtml).join('')}</div>` : '';
+        })()}
 
         <div class="allgram-feed-list">
           ${posts.length === 0 ? `
@@ -12971,7 +14989,7 @@
     const hashtags = Array.isArray(p.hashtags) ? p.hashtags : [];
     const comments = Array.isArray(p.comments) ? p.comments : [];
     return `
-      <article class="allx-post-card">
+      <article class="allx-post-card anim-reveal">
         <button type="button" class="allx-post-avatar btn-interactive" data-action="${isPreview ? '' : 'inspect-artist'}" data-name="${escapeHtml(p.authorName)}" data-pid="${escapeHtml(p.playerId || '')}" aria-label="Voir ${escapeHtml(p.authorName)}">
           <img class="avatar-img" style="width:40px;height:40px" src="${escapeHtml(p.authorAvatar || ARTIST_AVATARS[0].url)}" alt="${escapeHtml(p.authorName)}" />
         </button>
@@ -13436,6 +15454,17 @@
               <button type="button" class="btn btn-sm btn-primary btn-interactive" data-action="allx-ai-generate">${svgIcon('sparkles', 14)} Générer un thread</button>
               <button type="button" class="btn btn-sm btn-subtle btn-interactive" data-action="ai-feed-post" data-platform="allx">${svgIcon('repeat', 14)} Actu scène</button>
             </div>
+            ${renderThreeViewportHtml({
+              type: 'object',
+              kind: 'smartphone',
+              sizeCls: 'is-compact',
+              priority: 5,
+              hint: 'AllX Radar Mobile 3D',
+              config: {
+                artist: a.stageName,
+                accentColor: '#38bdf8',
+              },
+            })}
           </div>
           <div class="allx-feed-list" style="border-top:1px solid var(--hairline)">
             ${allPosts.slice(0, 3).map((p, idx) => renderAllXPostCardHtml(p, idx)).join('')}
@@ -13450,6 +15479,12 @@
             <button type="button" class="btn btn-sm btn-subtle btn-interactive" data-action="allx-nav" data-nav="feed">Retour fil</button>
           </div>
           ${renderPendingFeaturingsAlertsHtml(false)}
+          ${(() => {
+            const myId = sanitizeRtdbId(gameState.playerId);
+            const nowTs = Date.now();
+            const incomingBeefs = OnlineRTDB.getBeefs().filter((b) => b && b.targetId === myId && !b.targetDissTitle && nowTs < (b.endsAt || 0));
+            return incomingBeefs.map(renderBeefCardHtml).join('');
+          })()}
           ${gameState.notifications.slice(0, 8).map((n) => `
             <div class="glass-subtle card-pad-sm stack-xs">
               <div class="flex-between">
@@ -13541,6 +15576,12 @@
               </div>
             ` : ''}
           `;
+        })()}
+
+        ${(() => {
+          const nowTs = Date.now();
+          const liveBeefs = OnlineRTDB.getBeefs().filter((b) => b && (nowTs < (b.endsAt || 0) || (nowTs - (b.endsAt || 0)) < 600000)).slice(0, 4);
+          return liveBeefs.length > 0 ? `<div class="stack-sm" style="padding:10px 12px 2px">${liveBeefs.map(renderBeefCardHtml).join('')}</div>` : '';
         })()}
 
         <div class="allx-feed-list">
@@ -13929,7 +15970,7 @@
     const info = resolvePostMediaInfo(p, idx);
     const hashtags = Array.isArray(p.hashtags) ? p.hashtags : [];
     return `
-      <article class="alltub-video-card">
+      <article class="alltub-video-card anim-reveal depth-tilt-card">
         <button type="button" class="alltub-video-thumb btn-interactive" data-action="${isPreview ? '' : 'alltub-play'}" data-id="${p.id}">
           ${renderResilientMediaImgHtml(info.thumbnailSrc, info.fallbackSrc, p.title || p.authorName, 'alltub-thumb-img')}
           <div class="alltub-thumb-scrim"></div>
@@ -14077,6 +16118,7 @@
               <span class="alltub-video-duration mono">${escapeHtml(activeVideo.videoDuration || '03:20')}</span>
             `}
           </div>
+          ${window.StarzAnimations ? window.StarzAnimations.renderAudioVisualizerHtml({ bars: 22, accent: '#ff0033' }) : ''}
           <div>
             <strong class="text-sm" style="display:block;line-height:1.35">${escapeHtml(activeVideo.title || activeVideo.content)}</strong>
             <button type="button" class="text-xs text-muted btn-interactive" style="margin-top:3px;text-align:left" data-action="alltub-open-channel" data-channel="${escapeHtml(chanId)}" data-name="${escapeHtml(activeVideo.authorName)}">
@@ -14225,6 +16267,23 @@
             ` : ''}
           </div>
           <p class="text-xs text-muted" style="line-height:1.45">${escapeHtml(chan.bio || '')}</p>
+          ${renderThreeViewportHtml({
+            type: 'avatar',
+            kind: 'avatar',
+            sizeCls: 'is-compact',
+            priority: 6,
+            hint: 'Créateur AllTub 3D',
+            config: {
+              animState: 'perform',
+              accentColor: '#ff0033',
+              profile: {
+                id: chan.playerId || chan.handle || chan.name,
+                name: chan.name,
+                genre: 'urban',
+                avatar3d: isPlayerChan ? getPlayerAvatar3dConfig(gameState) : null,
+              },
+            },
+          })}
         </div>
         ${playerBoxHtml}
         ${chanVideos.length === 0 ? `
@@ -17553,15 +19612,28 @@
       );
 
     if (subTab === 'passes') {
+      const firstPass = myPasses[0];
+      const pass3DCfg = escapeHtml(JSON.stringify({
+        title: firstPass ? firstPass.eventTitle : 'All Ticket Pass',
+        subtitle: firstPass ? (firstPass.tierLabel + ' · ' + firstPass.code) : 'PORTEFEUILLE QR',
+        priceLabel: firstPass ? (firstPass.qty + ' place(s)') : 'OFFICIEL',
+        accentColor: '#38bdf8',
+      }));
       return `
         <div class="stack-md">
           <div class="allticket-card stack-sm">
-            <div class="flex-between">
-              <div>
-                <div class="text-xs font-extrabold text-sky">PORTEFEUILLE BILLETTERIE</div>
-                <h2 style="font-size:19px;font-weight:800">Mes Billets & QR Codes</h2>
+            <div class="at-split-2d3d">
+              <div class="stack-xs">
+                <div class="at-eyebrow text-sky">Portefeuille billetterie</div>
+                <h2 class="at-title-lg">Mes Billets & QR Codes</h2>
+                <p class="text-xs text-muted">${myPasses.length} billet(s) actif(s) prêt(s) pour le scan à l’entrée.</p>
+                <div style="padding-top:4px">
+                  <button type="button" class="btn btn-sm btn-subtle btn-interactive" data-action="allticket-public-tab" data-tab="events">Parcourir les événements</button>
+                </div>
               </div>
-              <button type="button" class="btn btn-sm btn-subtle btn-interactive" data-action="allticket-public-tab" data-tab="events">Événements</button>
+              <div class="at-stage-panel">
+                <div class="at-stage-viewport is-compact" data-three-mount="1" data-three-type="object" data-three-kind="vip_pass" data-three-config="${pass3DCfg}" data-three-priority="2" data-three-hint="Pass QR 3D"></div>
+              </div>
             </div>
           </div>
           ${myPasses.length === 0 ? `
@@ -17573,7 +19645,7 @@
           ` : myPasses.map((p) => `
             <div class="allticket-qr-pass">
               <div class="min-w-0 flex-1 stack-xs">
-                <div class="text-xs font-extrabold text-sky">${escapeHtml(p.tierLabel)} · ${p.qty} place(s)</div>
+                <div class="at-eyebrow text-sky">${escapeHtml(p.tierLabel)} · ${p.qty} place(s)</div>
                 <div class="text-sm font-extrabold truncate">${escapeHtml(p.eventTitle)}</div>
                 <div class="text-xs text-muted truncate">${escapeHtml(p.artist)}${p.venue ? ' · ' + escapeHtml(p.venue) : ''}</div>
                 <div class="text-xs text-muted mono">${escapeHtml(p.date || p.city)} · ${escapeHtml(p.code)}</div>
@@ -17592,36 +19664,49 @@
         const selectedTier = ev.tiers.find((t) => t.key === ui.allTicketPublicTier) || ev.tiers[0];
         const qty = clamp(Number(ui.allTicketPublicQty) || 1, 1, 4);
         const total = (selectedTier ? selectedTier.price : 40) * qty;
+        const evPass3DCfg = escapeHtml(JSON.stringify({
+          title: ev.title,
+          subtitle: (selectedTier ? selectedTier.label : 'BILLET') + ' · ' + ev.city,
+          priceLabel: formatCurrency(selectedTier ? selectedTier.price : 40),
+          accentColor: '#38bdf8',
+        }));
         return `
           <div class="stack-md">
             <button type="button" class="btn btn-sm btn-subtle btn-interactive" style="align-self:flex-start" data-action="allticket-public-back">
               ${svgIcon('back', 14)} Retour à l’affiche
             </button>
 
-            <div class="allticket-public-event-card">
+            <div class="allticket-card stack-md">
               ${ev.posterUrl ? `
                 <div class="allticket-poster-box">
                   <img class="allticket-poster-img" src="${escapeHtml(ev.posterUrl)}" alt="${escapeHtml(ev.title)}" />
                 </div>
               ` : ''}
-              <div class="flex-between flex-wrap" style="gap:6px">
-                <span class="text-xs font-extrabold text-sky">${escapeHtml(ev.eventType.toUpperCase())}</span>
-                <span class="text-xs mono text-muted">${escapeHtml(ev.date)}</span>
+              <div class="at-split-2d3d">
+                <div class="stack-xs">
+                  <div class="flex-between flex-wrap" style="gap:6px">
+                    <span class="at-eyebrow text-sky">${escapeHtml(ev.eventType)}</span>
+                    <span class="text-xs mono text-muted">${escapeHtml(ev.date)}</span>
+                  </div>
+                  <h2 class="at-title-lg">${escapeHtml(ev.title)}</h2>
+                  <div class="text-sm font-bold">${escapeHtml(ev.artist)}</div>
+                  <div class="text-xs text-muted">${escapeHtml(ev.venue)} · ${escapeHtml(ev.city)} · Cap. ${formatFullNumber(ev.capacity)}</div>
+                  <p class="text-xs text-muted" style="line-height:1.45">${escapeHtml(ev.description)}</p>
+                </div>
+                <div class="at-stage-panel">
+                  <div class="at-stage-viewport is-compact" data-three-mount="1" data-three-type="object" data-three-kind="vip_pass" data-three-config="${evPass3DCfg}" data-three-priority="3" data-three-hint="Billet 3D"></div>
+                </div>
               </div>
-              <h2 style="font-size:21px;font-weight:800">${escapeHtml(ev.title)}</h2>
-              <div class="text-sm font-bold">${escapeHtml(ev.artist)}</div>
-              <div class="text-xs text-muted">${escapeHtml(ev.venue)} · ${escapeHtml(ev.city)} · Cap. ${formatFullNumber(ev.capacity)}</div>
-              <p class="text-xs text-muted" style="line-height:1.45">${escapeHtml(ev.description)}</p>
-              <div class="allticket-subcard flex-between text-xs mono">
-                <span>Ouverture : ${escapeHtml(ev.doorsTime)}</span>
-                <span>Début : ${escapeHtml(ev.startTime)}</span>
-                <span>Fin : ${escapeHtml(ev.endTime)}</span>
+              <div class="at-kpi-strip" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+                <div class="at-kpi-cell"><span class="at-kpi-name">Ouverture</span><span class="at-kpi-val" style="font-size:15px">${escapeHtml(ev.doorsTime)}</span></div>
+                <div class="at-kpi-cell"><span class="at-kpi-name">Début</span><span class="at-kpi-val text-sky" style="font-size:15px">${escapeHtml(ev.startTime)}</span></div>
+                <div class="at-kpi-cell"><span class="at-kpi-name">Fin</span><span class="at-kpi-val" style="font-size:15px">${escapeHtml(ev.endTime)}</span></div>
               </div>
             </div>
 
             <div class="allticket-card stack-sm">
               <div class="flex-between">
-                <h3 style="font-size:15px;font-weight:800">Choisir une catégorie de billet</h3>
+                <h3 class="at-title-md">Choisir une catégorie de billet</h3>
                 <span class="mono text-xs text-emerald">Solde : ${formatCurrency(gameState.artist.cash)}</span>
               </div>
               <div class="stack-xs">
@@ -17666,8 +19751,8 @@
         <div class="allticket-card stack-sm">
           <div class="flex-between flex-wrap" style="gap:8px">
             <div>
-              <div class="text-xs font-extrabold text-sky">BILLETTERIE GRAND PUBLIC</div>
-              <h2 style="font-size:19px;font-weight:800">Concerts & Événements à l’affiche</h2>
+              <div class="at-eyebrow text-sky">Billetterie grand public</div>
+              <h2 class="at-title-lg" style="margin-top:2px">Concerts à l’affiche</h2>
             </div>
             <button type="button" class="btn btn-sm btn-subtle btn-interactive" data-action="allticket-public-tab" data-tab="passes">
               ${svgIcon('ticket', 14)} Mes billets (${myPasses.length})
@@ -17677,36 +19762,61 @@
             <button type="button" class="seg-tab btn-interactive ${subTab === 'events' ? 'active' : ''}" data-action="allticket-public-tab" data-tab="events">Événements (${events.length})</button>
             <button type="button" class="seg-tab btn-interactive ${subTab === 'passes' ? 'active' : ''}" data-action="allticket-public-tab" data-tab="passes">Mes Billets QR (${myPasses.length})</button>
           </div>
-        </div>
-
-        <div class="stack-sm">
-          ${events.map((ev) => {
-            const minPrice = Math.min.apply(null, ev.tiers.map((t) => t.price));
-            return `
-              <div class="allticket-public-event-card">
-                <div class="flex-between flex-wrap" style="gap:6px">
-                  <span class="text-xs font-extrabold ${ev.source === 'rival_show' ? 'text-amber' : 'text-emerald'}">${escapeHtml(ev.eventType)}</span>
-                  <span class="mono text-xs text-muted">${escapeHtml(ev.date)}</span>
-                </div>
-                <div class="flex-between" style="gap:10px;align-items:flex-end">
+          <div class="at-row-list">
+            ${events.map((ev) => {
+              const minPrice = Math.min.apply(null, ev.tiers.map((t) => t.price));
+              return `
+                <div class="at-row" style="gap:10px">
                   <div class="min-w-0 flex-1">
-                    <div class="text-base font-extrabold truncate">${escapeHtml(ev.title)}</div>
-                    <div class="text-xs font-bold">${escapeHtml(ev.artist)}</div>
-                    <div class="text-xs text-muted truncate">${escapeHtml(ev.venue)} · ${escapeHtml(ev.city)}</div>
+                    <div class="flex-row flex-wrap" style="gap:8px;margin-bottom:2px">
+                      <span class="at-eyebrow ${ev.source === 'rival_show' ? 'text-amber' : 'text-emerald'}">${escapeHtml(ev.eventType)}</span>
+                      <span class="mono text-xs text-muted">${escapeHtml(ev.date)}</span>
+                    </div>
+                    <div class="text-sm font-extrabold truncate">${escapeHtml(ev.title)}</div>
+                    <div class="text-xs text-muted truncate">${escapeHtml(ev.artist)} · ${escapeHtml(ev.venue)}, ${escapeHtml(ev.city)}</div>
                   </div>
                   <button type="button" class="btn btn-sm btn-primary btn-interactive" data-action="allticket-public-open" data-id="${escapeHtml(ev.id)}">
                     Dès ${formatCurrency(minPrice)}
                   </button>
                 </div>
-              </div>
-            `;
-          }).join('')}
+              `;
+            }).join('')}
+          </div>
         </div>
       </div>
     `;
   }
 
+  function getTourBridge() {
+    return {
+      escapeHtml,
+      formatCurrency,
+      formatFullNumber,
+      formatShortDate,
+      toMapXY,
+      getAllCities: getAllTourDestinations,
+      getVenuesForCity,
+      ensureAllTicketState,
+      renderPublicStorefront: renderAllTicketPublicMode,
+      createCustomTour,
+      addTourDate,
+      playTourDateById,
+      takeTourRestDay,
+      computeConcertCosts,
+      recalculateTourMetrics,
+      addFinanceEntry,
+      TOUR_TRANSPORT_TIERS: TOUR_TRANSPORT_OPTIONS,
+      TOUR_LODGING_TIERS: TOUR_LODGING_OPTIONS,
+      commit,
+      renderApp,
+      showToast,
+    };
+  }
+
   function renderAllTicketApp() {
+    if (window.StarzAllTicketUI && window.StarzTourEngine && window.StarzTourData && gameState) {
+      return window.StarzAllTicketUI.render(getTourBridge(), gameState, ui);
+    }
     const at = ensureAllTicketState(gameState);
     const appMode = ui.allTicketAppMode || 'organizer';
     const section = ui.allTicketSection || 'concept';
@@ -17735,12 +19845,9 @@
           </header>
 
           ${appMode === 'organizer' ? `
-            <nav class="allticket-top-steps" aria-label="Navigation All Ticket">
+            <nav class="allticket-black-nav" aria-label="Navigation All Ticket">
               ${ALLTICKET_SECTIONS.map((sec) => `
-                <button type="button" class="allticket-nav-item btn-interactive ${section === sec.id ? 'active' : ''}" data-action="allticket-section" data-section="${sec.id}">
-                  <span class="allticket-nav-circle">${sec.num}</span>
-                  <span class="allticket-nav-label">${escapeHtml(sec.label)}</span>
-                </button>
+                <button type="button" class="allticket-black-pill btn-interactive ${section === sec.id ? 'active' : ''}" data-action="allticket-section" data-section="${sec.id}">${escapeHtml(sec.label)}</button>
               `).join('')}
             </nav>
           ` : ''}
@@ -17762,20 +19869,59 @@
       items.push({
         id: 'song_' + s.id,
         songId: s.id,
+        playerId: gameState.playerId,
         projectId: parentProj ? parentProj.id : ('single_' + s.id),
         kind: 'music',
+        genre: s.genre || a.genre || 'pop',
         title: s.title,
         artist: s.featuringName ? `${a.stageName} feat. ${s.featuringName}` : a.stageName,
         artistName: a.stageName,
         sub: `${formatCompactNumber(s.totalStreams)} écoutes · ${getGenreLabel(s.genre)}`,
         badge: idx === 0 ? 'Top Titre' : getGenreLabel(s.genre),
-        accent: '#1ed760',
+        accent: '#1DB954',
         toneIdx: s.toneIdx !== undefined ? s.toneIdx : idx % 6,
         coverUrl: s.coverUrl || '',
+        explicit: !!s.explicit,
         seed: idx,
         streams: s.totalStreams,
         durationSec: s.durationSec || 192,
+        releaseWeek: s.releaseWeek || a.weeksActive || 1,
+        tiktokUses: s.tiktokUses || 0,
+        tiktokVirality: s.tiktokVirality || 0,
         avatarUrl: a.avatarUrl,
+      });
+    });
+
+    const myPid = sanitizeRtdbId(gameState.playerId);
+    const livePlayers = LiveWorldSync.readArtists().filter((p) => p && sanitizeRtdbId(p.playerId) !== myPid);
+    livePlayers.forEach((lp, lIdx) => {
+      const lpSongs = Array.isArray(lp.songs) ? lp.songs : [];
+      lpSongs.forEach((ls, sIdx) => {
+        if (!ls || !ls.title) return;
+        const tId = ls.id || ('lp_' + sanitizeRtdbId(lp.playerId) + '_' + sIdx);
+        items.push({
+          id: 'live_' + sanitizeRtdbId(lp.playerId) + '_' + tId,
+          songId: tId,
+          playerId: lp.playerId,
+          projectId: 'rel_live_' + sanitizeRtdbId(lp.playerId),
+          kind: 'music',
+          genre: ls.genre || lp.genre || 'pop',
+          title: ls.title,
+          artist: ls.featuringArtist ? `${lp.stageName} feat. ${ls.featuringArtist}` : lp.stageName,
+          artistName: lp.stageName,
+          sub: `${formatCompactNumber(ls.totalStreams || 0)} écoutes · ${getGenreLabel(ls.genre || lp.genre || 'pop')}`,
+          badge: 'Artiste Live',
+          accent: '#1DB954',
+          toneIdx: ls.toneIdx !== undefined ? ls.toneIdx : (lIdx + sIdx) % 6,
+          coverUrl: ls.coverUrl || '',
+          explicit: !!ls.explicit,
+          seed: lIdx * 7 + sIdx,
+          streams: Math.max(0, Number(ls.totalStreams || 0)),
+          durationSec: ls.durationSec || 192,
+          releaseWeek: ls.releaseWeek || lp.weeksActive || 1,
+          tiktokUses: ls.tiktokUses || 0,
+          avatarUrl: lp.avatarUrl || ARTIST_AVATARS[lIdx % ARTIST_AVATARS.length].url,
+        });
       });
     });
 
@@ -17789,6 +19935,7 @@
         id: 'rival_' + idx + '_0',
         projectId: 'rel_rival_' + idx,
         kind: 'music',
+        genre: r.genre || 'pop',
         title: songTitle,
         artist: r.name,
         artistName: r.name,
@@ -17796,23 +19943,25 @@
         badge: getGenreLabel(r.genre),
         accent: '#38bdf8',
         toneIdx: (idx + 2) % 6,
+        explicit: (r.genre === 'urban' || r.genre === 'trap' || r.genre === 'hiphop' || idx % 3 === 0),
         seed: idx + 1,
         streams: estStreams,
         durationSec: 185 + ((idx * 17) % 45),
+        releaseWeek: Math.max(1, (a.weeksActive || 1) - idx),
         avatarUrl: ARTIST_AVATARS[r.avatarIdx !== undefined ? r.avatarIdx : idx % ARTIST_AVATARS.length].url,
       });
     });
 
     const baseMixes = [
-      { id: 'mix_daily_2', kind: 'music', title: 'Daily Mix 2', artist: 'Kaelen, Naya et ' + a.stageName, artistName: 'Kaelen', badge: 'Daily Mix 2', accent: '#f472b6', toneIdx: 0, seed: 0, durationSec: 210, avatarUrl: ARTIST_AVATARS[1].url },
-      { id: 'mix_daily_1', kind: 'music', title: 'Daily Mix 1', artist: 'Soren, Léna & Pop Urbaine', artistName: 'Soren', badge: 'Daily Mix 1', accent: '#38bdf8', toneIdx: 2, seed: 1, durationSec: 204, avatarUrl: ARTIST_AVATARS[2].url },
-      { id: 'mix_pop_fr', kind: 'music', title: 'Pop Mix France', artist: 'Top Chartz, StarFeed & Hits', artistName: 'Léna Moreau', badge: 'Pop Mix France', accent: '#3b82f6', toneIdx: 3, seed: 2, durationSec: 196, avatarUrl: ARTIST_AVATARS[0].url },
-      { id: 'mix_kaelen', kind: 'music', title: 'Mix Kaelen', artist: 'Kaelen, Naya & Soren', artistName: 'Kaelen', badge: 'Kaelen Mix', accent: '#2dd4bf', toneIdx: 1, seed: 3, durationSec: 188, avatarUrl: ARTIST_AVATARS[1].url },
-      { id: 'mix_artist', kind: 'music', title: `Mix ${a.stageName}`, artist: `${a.stageName}, Kaelen et Naya`, artistName: a.stageName, badge: `${a.stageName} Mix`, accent: '#f9a8d4', toneIdx: 4, seed: 4, durationSec: 201, avatarUrl: a.avatarUrl },
-      { id: 'mix_global', kind: 'music', title: 'Hits Mondiaux', artist: 'Top 50 All Starz Global', artistName: 'Soren', badge: 'Hits Mondiaux', accent: '#facc15', toneIdx: 5, seed: 5, durationSec: 214, avatarUrl: ARTIST_AVATARS[2].url },
-      { id: 'pod_1', kind: 'podcasts', title: 'Backstage Studio Talk', artist: 'Podcast All Starz · Ép. 14', artistName: a.stageName, badge: 'Podcast Studio', accent: '#a855f7', toneIdx: 4, seed: 1, durationSec: 940, avatarUrl: ARTIST_AVATARS[0].url },
-      { id: 'pod_2', kind: 'podcasts', title: 'Décryptage Charts France', artist: 'StarFeed Média · Hebdo', artistName: 'Soren', badge: 'Émission Charts', accent: '#38bdf8', toneIdx: 3, seed: 2, durationSec: 810, avatarUrl: ARTIST_AVATARS[1].url },
-      { id: 'pod_3', kind: 'podcasts', title: 'AllRadio Session Live', artist: 'FM Acoustique & Interviews', artistName: 'Naya', badge: 'Live FM', accent: '#f97316', toneIdx: 2, seed: 3, durationSec: 760, avatarUrl: ARTIST_AVATARS[2].url },
+      { id: 'mix_daily_2', kind: 'music', genre: 'pop', title: 'Daily Mix 2', artist: 'Kaelen, Naya et ' + a.stageName, artistName: 'Kaelen', badge: 'Daily Mix 2', accent: '#f472b6', toneIdx: 0, seed: 0, durationSec: 210, avatarUrl: ARTIST_AVATARS[1].url },
+      { id: 'mix_daily_1', kind: 'music', genre: 'urban', title: 'Daily Mix 1', artist: 'Soren, Léna & Pop Urbaine', artistName: 'Soren', badge: 'Daily Mix 1', accent: '#38bdf8', toneIdx: 2, seed: 1, durationSec: 204, avatarUrl: ARTIST_AVATARS[2].url },
+      { id: 'mix_pop_fr', kind: 'music', genre: 'pop', title: 'Pop Mix France', artist: 'Top Chartz, StarFeed & Hits', artistName: 'Léna Moreau', badge: 'Pop Mix France', accent: '#3b82f6', toneIdx: 3, seed: 2, durationSec: 196, avatarUrl: ARTIST_AVATARS[0].url },
+      { id: 'mix_kaelen', kind: 'music', genre: 'urban', title: 'Mix Kaelen', artist: 'Kaelen, Naya & Soren', artistName: 'Kaelen', badge: 'Kaelen Mix', accent: '#2dd4bf', toneIdx: 1, seed: 3, durationSec: 188, avatarUrl: ARTIST_AVATARS[1].url },
+      { id: 'mix_artist', kind: 'music', genre: a.genre || 'pop', title: `Mix ${a.stageName}`, artist: `${a.stageName}, Kaelen et Naya`, artistName: a.stageName, badge: `${a.stageName} Mix`, accent: '#f9a8d4', toneIdx: 4, seed: 4, durationSec: 201, avatarUrl: a.avatarUrl },
+      { id: 'mix_global', kind: 'music', genre: 'pop', title: 'Hits Mondiaux', artist: 'Top 50 All Starz Global', artistName: 'Soren', badge: 'Hits Mondiaux', accent: '#facc15', toneIdx: 5, seed: 5, durationSec: 214, avatarUrl: ARTIST_AVATARS[2].url },
+      { id: 'pod_1', kind: 'podcasts', genre: 'pop', title: 'Backstage Studio Talk', artist: 'Podcast All Starz · Ép. 14', artistName: a.stageName, badge: 'Podcast Studio', accent: '#a855f7', toneIdx: 4, seed: 1, durationSec: 940, avatarUrl: ARTIST_AVATARS[0].url },
+      { id: 'pod_2', kind: 'podcasts', genre: 'urban', title: 'Décryptage Charts France', artist: 'StarFeed Média · Hebdo', artistName: 'Soren', badge: 'Émission Charts', accent: '#38bdf8', toneIdx: 3, seed: 2, durationSec: 810, avatarUrl: ARTIST_AVATARS[1].url },
+      { id: 'pod_3', kind: 'podcasts', genre: 'rnb', title: 'AllRadio Session Live', artist: 'FM Acoustique & Interviews', artistName: 'Naya', badge: 'Live FM', accent: '#f97316', toneIdx: 2, seed: 3, durationSec: 760, avatarUrl: ARTIST_AVATARS[2].url },
     ];
     return items.concat(baseMixes);
   }
@@ -17825,8 +19974,10 @@
       const fmtObj = PROJECT_FORMAT_RULES.find((r) => r.format === p.format);
       list.push({
         id: p.id,
+        format: p.format || 'album',
         title: p.title,
         artistName: a.stageName,
+        playerId: state.playerId,
         formatLabel: fmtObj ? fmtObj.label : 'Projet',
         releaseWeek: p.releaseWeek || a.weeksActive,
         totalStreams: p.totalStreams || tracks.reduce((s, t) => s + (t.totalStreams || 0), 0),
@@ -17836,9 +19987,13 @@
         tracks: tracks.map((t, ti) => ({
           id: 'song_' + t.id,
           songId: t.id,
+          playerId: state.playerId,
+          genre: t.genre || a.genre || 'pop',
           title: t.title,
           artist: t.featuringName ? `${a.stageName} feat. ${t.featuringName}` : a.stageName,
           artistName: a.stageName,
+          explicit: !!t.explicit,
+          coverUrl: t.coverUrl || p.coverUrl || '',
           durationSec: t.durationSec || 190,
           streams: t.totalStreams || 0,
           toneIdx: t.toneIdx !== undefined ? t.toneIdx : (idx + ti) % 6,
@@ -17852,8 +20007,10 @@
       if (!inProj) {
         list.push({
           id: 'single_' + s.id,
+          format: 'single',
           title: s.title,
           artistName: a.stageName,
+          playerId: state.playerId,
           formatLabel: 'Single',
           releaseWeek: s.releaseWeek || a.weeksActive,
           totalStreams: s.totalStreams || 0,
@@ -17863,14 +20020,107 @@
           tracks: [{
             id: 'song_' + s.id,
             songId: s.id,
+            playerId: state.playerId,
+            genre: s.genre || a.genre || 'pop',
             title: s.title,
             artist: s.featuringName ? `${a.stageName} feat. ${s.featuringName}` : a.stageName,
             artistName: a.stageName,
+            explicit: !!s.explicit,
+            coverUrl: s.coverUrl || '',
             durationSec: s.durationSec || 190,
             streams: s.totalStreams || 0,
             toneIdx: s.toneIdx !== undefined ? s.toneIdx : idx % 6,
             seed: idx,
           }],
+        });
+      }
+    });
+
+    const myPid = sanitizeRtdbId(state.playerId);
+    const livePlayers = LiveWorldSync.readArtists().filter((p) => p && sanitizeRtdbId(p.playerId) !== myPid);
+    livePlayers.forEach((lp, lIdx) => {
+      const lpSongs = Array.isArray(lp.songs) ? lp.songs : [];
+      const lpReleases = Array.isArray(lp.releases) ? lp.releases : [];
+      const av = lp.avatarUrl || ARTIST_AVATARS[lIdx % ARTIST_AVATARS.length].url;
+      lpReleases.forEach((lr, rIdx) => {
+        const fmt = String(lr.format || 'single').toLowerCase();
+        const fmtObj = PROJECT_FORMAT_RULES.find((r) => r.format === fmt);
+        const matchedTracks = lpSongs.filter((ls) => ls && lr.title && (lpReleases.length === 1 || ls.projectTitle === lr.title)).map((ls, ti) => ({
+          id: 'live_' + sanitizeRtdbId(lp.playerId) + '_' + (ls.id || ti),
+          songId: ls.id || '',
+          playerId: lp.playerId,
+          genre: ls.genre || lp.genre || 'pop',
+          title: ls.title,
+          artist: ls.featuringArtist ? `${lp.stageName} feat. ${ls.featuringArtist}` : lp.stageName,
+          artistName: lp.stageName,
+          explicit: !!ls.explicit,
+          coverUrl: ls.coverUrl || lr.coverUrl || '',
+          durationSec: ls.durationSec || 192,
+          streams: Math.max(0, Number(ls.totalStreams || 0)),
+          toneIdx: ls.toneIdx !== undefined ? ls.toneIdx : (lIdx + ti) % 6,
+          seed: lIdx * 7 + ti,
+        }));
+        const fallbackTracks = matchedTracks.length > 0 ? matchedTracks : [{
+          id: 'live_rel_' + sanitizeRtdbId(lp.playerId) + '_' + rIdx,
+          songId: '',
+          playerId: lp.playerId,
+          genre: lp.genre || 'pop',
+          title: lr.title,
+          artist: lp.stageName,
+          artistName: lp.stageName,
+          explicit: false,
+          coverUrl: lr.coverUrl || '',
+          durationSec: 192,
+          streams: Math.max(0, Number(lr.totalStreams || 0)),
+          toneIdx: lr.toneIdx !== undefined ? lr.toneIdx : lIdx % 6,
+          seed: lIdx + rIdx,
+        }];
+        list.push({
+          id: 'live_' + sanitizeRtdbId(lp.playerId) + '_' + (lr.id || rIdx),
+          format: fmt,
+          title: lr.title,
+          artistName: lp.stageName,
+          playerId: lp.playerId,
+          formatLabel: fmtObj ? fmtObj.label : (fmt === 'album' ? 'Album' : fmt === 'ep' ? 'EP' : 'Single'),
+          releaseWeek: lr.releaseWeek || lp.weeksActive || 1,
+          totalStreams: Math.max(0, Number(lr.totalStreams || 0)),
+          toneIdx: lr.toneIdx !== undefined ? lr.toneIdx : (lIdx + rIdx) % 6,
+          coverUrl: lr.coverUrl || '',
+          avatarUrl: av,
+          tracks: fallbackTracks,
+        });
+      });
+
+      if (lpReleases.length === 0 && lpSongs.length > 0) {
+        lpSongs.forEach((ls, sIdx) => {
+          list.push({
+            id: 'live_s_' + sanitizeRtdbId(lp.playerId) + '_' + (ls.id || sIdx),
+            format: 'single',
+            title: ls.title,
+            artistName: lp.stageName,
+            playerId: lp.playerId,
+            formatLabel: 'Single',
+            releaseWeek: ls.releaseWeek || lp.weeksActive || 1,
+            totalStreams: Math.max(0, Number(ls.totalStreams || 0)),
+            toneIdx: ls.toneIdx !== undefined ? ls.toneIdx : (lIdx + sIdx) % 6,
+            coverUrl: ls.coverUrl || '',
+            avatarUrl: av,
+            tracks: [{
+              id: 'live_' + sanitizeRtdbId(lp.playerId) + '_' + (ls.id || sIdx),
+              songId: ls.id || '',
+              playerId: lp.playerId,
+              genre: ls.genre || lp.genre || 'pop',
+              title: ls.title,
+              artist: ls.featuringArtist ? `${lp.stageName} feat. ${ls.featuringArtist}` : lp.stageName,
+              artistName: lp.stageName,
+              explicit: !!ls.explicit,
+              coverUrl: ls.coverUrl || '',
+              durationSec: ls.durationSec || 192,
+              streams: Math.max(0, Number(ls.totalStreams || 0)),
+              toneIdx: ls.toneIdx !== undefined ? ls.toneIdx : (lIdx + sIdx) % 6,
+              seed: lIdx * 7 + sIdx,
+            }],
+          });
         });
       }
     });
@@ -17882,6 +20132,7 @@
       const av = ARTIST_AVATARS[r.avatarIdx !== undefined ? r.avatarIdx : idx % ARTIST_AVATARS.length].url;
       list.push({
         id: 'rel_rival_' + idx,
+        format: idx % 2 === 0 ? 'album' : 'ep',
         title: r.titles[0] + ' (Édition Officielle)',
         artistName: r.name,
         formatLabel: idx % 2 === 0 ? 'Album' : 'EP',
@@ -17892,9 +20143,11 @@
         avatarUrl: av,
         tracks: r.titles.slice(0, 4).map((t, ti) => ({
           id: `rival_${idx}_${ti}`,
+          genre: r.genre || 'pop',
           title: t,
           artist: r.name,
           artistName: r.name,
+          explicit: (r.genre === 'urban' || r.genre === 'trap' || r.genre === 'hiphop' || (idx + ti) % 3 === 0),
           durationSec: 178 + ((idx + ti) * 15) % 48,
           streams: Math.round(effFame * (22000 - ti * 3500)),
           toneIdx: (idx + ti + 2) % 6,
@@ -17906,62 +20159,128 @@
     return list;
   }
 
+  function renderSpotifyVerifiedSealHtml(size) {
+    const px = size || 16;
+    return `<svg width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="flex-shrink:0"><path d="M12 1.8l2.5 1.8 3-.3 1.2 2.8 2.8 1.2-.3 3 1.8 2.5-1.8 2.5.3 3-2.8 1.2-1.2 2.8-3-.3L12 22.2l-2.5-1.8-3 .3-1.2-2.8-2.8-1.2.3-3L1.8 12l1.8-2.5-.3-3 2.8-1.2 1.2-2.8 3 .3L12 1.8z" fill="#3d91f4"/><path d="M8.7 12.4l2.2 2.2 4.6-4.8" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  }
+
+  function renderAlltifyTrackDataAttrs(tr) {
+    const t = tr || {};
+    return `data-id="${escapeHtml(t.id || '')}" data-title="${escapeHtml(t.title || '')}" data-artist="${escapeHtml(t.artist || t.artistName || '')}" data-artistname="${escapeHtml(t.artistName || t.artist || '')}" data-songid="${escapeHtml(t.songId || '')}" data-genre="${escapeHtml(t.genre || 'pop')}" data-cover="${escapeHtml(t.coverUrl || '')}" data-duration="${Math.max(45, Number(t.durationSec || 192))}" data-explicit="${t.explicit ? '1' : '0'}" data-seed="${Number(t.seed || 0)}" data-tone="${Number(t.toneIdx || 0)}"`;
+  }
+
+  function getAlltifyPlaylistTracks(pl, catalog, state) {
+    if (!pl) return [];
+    const a = state && state.artist ? state.artist : {};
+    const musicCatalog = (catalog || []).filter((it) => it && it.kind !== 'podcasts' && !String(it.id || '').startsWith('mix_'));
+    let matched = [];
+    if (pl.id === 'top50_monde') {
+      matched = musicCatalog.slice().sort((x, y) => (y.streams || 0) - (x.streams || 0));
+    } else if (pl.id === 'new_music_friday') {
+      matched = musicCatalog.slice().sort((x, y) => (y.releaseWeek || 0) - (x.releaseWeek || 0) || (y.streams || 0) - (x.streams || 0));
+    } else {
+      const genres = Array.isArray(pl.genres) ? pl.genres : [];
+      matched = musicCatalog.filter((it) => genres.includes(it.genre)).sort((x, y) => (y.streams || 0) - (x.streams || 0));
+      if (matched.length < 6) {
+        const extra = musicCatalog.filter((it) => !matched.some((m) => m.id === it.id)).sort((x, y) => (y.streams || 0) - (x.streams || 0));
+        matched = matched.concat(extra);
+      }
+    }
+    if (matched.length === 0) {
+      matched = [{
+        id: 'pl_seed_' + pl.id,
+        title: pl.name + ' Selection',
+        artist: a.stageName || 'Artistes All Starz',
+        artistName: a.stageName || 'Artistes All Starz',
+        genre: Array.isArray(pl.genres) ? pl.genres[0] : 'pop',
+        streams: 185000,
+        durationSec: 192,
+        toneIdx: pl.toneIdx || 0,
+        seed: 2,
+        explicit: pl.id === 'rap_fr',
+      }];
+    }
+    return matched.slice(0, 18);
+  }
+
   function renderAlltifySearchResultsHtml() {
     const q = (ui.alltifySearch || '').trim().toLowerCase();
     const items = getAlltifyCatalogItems();
     const releases = getAlltifyReleasesList(gameState);
-    const artists = getGlobalArtistsLeaderboard(gameState).slice(0, 14);
-    const filteredItems = items.filter((it) => !q || it.title.toLowerCase().includes(q) || it.artist.toLowerCase().includes(q));
+    const artists = getGlobalArtistsLeaderboard(gameState).slice(0, 20);
+    const filteredPlaylists = ALLTIFY_PLAYLISTS.filter((pl) => !q || pl.name.toLowerCase().includes(q) || pl.description.toLowerCase().includes(q));
+    const filteredItems = items.filter((it) => !q || it.title.toLowerCase().includes(q) || it.artist.toLowerCase().includes(q) || getGenreLabel(it.genre || '').toLowerCase().includes(q));
     const filteredReleases = releases.filter((rel) => !q || rel.title.toLowerCase().includes(q) || rel.artistName.toLowerCase().includes(q));
     const filteredArtists = artists.filter((art) => !q || art.name.toLowerCase().includes(q) || getGenreLabel(art.genre).toLowerCase().includes(q));
     return `
       <div class="stack-sm">
         ${filteredArtists.length > 0 ? `
-          <div class="text-xs font-extrabold text-muted">ARTISTES ALLTIFY</div>
+          <div class="alltify-subhead">ARTISTES</div>
           <div class="stack-xs">
             ${filteredArtists.slice(0, 5).map((art) => `
               <button type="button" class="alltify-track-row btn-interactive" style="text-align:left;width:100%" data-action="alltify-open-artist" data-name="${escapeHtml(art.name)}">
                 <div class="flex-row min-w-0">
-                  <img class="avatar-img" style="width:40px;height:40px" src="${escapeHtml(art.avatarUrl)}" alt="${escapeHtml(art.name)}" />
+                  <img class="avatar-img" style="width:44px;height:44px" src="${escapeHtml(art.avatarUrl)}" alt="${escapeHtml(art.name)}" />
                   <div class="min-w-0">
-                    <div class="text-sm font-extrabold truncate">${escapeHtml(art.name)}</div>
-                    <div class="text-xs text-muted truncate">${formatCompactNumber(art.monthlyListeners)} auditeurs/mois · ${escapeHtml(getGenreLabel(art.genre))}</div>
+                    <div class="flex-row" style="gap:5px">
+                      <span class="text-sm font-extrabold truncate">${escapeHtml(art.name)}</span>
+                      ${art.fame >= 15 || art.kind === 'player' || art.kind === 'live' ? renderSpotifyVerifiedSealHtml(14) : ''}
+                    </div>
+                    <div class="text-xs alltify-muted-text truncate">${formatFullNumber(art.monthlyListeners)} auditeurs/mois · ${escapeHtml(getGenreLabel(art.genre))}</div>
                   </div>
                 </div>
-                <span class="mono text-xs font-extrabold" style="color:#1ed760">#${art.rank}</span>
+                <span class="mono text-xs font-extrabold" style="color:#1DB954">#${art.rank}</span>
               </button>
             `).join('')}
           </div>
         ` : ''}
 
-        <div class="text-xs font-extrabold text-muted" style="padding-top:4px">${q ? `TITRES & MIXES POUR « ${escapeHtml(q)} »` : 'TITRES & MIXES POPULAIRES'}</div>
-        ${filteredItems.length === 0 && filteredArtists.length === 0 && filteredReleases.length === 0 ? `<div class="glass-subtle card-pad text-sm text-muted">Aucun résultat trouvé sur Alltify.</div>` : `
+        <div class="alltify-subhead" style="padding-top:4px">${q ? `TITRES POUR « ${escapeHtml(q)} »` : 'TITRES POPULAIRES'}</div>
+        ${filteredItems.length === 0 && filteredArtists.length === 0 && filteredReleases.length === 0 && filteredPlaylists.length === 0 ? `<div class="alltify-card-surface card-pad text-sm alltify-muted-text">Aucun résultat trouvé sur Alltify.</div>` : `
           <div class="stack-xs">
-            ${filteredItems.slice(0, 8).map((it) => `
+            ${filteredItems.slice(0, 10).map((it) => `
               <button type="button" class="alltify-track-row btn-interactive" style="text-align:left;width:100%"
                 data-action="alltify-play-track"
-                data-id="${escapeHtml(it.id)}"
-                data-title="${escapeHtml(it.title)}"
-                data-artist="${escapeHtml(it.artist)}"
-                data-artistname="${escapeHtml(it.artistName || it.artist)}"
-                data-seed="${it.seed}"
-                data-tone="${it.toneIdx}">
+                ${renderAlltifyTrackDataAttrs(it)}>
                 <div class="flex-row min-w-0">
-                  <div class="alltify-mini-cover tone-${(it.toneIdx || 0) % 6}">${svgIcon('music', 16)}</div>
+                  <div class="alltify-mini-cover tone-${(it.toneIdx || 0) % 6}" style="overflow:hidden">
+                    ${it.coverUrl ? `<img src="${escapeHtml(it.coverUrl)}" alt="" style="width:100%;height:100%;object-fit:cover" />` : svgIcon('music', 16)}
+                  </div>
                   <div class="min-w-0">
                     <div class="text-sm font-extrabold truncate">${escapeHtml(it.title)}</div>
-                    <div class="text-xs text-muted truncate">${escapeHtml(it.artist)}</div>
+                    <div class="flex-row" style="gap:5px">
+                      ${it.explicit ? `<span class="alltify-explicit-badge" title="Contenu explicite">E</span>` : ''}
+                      <span class="text-xs alltify-muted-text truncate">${escapeHtml(it.artist)}</span>
+                    </div>
                   </div>
                 </div>
-                <span class="alltify-mini-btn" style="color:#1ed760">${svgIcon('play', 16)}</span>
+                <span class="alltify-mini-btn" style="color:#1DB954">${svgIcon('play', 16)}</span>
               </button>
             `).join('')}
           </div>
 
-          ${filteredReleases.length > 0 ? `
-            <div class="text-xs font-extrabold text-muted" style="padding-top:6px">ALBUMS, EPs & SINGLES</div>
+          ${filteredPlaylists.length > 0 ? `
+            <div class="alltify-subhead" style="padding-top:6px">PLAYLISTS ÉDITORIALES</div>
             <div class="stack-xs">
-              ${filteredReleases.slice(0, 5).map((rel) => `
+              ${filteredPlaylists.map((pl) => `
+                <button type="button" class="alltify-track-row btn-interactive" style="text-align:left;width:100%" data-action="alltify-open-playlist" data-id="${escapeHtml(pl.id)}">
+                  <div class="flex-row min-w-0">
+                    <div class="alltify-mini-cover tone-${(pl.toneIdx || 0) % 6}">${svgIcon('library', 15)}</div>
+                    <div class="min-w-0">
+                      <div class="text-sm font-extrabold truncate">${escapeHtml(pl.name)}</div>
+                      <div class="text-xs alltify-muted-text truncate">${escapeHtml(pl.curator)} · Boost ×${pl.boost}</div>
+                    </div>
+                  </div>
+                  <span class="text-xs font-bold" style="color:#1DB954">Ouvrir ›</span>
+                </button>
+              `).join('')}
+            </div>
+          ` : ''}
+
+          ${filteredReleases.length > 0 ? `
+            <div class="alltify-subhead" style="padding-top:6px">ALBUMS, EPs & SINGLES</div>
+            <div class="stack-xs">
+              ${filteredReleases.slice(0, 6).map((rel) => `
                 <button type="button" class="alltify-track-row btn-interactive" style="text-align:left;width:100%" data-action="alltify-open-release" data-id="${escapeHtml(rel.id)}">
                   <div class="flex-row min-w-0">
                     <div class="alltify-mini-cover tone-${(rel.toneIdx || 0) % 6}" style="overflow:hidden">
@@ -17969,10 +20288,10 @@
                     </div>
                     <div class="min-w-0">
                       <div class="text-sm font-extrabold truncate">${escapeHtml(rel.title)}</div>
-                      <div class="text-xs text-muted truncate">${escapeHtml(rel.formatLabel)} · ${escapeHtml(rel.artistName)}</div>
+                      <div class="text-xs alltify-muted-text truncate">${escapeHtml(rel.formatLabel)} · ${escapeHtml(rel.artistName)}</div>
                     </div>
                   </div>
-                  <span class="text-xs text-muted">${rel.tracks.length} titre(s)</span>
+                  <span class="text-xs alltify-muted-text">${rel.tracks.length} titre(s)</span>
                 </button>
               `).join('')}
             </div>
@@ -17986,17 +20305,23 @@
     const a = gameState.artist;
     const released = gameState.songs.filter((s) => s.released).slice().sort((x, y) => y.totalStreams - x.totalStreams);
     const maxSongStreams = Math.max(1, released[0] ? released[0].totalStreams : 1);
-    const topWorldArtists = getGlobalArtistsLeaderboard(gameState).slice(0, 8);
+    const topWorldArtists = getGlobalArtistsLeaderboard(gameState).slice(0, 12);
     const unreadNotifs = gameState.notifications.filter((n) => !n.read).length;
     const catalog = getAlltifyCatalogItems();
     const releases = getAlltifyReleasesList(gameState);
     const likedIds = Array.isArray(a.alltifyLikedIds) ? a.alltifyLikedIds : [];
     const followingList = Array.isArray(a.allgramFollowing) ? a.allgramFollowing : [];
     const historyItems = Array.isArray(a.alltifyHistory) && a.alltifyHistory.length > 0 ? a.alltifyHistory : catalog.slice(0, 6);
-    const now = ui.alltifyNowPlaying || { id: 'mix_kaelen', title: 'Jovial · Mix Starz', artist: 'Kaelen, Naya & Soren', artistName: 'Kaelen', seed: 1, toneIdx: 2 };
+    const now = ui.alltifyNowPlaying || { id: 'mix_kaelen', title: 'Jovial · Mix Starz', artist: 'Kaelen, Naya & Soren', artistName: 'Kaelen', genre: 'urban', seed: 1, toneIdx: 2, durationSec: 192 };
     const nowToneCls = 'tone-' + ((now.toneIdx || 0) % 6);
     const nowLiked = likedIds.includes(now.id);
     const nowSongObj = now.songId ? gameState.songs.find((s) => s.id === now.songId) : null;
+    const nowCoverUrl = now.coverUrl || (nowSongObj && nowSongObj.coverUrl) || '';
+    const nowExplicit = !!(now.explicit || (nowSongObj && nowSongObj.explicit));
+    const audioProg = StarzAudioEngine.getProgress();
+    const curElapsedSec = (audioProg && audioProg.trackId === now.id) ? audioProg.elapsedSec : 0;
+    const curDurSec = Math.max(45, Number(now.durationSec || (nowSongObj && nowSongObj.durationSec) || 192));
+    const curPct = curDurSec > 0 ? Math.min(100, Math.round((curElapsedSec / curDurSec) * 100)) : 0;
 
     const recentPool = ui.alltifyFilter === 'podcasts'
       ? catalog.filter((x) => x.kind === 'podcasts')
@@ -18014,15 +20339,104 @@
     let mainBody = '';
     let showGlobalTopbar = true;
 
-    if (ui.alltifyViewReleaseId) {
+    if (ui.alltifyViewPlaylistId) {
+      const pl = ALLTIFY_PLAYLISTS.find((p) => p.id === ui.alltifyViewPlaylistId);
+      if (pl) {
+        showGlobalTopbar = false;
+        const plTracks = getAlltifyPlaylistTracks(pl, catalog, gameState);
+        const firstTrack = plTracks[0];
+        const isPlPlaying = ui.alltifyPlaying && plTracks.some((t) => t.id === now.id);
+        mainBody = `
+          <div class="alltify-body">
+            <div class="alltify-topbar alltify-topbar-transparent">
+              <button type="button" class="alltify-circle-back btn-interactive" data-action="alltify-close-detail" aria-label="Retour">${svgIcon('back', 18)}</button>
+              <strong class="text-xs font-extrabold uppercase tracking-wide">Playlist Éditoriale</strong>
+              <span style="width:36px"></span>
+            </div>
+
+            <div class="alltify-album-header">
+              <div class="alltify-album-cover tone-${(pl.toneIdx || 0) % 6}">
+                <div style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px;text-align:center">
+                  <span style="font-size:10px;font-weight:900;letter-spacing:0.08em;color:#1DB954">ALLTIFY</span>
+                  <strong style="font-size:15px;font-weight:900;line-height:1.15">${escapeHtml(pl.name)}</strong>
+                </div>
+              </div>
+              <div class="min-w-0 flex-1 stack-xs">
+                <span class="text-xs font-extrabold" style="color:#1DB954">PLAYLIST OFFICIELLE · BOOST ×${pl.boost}</span>
+                <h2 style="font-size:23px;font-weight:900;line-height:1.12">${escapeHtml(pl.name)}</h2>
+                <p class="text-xs alltify-muted-text" style="line-height:1.4">${escapeHtml(pl.description)}</p>
+                <div class="text-xs alltify-muted-text mono">${escapeHtml(pl.curator)} · ${plTracks.length} titres</div>
+              </div>
+            </div>
+
+            <div class="alltify-action-bar">
+              <div class="flex-row" style="gap:10px">
+                <span class="alltify-pill-tag">Min. ${formatCompactNumber(pl.minListeners)} aud. · Q${pl.minQuality}+</span>
+              </div>
+              <div class="flex-row" style="gap:12px">
+                <button type="button" class="alltify-shuffle-btn btn-interactive ${ui.alltifyShuffle ? 'active' : ''}" data-action="alltify-toggle-shuffle" aria-label="Lecture aléatoire" title="Lecture aléatoire">
+                  ${svgIcon('shuffle', 20)}
+                  ${ui.alltifyShuffle ? '<span class="alltify-shuffle-dot"></span>' : ''}
+                </button>
+                ${firstTrack ? `
+                  <button type="button" class="alltify-play-circle btn-interactive"
+                    data-action="${isPlPlaying ? 'alltify-toggle-play' : 'alltify-play-track'}"
+                    ${renderAlltifyTrackDataAttrs(firstTrack)}
+                    aria-label="${isPlPlaying ? 'Pause' : 'Lire la playlist'}">
+                    ${svgIcon(isPlPlaying ? 'pause' : 'play', 22)}
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+
+            <div class="stack-xs" style="padding:4px 14px">
+              ${plTracks.map((tr, ti) => {
+                const isLiked = likedIds.includes(tr.id);
+                const active = now.id === tr.id;
+                const isCurPlaying = active && ui.alltifyPlaying;
+                return `
+                  <div class="alltify-track-row ${active ? 'is-active' : ''}">
+                    <button type="button" class="flex-row min-w-0 flex-1 btn-interactive" style="text-align:left;gap:12px"
+                      data-action="alltify-play-track"
+                      ${renderAlltifyTrackDataAttrs(tr)}>
+                      <span class="mono text-xs alltify-track-num" style="color:${active ? '#1DB954' : '#b3b3b3'}">
+                        ${isCurPlaying ? '<span class="alltify-eq" aria-hidden="true"><span class="alltify-eq-bar"></span><span class="alltify-eq-bar"></span><span class="alltify-eq-bar"></span></span>' : (ti + 1)}
+                      </span>
+                      <div class="alltify-mini-cover tone-${(tr.toneIdx || 0) % 6}" style="width:44px;height:44px;overflow:hidden">
+                        ${tr.coverUrl ? `<img src="${escapeHtml(tr.coverUrl)}" alt="" style="width:100%;height:100%;object-fit:cover" />` : svgIcon('music', 16)}
+                      </div>
+                      <div class="min-w-0 flex-1">
+                        <div class="text-sm font-extrabold truncate" style="color:${active ? '#1DB954' : '#ffffff'}">${escapeHtml(tr.title)}</div>
+                        <div class="flex-row" style="gap:5px;margin-top:2px">
+                          ${tr.explicit ? `<span class="alltify-explicit-badge">E</span>` : ''}
+                          <span class="text-xs alltify-muted-text truncate">${escapeHtml(tr.artistName || tr.artist)} · ${formatFullNumber(tr.streams || 0)}</span>
+                        </div>
+                      </div>
+                    </button>
+                    <button type="button" class="alltify-mini-btn btn-interactive ${isLiked ? 'liked' : ''}" data-action="alltify-like-id" data-id="${escapeHtml(tr.id)}" aria-label="Aimer ce titre">
+                      ${svgIcon('heart', 17)}
+                    </button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      } else {
+        ui.alltifyViewPlaylistId = null;
+      }
+    }
+
+    if (!mainBody && ui.alltifyViewReleaseId) {
       const rel = releases.find((r) => r.id === ui.alltifyViewReleaseId);
       if (rel) {
         showGlobalTopbar = false;
         const firstTrack = rel.tracks[0];
+        const isRelPlaying = ui.alltifyPlaying && rel.tracks.some((t) => t.id === now.id);
         mainBody = `
           <div class="alltify-body">
-            <div class="alltify-topbar">
-              <button type="button" class="icon-btn btn-interactive" style="width:36px;height:36px" data-action="alltify-close-detail" aria-label="Retour">${svgIcon('back', 18)}</button>
+            <div class="alltify-topbar alltify-topbar-transparent">
+              <button type="button" class="alltify-circle-back btn-interactive" data-action="alltify-close-detail" aria-label="Retour">${svgIcon('back', 18)}</button>
               <strong class="text-sm font-extrabold truncate">${escapeHtml(rel.formatLabel)}</strong>
               <span style="width:36px"></span>
             </div>
@@ -18032,51 +20446,70 @@
                 ${rel.coverUrl ? `<img src="${escapeHtml(rel.coverUrl)}" alt="${escapeHtml(rel.title)}" style="width:100%;height:100%;object-fit:cover" />` : `<span style="font-size:28px;font-weight:800">${svgIcon('music', 34)}</span>`}
               </div>
               <div class="min-w-0 flex-1 stack-xs">
-                <span class="text-xs font-extrabold" style="color:#1ed760">${escapeHtml(rel.formatLabel.toUpperCase())}</span>
-                <h2 style="font-size:21px;font-weight:800;line-height:1.15">${escapeHtml(rel.title)}</h2>
-                <button type="button" class="text-xs font-extrabold btn-interactive" style="text-align:left;color:#ffffff" data-action="alltify-open-artist" data-name="${escapeHtml(rel.artistName)}">
-                  ${escapeHtml(rel.artistName)} ›
+                <span class="text-xs font-extrabold" style="color:#1DB954">${escapeHtml(rel.formatLabel.toUpperCase())}</span>
+                <h2 style="font-size:22px;font-weight:900;line-height:1.12">${escapeHtml(rel.title)}</h2>
+                <button type="button" class="flex-row text-xs font-extrabold btn-interactive" style="text-align:left;color:#ffffff;gap:6px" data-action="alltify-open-artist" data-name="${escapeHtml(rel.artistName)}">
+                  ${rel.avatarUrl ? `<img src="${escapeHtml(rel.avatarUrl)}" alt="" style="width:20px;height:20px;border-radius:999px;object-fit:cover" />` : ''}
+                  <span>${escapeHtml(rel.artistName)} ›</span>
                 </button>
-                <div class="text-xs text-muted mono">Semaine ${rel.releaseWeek} · ${formatCompactNumber(rel.totalStreams)} écoutes</div>
+                <div class="text-xs alltify-muted-text mono">Semaine ${rel.releaseWeek} · ${formatFullNumber(rel.totalStreams)} écoutes</div>
               </div>
             </div>
 
-            <div style="padding:0 14px 12px" class="flex-between">
-              <span class="text-xs text-muted">${rel.tracks.length} titre(s)</span>
-              ${firstTrack ? `
-                <button type="button" class="alltify-play-green btn-interactive"
-                  data-action="alltify-play-track"
-                  data-id="${escapeHtml(firstTrack.id)}"
-                  data-title="${escapeHtml(firstTrack.title)}"
-                  data-artist="${escapeHtml(firstTrack.artist)}"
-                  data-artistname="${escapeHtml(firstTrack.artistName)}"
-                  data-songid="${escapeHtml(firstTrack.songId || '')}"
-                  data-seed="${firstTrack.seed || 0}"
-                  data-tone="${firstTrack.toneIdx || 0}">
-                  ${svgIcon('play', 15)} Tout lire
+            <div style="padding:0 14px 10px">
+              ${renderThreeViewportHtml({
+                type: 'object',
+                kind: 'vinyl_album',
+                sizeCls: 'is-compact',
+                priority: 8,
+                hint: 'Vinyle 3D Interactive',
+                config: {
+                  title: rel.title,
+                  artist: rel.artistName,
+                  toneIdx: Number(rel.toneIdx || 0),
+                  coverUrl: rel.coverUrl || '',
+                  accentColor: '#1DB954',
+                },
+              })}
+            </div>
+
+            <div class="alltify-action-bar">
+              <span class="text-xs alltify-muted-text">${rel.tracks.length} titre(s)</span>
+              <div class="flex-row" style="gap:12px">
+                <button type="button" class="alltify-shuffle-btn btn-interactive ${ui.alltifyShuffle ? 'active' : ''}" data-action="alltify-toggle-shuffle" aria-label="Lecture aléatoire">
+                  ${svgIcon('shuffle', 20)}
+                  ${ui.alltifyShuffle ? '<span class="alltify-shuffle-dot"></span>' : ''}
                 </button>
-              ` : ''}
+                ${firstTrack ? `
+                  <button type="button" class="alltify-play-circle btn-interactive"
+                    data-action="${isRelPlaying ? 'alltify-toggle-play' : 'alltify-play-track'}"
+                    ${renderAlltifyTrackDataAttrs(firstTrack)}
+                    aria-label="${isRelPlaying ? 'Pause' : 'Tout lire'}">
+                    ${svgIcon(isRelPlaying ? 'pause' : 'play', 22)}
+                  </button>
+                ` : ''}
+              </div>
             </div>
 
             <div class="stack-xs" style="padding:0 14px">
               ${rel.tracks.map((tr, ti) => {
                 const isLiked = likedIds.includes(tr.id);
                 const active = now.id === tr.id;
+                const isCurPlaying = active && ui.alltifyPlaying;
                 return `
-                  <div class="alltify-track-row" style="${active ? 'border-color:#1ed760;background:rgba(30,215,96,0.12)' : ''}">
-                    <button type="button" class="flex-row min-w-0 flex-1 btn-interactive" style="text-align:left"
+                  <div class="alltify-track-row ${active ? 'is-active' : ''}">
+                    <button type="button" class="flex-row min-w-0 flex-1 btn-interactive" style="text-align:left;gap:12px"
                       data-action="alltify-play-track"
-                      data-id="${escapeHtml(tr.id)}"
-                      data-title="${escapeHtml(tr.title)}"
-                      data-artist="${escapeHtml(tr.artist)}"
-                      data-artistname="${escapeHtml(tr.artistName)}"
-                      data-songid="${escapeHtml(tr.songId || '')}"
-                      data-seed="${tr.seed || ti}"
-                      data-tone="${tr.toneIdx || 0}">
-                      <span class="mono text-xs" style="width:20px;color:${active ? '#1ed760' : '#a7a7a7'}">${ti + 1}</span>
-                      <div class="min-w-0">
-                        <div class="text-sm font-extrabold truncate" style="color:${active ? '#1ed760' : '#ffffff'}">${escapeHtml(tr.title)}</div>
-                        <div class="text-xs text-muted truncate">${formatCompactNumber(tr.streams)} écoutes · ${formatDurationSec(tr.durationSec || 190)}</div>
+                      ${renderAlltifyTrackDataAttrs(tr)}>
+                      <span class="mono text-xs alltify-track-num" style="color:${active ? '#1DB954' : '#b3b3b3'}">
+                        ${isCurPlaying ? '<span class="alltify-eq" aria-hidden="true"><span class="alltify-eq-bar"></span><span class="alltify-eq-bar"></span><span class="alltify-eq-bar"></span></span>' : (ti + 1)}
+                      </span>
+                      <div class="min-w-0 flex-1">
+                        <div class="text-sm font-extrabold truncate" style="color:${active ? '#1DB954' : '#ffffff'}">${escapeHtml(tr.title)}</div>
+                        <div class="flex-row" style="gap:5px;margin-top:2px">
+                          ${tr.explicit ? `<span class="alltify-explicit-badge">E</span>` : ''}
+                          <span class="text-xs alltify-muted-text truncate">${formatFullNumber(tr.streams)} écoutes · ${formatDurationSec(tr.durationSec || 190)}</span>
+                        </div>
                       </div>
                     </button>
                     <button type="button" class="alltify-mini-btn btn-interactive ${isLiked ? 'liked' : ''}" data-action="alltify-like-id" data-id="${escapeHtml(tr.id)}" aria-label="Aimer ce titre">
@@ -18100,96 +20533,184 @@
         showGlobalTopbar = false;
         const artHandle = art.handle || getAllGramHandle(art.name);
         const isSelf = art.kind === 'player';
-        const isFollowing = followingList.includes(artHandle);
+        const isLivePlayer = art.kind === 'live';
+        const rtdbFollow = (isLivePlayer || isSelf) && OnlineRTDB.getArtistFollowInfo
+          ? OnlineRTDB.getArtistFollowInfo(art.id || gameState.playerId, sanitizeRtdbId(gameState.playerId))
+          : { count: 0, isFollowing: false };
+        const isFollowing = isLivePlayer ? (rtdbFollow.isFollowing || followingList.includes(artHandle)) : followingList.includes(artHandle);
         const artReleases = releases.filter((r) => r.artistName.toLowerCase() === art.name.toLowerCase());
-        const artTracks = artReleases.reduce((acc, r) => acc.concat(r.tracks), []).slice(0, 6);
-        const firstPlay = artTracks[0] || catalog.find((c) => (c.artistName || '').toLowerCase() === art.name.toLowerCase());
+        const rawTracks = [];
+        const seenTrackTitle = {};
+        catalog.filter((c) => (c.artistName || '').toLowerCase() === art.name.toLowerCase() && c.kind === 'music' && !String(c.id || '').startsWith('mix_')).forEach((c) => {
+          const k = String(c.title || '').toLowerCase();
+          if (k && !seenTrackTitle[k]) {
+            seenTrackTitle[k] = true;
+            rawTracks.push(c);
+          }
+        });
+        artReleases.forEach((rel) => {
+          (rel.tracks || []).forEach((tr) => {
+            const k = String(tr.title || '').toLowerCase();
+            if (k && !seenTrackTitle[k]) {
+              seenTrackTitle[k] = true;
+              rawTracks.push(Object.assign({}, tr, { coverUrl: tr.coverUrl || rel.coverUrl || '' }));
+            }
+          });
+        });
+        const top5Tracks = rawTracks.slice().sort((x, y) => (y.streams || 0) - (x.streams || 0)).slice(0, 5);
+        const firstPlay = top5Tracks[0] || catalog.find((c) => (c.artistName || '').toLowerCase() === art.name.toLowerCase());
+        const isArtistPlaying = ui.alltifyPlaying && top5Tracks.some((t) => t.id === now.id);
+        const discoTab = ui.alltifyArtistDiscoTab || 'popular';
+        const filteredReleases = discoTab === 'albums'
+          ? artReleases.filter((r) => r.format === 'album' || r.format === 'deluxe' || r.format === 'mixtape')
+          : discoTab === 'singles'
+          ? artReleases.filter((r) => r.format === 'single' || r.format === 'ep')
+          : artReleases;
+        const verified = art.fame >= 10 || isSelf || isLivePlayer;
+        const liveFollowerTotal = (art.monthlyListeners || 0) + (rtdbFollow.count || 0) * 12;
 
         mainBody = `
           <div class="alltify-body">
             <div class="alltify-artist-hero">
-              <img class="alltify-artist-hero-bg" src="${escapeHtml(art.avatarUrl)}" alt="" />
+              <img class="alltify-artist-hero-bg" src="${escapeHtml(art.avatarUrl)}" alt="${escapeHtml(art.name)}" />
               <div class="alltify-artist-hero-scrim"></div>
               <div class="flex-between" style="position:relative;z-index:2">
-                <button type="button" class="icon-btn btn-interactive" style="width:36px;height:36px;background:rgba(0,0,0,0.45)" data-action="alltify-close-detail" aria-label="Retour">${svgIcon('back', 18)}</button>
-                <span class="text-xs font-extrabold" style="color:#1ed760">${art.fame >= 15 || isSelf ? '✓ ARTISTE VÉRIFIÉ' : 'ARTISTE ALLTIFY'}</span>
+                <button type="button" class="alltify-circle-back btn-interactive" data-action="alltify-close-detail" aria-label="Retour">${svgIcon('back', 18)}</button>
+                <span class="alltify-rank-pill">#${art.rank} Monde</span>
               </div>
               <div class="alltify-artist-hero-content">
-                <div class="flex-row" style="gap:12px">
-                  <img class="avatar-img" style="width:64px;height:64px;border:2px solid rgba(255,255,255,0.28)" src="${escapeHtml(art.avatarUrl)}" alt="${escapeHtml(art.name)}" />
-                  <div class="min-w-0">
-                    <h2 style="font-size:26px;font-weight:800;line-height:1.08">${escapeHtml(art.name)}</h2>
-                    <div class="text-xs mono text-muted">${formatCompactNumber(art.monthlyListeners)} auditeurs mensuels · #${art.rank} Monde</div>
+                ${verified ? `
+                  <div class="alltify-verified-row">
+                    ${renderSpotifyVerifiedSealHtml(18)}
+                    <span>Artiste vérifié</span>
                   </div>
-                </div>
-                <div class="flex-row flex-wrap" style="gap:8px;padding-top:4px">
-                  ${firstPlay ? `
-                    <button type="button" class="alltify-play-green btn-interactive"
-                      data-action="alltify-play-track"
-                      data-id="${escapeHtml(firstPlay.id)}"
-                      data-title="${escapeHtml(firstPlay.title)}"
-                      data-artist="${escapeHtml(firstPlay.artist)}"
-                      data-artistname="${escapeHtml(art.name)}"
-                      data-songid="${escapeHtml(firstPlay.songId || '')}"
-                      data-seed="${firstPlay.seed || 0}"
-                      data-tone="${firstPlay.toneIdx || 0}">
-                      ${svgIcon('play', 15)} Lecture
-                    </button>
-                  ` : ''}
-                  ${!isSelf ? `
-                    <button type="button" class="alltify-follow-btn btn-interactive ${isFollowing ? 'following' : ''}" data-action="alltify-toggle-follow" data-handle="${escapeHtml(artHandle)}" data-name="${escapeHtml(art.name)}">
-                      ${isFollowing ? 'Abonné ✓' : 'S’abonner'}
-                    </button>
-                  ` : ''}
+                ` : `<div class="alltify-verified-row"><span>Artiste Alltify</span></div>`}
+                <h2 class="alltify-artist-hero-name">${escapeHtml(art.name)}</h2>
+                <div class="alltify-artist-listeners">
+                  ${formatFullNumber(liveFollowerTotal)} auditeurs mensuels${rtdbFollow.count > 0 ? ` · ${formatFullNumber(rtdbFollow.count)} abonné(s) Live` : ''}
                 </div>
               </div>
             </div>
 
-            <div class="stack-md" style="padding:14px">
-              ${art.bio ? `<p class="text-xs text-muted" style="line-height:1.45">${escapeHtml(art.bio)}</p>` : ''}
-
-              <div class="stack-xs">
-                <h3 style="font-size:16px;font-weight:800">Titres populaires</h3>
-                ${artTracks.length === 0 ? `<div class="text-xs text-muted">Aucun titre publié sur Alltify pour le moment.</div>` : artTracks.map((tr, idx) => `
-                  <button type="button" class="alltify-track-row btn-interactive" style="width:100%;text-align:left"
-                    data-action="alltify-play-track"
-                    data-id="${escapeHtml(tr.id)}"
-                    data-title="${escapeHtml(tr.title)}"
-                    data-artist="${escapeHtml(tr.artist)}"
-                    data-artistname="${escapeHtml(art.name)}"
-                    data-songid="${escapeHtml(tr.songId || '')}"
-                    data-seed="${tr.seed || idx}"
-                    data-tone="${tr.toneIdx || 0}">
-                    <div class="flex-row min-w-0">
-                      <span class="mono text-xs text-muted" style="width:18px">${idx + 1}</span>
-                      <div class="alltify-mini-cover tone-${(tr.toneIdx || 0) % 6}" style="width:36px;height:36px">${svgIcon('music', 14)}</div>
-                      <div class="min-w-0">
-                        <div class="text-sm font-extrabold truncate">${escapeHtml(tr.title)}</div>
-                        <div class="text-xs text-muted mono">${formatCompactNumber(tr.streams)} écoutes</div>
-                      </div>
-                    </div>
-                    <span style="color:#1ed760">${svgIcon('play', 16)}</span>
+            <div class="alltify-action-bar">
+              <div class="flex-row flex-wrap" style="gap:8px">
+                ${!isSelf ? `
+                  <button type="button" class="alltify-follow-btn btn-interactive ${isFollowing ? 'following' : ''}"
+                    data-action="alltify-toggle-follow"
+                    data-handle="${escapeHtml(artHandle)}"
+                    data-name="${escapeHtml(art.name)}"
+                    data-pid="${isLivePlayer ? escapeHtml(art.id || '') : ''}">
+                    ${isFollowing ? 'Abonné' : 'S’abonner'}
                   </button>
-                `).join('')}
+                ` : `<span class="alltify-follow-btn following">Votre profil</span>`}
+                ${isLivePlayer ? `
+                  <button type="button" class="alltify-follow-btn btn-interactive" data-action="inspect-artist" data-id="${escapeHtml(art.id)}" data-kind="live" data-name="${escapeHtml(art.name)}">
+                    Feat / Clash
+                  </button>
+                ` : ''}
+              </div>
+              <div class="flex-row" style="gap:12px">
+                <button type="button" class="alltify-shuffle-btn btn-interactive ${ui.alltifyShuffle ? 'active' : ''}" data-action="alltify-toggle-shuffle" aria-label="Lecture aléatoire" title="Lecture aléatoire">
+                  ${svgIcon('shuffle', 21)}
+                  ${ui.alltifyShuffle ? '<span class="alltify-shuffle-dot"></span>' : ''}
+                </button>
+                ${firstPlay ? `
+                  <button type="button" class="alltify-play-circle btn-interactive"
+                    data-action="${isArtistPlaying ? 'alltify-toggle-play' : 'alltify-play-track'}"
+                    ${renderAlltifyTrackDataAttrs(firstPlay)}
+                    aria-label="${isArtistPlaying ? 'Pause' : 'Lecture'}">
+                    ${svgIcon(isArtistPlaying ? 'pause' : 'play', 23)}
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+
+            <div class="stack-lg" style="padding:6px 14px 18px">
+              <div class="stack-xs">
+                <h3 class="alltify-h3">Populaires</h3>
+                ${top5Tracks.length === 0 ? `<div class="text-xs alltify-muted-text">Aucun titre publié sur Alltify pour le moment.</div>` : top5Tracks.map((tr, idx) => {
+                  const active = now.id === tr.id;
+                  const isCurPlaying = active && ui.alltifyPlaying;
+                  const isLiked = likedIds.includes(tr.id);
+                  return `
+                    <div class="alltify-track-row alltify-track-row-clean ${active ? 'is-active' : ''}">
+                      <button type="button" class="flex-row min-w-0 flex-1 btn-interactive" style="text-align:left;gap:12px"
+                        data-action="alltify-play-track"
+                        ${renderAlltifyTrackDataAttrs(tr)}>
+                        <span class="mono text-sm alltify-track-num" style="color:${active ? '#1DB954' : '#b3b3b3'}">
+                          ${isCurPlaying ? '<span class="alltify-eq" aria-hidden="true"><span class="alltify-eq-bar"></span><span class="alltify-eq-bar"></span><span class="alltify-eq-bar"></span></span>' : (idx + 1)}
+                        </span>
+                        <div class="alltify-mini-cover tone-${(tr.toneIdx || idx) % 6}" style="width:46px;height:46px;border-radius:6px;overflow:hidden">
+                          ${tr.coverUrl ? `<img src="${escapeHtml(tr.coverUrl)}" alt="" style="width:100%;height:100%;object-fit:cover" />` : svgIcon('music', 16)}
+                        </div>
+                        <div class="min-w-0 flex-1">
+                          <div class="text-sm font-bold truncate" style="color:${active ? '#1DB954' : '#ffffff'}">${escapeHtml(tr.title)}</div>
+                          <div class="flex-row" style="gap:5px;margin-top:2px">
+                            ${tr.explicit ? `<span class="alltify-explicit-badge" title="Explicit">E</span>` : ''}
+                            <span class="text-xs mono alltify-muted-text truncate">${formatFullNumber(tr.streams || 0)}</span>
+                          </div>
+                        </div>
+                      </button>
+                      <button type="button" class="alltify-mini-btn btn-interactive ${isLiked ? 'liked' : ''}" data-action="alltify-like-id" data-id="${escapeHtml(tr.id)}" aria-label="Aimer">
+                        ${svgIcon('heart', 17)}
+                      </button>
+                    </div>
+                  `;
+                }).join('')}
               </div>
 
-              ${artReleases.length > 0 ? `
-                <div class="stack-xs">
-                  <h3 style="font-size:16px;font-weight:800">Discographie & Projets</h3>
-                  <div class="alltify-h-scroll" style="padding:0 0 8px">
-                    ${artReleases.map((rel) => `
-                      <button type="button" class="alltify-mix-card btn-interactive" data-action="alltify-open-release" data-id="${escapeHtml(rel.id)}">
-                        <div class="alltify-mix-cover tone-${(rel.toneIdx || 0) % 6}">
-                          ${rel.coverUrl ? `<img class="media-hero-img" src="${escapeHtml(rel.coverUrl)}" alt="" style="opacity:0.86" />` : ''}
-                          <span class="alltify-recent-badge" style="position:relative;z-index:1">${escapeHtml(rel.formatLabel)}</span>
-                          <div class="alltify-mix-label" style="position:relative;z-index:1">${escapeHtml(rel.title)}</div>
+              <div class="stack-sm">
+                <div class="flex-between">
+                  <h3 class="alltify-h3">Discographie</h3>
+                  <span class="text-xs alltify-muted-text">${artReleases.length} sortie(s)</span>
+                </div>
+                <div class="alltify-chips-row" style="padding:0">
+                  <button type="button" class="alltify-chip btn-interactive ${discoTab === 'popular' ? 'active' : ''}" data-action="alltify-disco-tab" data-tab="popular">Sorties populaires</button>
+                  <button type="button" class="alltify-chip btn-interactive ${discoTab === 'albums' ? 'active' : ''}" data-action="alltify-disco-tab" data-tab="albums">Albums</button>
+                  <button type="button" class="alltify-chip btn-interactive ${discoTab === 'singles' ? 'active' : ''}" data-action="alltify-disco-tab" data-tab="singles">Singles et EP</button>
+                </div>
+                ${filteredReleases.length === 0 ? `<div class="text-xs alltify-muted-text">Aucune sortie dans cette catégorie pour le moment.</div>` : `
+                  <div class="stack-xs">
+                    ${filteredReleases.slice(0, 8).map((rel, rIdx) => `
+                      <button type="button" class="alltify-disco-row btn-interactive" data-action="alltify-open-release" data-id="${escapeHtml(rel.id)}">
+                        <div class="alltify-disco-cover tone-${(rel.toneIdx || 0) % 6}">
+                          ${rel.coverUrl ? `<img src="${escapeHtml(rel.coverUrl)}" alt="" style="width:100%;height:100%;object-fit:cover" />` : svgIcon('music', 22)}
                         </div>
-                        <div class="alltify-mix-sub">${rel.tracks.length} titre(s) · ${formatCompactNumber(rel.totalStreams)}</div>
+                        <div class="min-w-0 flex-1" style="text-align:left">
+                          ${rIdx === 0 && discoTab === 'popular' ? `<div class="text-xs font-extrabold" style="color:#1DB954;margin-bottom:2px">DERNIÈRE SORTIE</div>` : ''}
+                          <div class="text-sm font-extrabold truncate" style="color:#ffffff">${escapeHtml(rel.title)}</div>
+                          <div class="text-xs alltify-muted-text">${escapeHtml(rel.formatLabel)} · Semaine ${rel.releaseWeek} · ${rel.tracks.length} titre(s)</div>
+                        </div>
+                        <span class="alltify-muted-text">${svgIcon('chevronRight', 16)}</span>
                       </button>
                     `).join('')}
                   </div>
+                `}
+              </div>
+
+              <div class="stack-xs">
+                <h3 class="alltify-h3">Apparaît sur</h3>
+                <div class="alltify-h-scroll" style="padding:2px 0 4px">
+                  ${ALLTIFY_PLAYLISTS.map((pl, pIdx) => {
+                    const plTracks = getAlltifyPlaylistTracks(pl, catalog, gameState);
+                    const hasArtist = plTracks.some((t) => (t.artistName || '').toLowerCase() === art.name.toLowerCase());
+                    return `
+                      <button type="button" class="alltify-mix-card btn-interactive" data-action="alltify-open-playlist" data-id="${escapeHtml(pl.id)}">
+                        <div class="alltify-mix-cover tone-${(pl.toneIdx !== undefined ? pl.toneIdx : pIdx) % 6}">
+                          <span class="alltify-mini-logo">★</span>
+                          ${hasArtist ? `<span class="alltify-recent-badge" style="background:#1DB954;color:#000000">Inclus</span>` : ''}
+                          <div class="alltify-mix-label">${escapeHtml(pl.name)}</div>
+                          <span class="alltify-mix-side" style="background:#1DB954"></span>
+                          <span class="alltify-mix-bar" style="background:#1DB954"></span>
+                        </div>
+                        <div class="alltify-mix-sub">${escapeHtml(pl.curator)}</div>
+                      </button>
+                    `;
+                  }).join('')}
                 </div>
-              ` : ''}
+              </div>
+
+              ${art.bio ? `<p class="text-xs alltify-muted-text" style="line-height:1.5">${escapeHtml(art.bio)}</p>` : ''}
             </div>
           </div>
         `;
@@ -18200,15 +20721,15 @@
 
     if (!mainBody && ui.alltifyNav === 'search') {
       mainBody = `
-        <div class="alltify-body" style="padding:14px 14px 152px">
+        <div class="alltify-body" style="padding:14px 14px 160px">
           <div class="stack-md">
-            <h2 style="font-size:20px;font-weight:800">Rechercher sur Alltify</h2>
-            <div class="search-bar-pill" style="border-radius:12px">
-              ${svgIcon('search', 16)}
-              <input id="alltify-search-inp" class="search-inp-clean" placeholder="Artistes, albums, titres, mixes ou podcasts..." value="${escapeHtml(ui.alltifySearch)}" />
+            <h2 style="font-size:22px;font-weight:900">Rechercher</h2>
+            <div class="alltify-search-bar">
+              ${svgIcon('search', 17)}
+              <input id="alltify-search-inp" class="search-inp-clean" placeholder="Que souhaitez-vous écouter ?" value="${escapeHtml(ui.alltifySearch)}" />
             </div>
             <div class="alltify-chips-row" style="padding:0">
-              ${['Pop', 'Rap', 'R&B', 'Mix', 'Podcast'].map((tag) => `
+              ${['Rap Français', 'Afro Hits', 'Pop', 'R&B', 'Podcast'].map((tag) => `
                 <button type="button" class="alltify-chip btn-interactive" data-action="alltify-quick-search" data-q="${escapeHtml(tag)}">${escapeHtml(tag)}</button>
               `).join('')}
             </div>
@@ -18220,26 +20741,29 @@
       const likedTracks = catalog.filter((c) => likedIds.includes(c.id));
       const myReleases = releases.filter((r) => r.artistName === a.stageName);
       mainBody = `
-        <div class="alltify-body" style="padding:12px 14px 152px">
+        <div class="alltify-body" style="padding:12px 14px 160px">
           <div class="stack-md">
-            <div class="glass card-pad media-hero-banner">
+            <div class="alltify-card-surface card-pad media-hero-banner">
               <img class="media-hero-img" src="${STUDIO_COVER_IMG}" alt="" aria-hidden="true" onerror="this.style.display='none'" />
               <div class="media-scrim" aria-hidden="true"></div>
               <div class="media-hero-content flex-row flex-wrap">
                 <img class="avatar-img avatar-img-lg" src="${escapeHtml(a.avatarUrl)}" alt="${escapeHtml(a.stageName)}" />
                 <div class="min-w-0 flex-1">
-                  <div class="text-xs font-extrabold" style="color:#1ed760">PROFIL ARTISTE ALLTIFY</div>
-                  <h2 style="font-size:24px;font-weight:800">${escapeHtml(a.stageName)}</h2>
-                  <div class="text-xs mono text-muted">${formatCompactNumber(a.monthlyListeners)} auditeurs mensuels · ${formatCompactNumber(a.totalStreams)} streams totaux</div>
+                  <div class="flex-row" style="gap:6px">
+                    ${renderSpotifyVerifiedSealHtml(15)}
+                    <span class="text-xs font-extrabold" style="color:#1DB954">PROFIL ARTISTE VÉRIFIÉ</span>
+                  </div>
+                  <h2 style="font-size:24px;font-weight:900">${escapeHtml(a.stageName)}</h2>
+                  <div class="text-xs mono alltify-muted-text">${formatFullNumber(a.monthlyListeners)} auditeurs mensuels · ${formatCompactNumber(a.totalStreams)} streams</div>
                 </div>
-                <button type="button" class="btn btn-sm btn-subtle btn-interactive" data-action="alltify-open-artist" data-name="${escapeHtml(a.stageName)}">Ma page</button>
+                <button type="button" class="alltify-play-green btn-interactive" data-action="alltify-open-artist" data-name="${escapeHtml(a.stageName)}">Ma page</button>
               </div>
             </div>
 
             ${myReleases.length > 0 ? `
-              <div class="glass card-pad stack-sm">
+              <div class="alltify-card-surface card-pad stack-sm">
                 <div class="flex-between">
-                  <h3 style="font-size:16px;font-weight:800">Mes Projets & Singles (${myReleases.length})</h3>
+                  <h3 class="alltify-h3">Mes Projets & Singles (${myReleases.length})</h3>
                   <button type="button" class="btn btn-sm btn-subtle btn-interactive" data-action="nav-tab" data-tab="music">Music</button>
                 </div>
                 <div class="alltify-h-scroll" style="padding:0 0 4px">
@@ -18256,34 +20780,44 @@
               </div>
             ` : ''}
 
-            <div class="glass card-pad stack-sm">
+            <div class="alltify-card-surface card-pad stack-sm">
               <div class="flex-between">
-                <h3 style="font-size:17px;font-weight:800">Catalogue & Part d’écoutes</h3>
-                <span class="text-xs mono text-muted">${released.length} titre(s) en ligne</span>
+                <h3 class="alltify-h3">Catalogue & Part d’écoutes</h3>
+                <span class="text-xs mono alltify-muted-text">${released.length} titre(s) en ligne</span>
               </div>
               <div class="stack-xs">
-                ${released.length === 0 ? `<div class="text-sm text-muted">Publie un single dans Music pour lancer ton profil Alltify.</div>` : released.map((s, idx) => {
+                ${released.length === 0 ? `<div class="text-sm alltify-muted-text">Publie un single dans Music pour lancer ton profil Alltify.</div>` : released.map((s, idx) => {
                   const sharePct = Math.max(6, Math.round((s.totalStreams / maxSongStreams) * 100));
+                  const trObj = {
+                    id: 'song_' + s.id,
+                    songId: s.id,
+                    title: s.title,
+                    artist: s.featuringName ? `${a.stageName} feat. ${s.featuringName}` : a.stageName,
+                    artistName: a.stageName,
+                    genre: s.genre || a.genre || 'pop',
+                    coverUrl: s.coverUrl || '',
+                    durationSec: s.durationSec || 192,
+                    explicit: !!s.explicit,
+                    seed: idx,
+                    toneIdx: s.toneIdx !== undefined ? s.toneIdx : idx % 6,
+                  };
                   return `
                     <div class="alltify-track-row">
                       <div class="flex-row min-w-0">
-                        <span class="mono text-xs text-muted">${idx + 1}</span>
+                        <span class="mono text-xs alltify-muted-text">${idx + 1}</span>
                         <button type="button" class="icon-btn btn-interactive" style="width:36px;height:36px"
                           data-action="alltify-play-track"
-                          data-id="song_${escapeHtml(s.id)}"
-                          data-title="${escapeHtml(s.title)}"
-                          data-artist="${escapeHtml(a.stageName)}"
-                          data-artistname="${escapeHtml(a.stageName)}"
-                          data-songid="${escapeHtml(s.id)}"
-                          data-seed="${idx}"
-                          data-tone="${idx % 6}">${svgIcon('play', 14)}</button>
+                          ${renderAlltifyTrackDataAttrs(trObj)}>${svgIcon('play', 14)}</button>
                         <div class="min-w-0">
-                          <div class="text-sm font-extrabold truncate">${escapeHtml(s.title)}</div>
-                          <div class="text-xs text-muted">+${formatCompactNumber(s.dailyStreams)}/j · ${escapeHtml(getGenreLabel(s.genre))}</div>
+                          <div class="flex-row" style="gap:5px">
+                            <span class="text-sm font-extrabold truncate">${escapeHtml(s.title)}</span>
+                            ${s.explicit ? `<span class="alltify-explicit-badge">E</span>` : ''}
+                          </div>
+                          <div class="text-xs alltify-muted-text">+${formatCompactNumber(s.dailyStreams)}/j · ${escapeHtml(getGenreLabel(s.genre))}</div>
                         </div>
                       </div>
                       <div style="text-align:right">
-                        <div class="mono font-extrabold">${formatCompactNumber(s.totalStreams)}</div>
+                        <div class="mono font-extrabold">${formatFullNumber(s.totalStreams)}</div>
                         <div class="mono text-xs text-emerald">${formatCurrency(s.revenueEarned)}</div>
                         <div class="share-bar-track"><div class="share-bar-fill" style="width:${sharePct}%"></div></div>
                       </div>
@@ -18293,75 +20827,72 @@
               </div>
             </div>
 
-            <div class="glass card-pad stack-sm">
+            <div class="alltify-card-surface card-pad stack-sm">
               <div class="flex-between">
-                <h3 style="font-size:16px;font-weight:800">Titres & Mixes Likés</h3>
-                <span class="mono text-xs" style="color:#1ed760">${likedTracks.length} favoris</span>
+                <h3 class="alltify-h3">Titres Likés</h3>
+                <span class="mono text-xs" style="color:#1DB954">${likedTracks.length} favoris</span>
               </div>
               <div class="stack-xs">
-                ${likedTracks.length === 0 ? `<div class="text-xs text-muted">Appuie sur le cœur dans le lecteur pour sauvegarder un titre ou mix.</div>` : likedTracks.map((lt) => `
+                ${likedTracks.length === 0 ? `<div class="text-xs alltify-muted-text">Appuie sur le cœur dans le lecteur pour sauvegarder un titre.</div>` : likedTracks.map((lt) => `
                   <button type="button" class="alltify-track-row btn-interactive" style="text-align:left;width:100%"
                     data-action="alltify-play-track"
-                    data-id="${escapeHtml(lt.id)}"
-                    data-title="${escapeHtml(lt.title)}"
-                    data-artist="${escapeHtml(lt.artist)}"
-                    data-artistname="${escapeHtml(lt.artistName || lt.artist)}"
-                    data-songid="${escapeHtml(lt.songId || '')}"
-                    data-seed="${lt.seed}"
-                    data-tone="${lt.toneIdx}">
+                    ${renderAlltifyTrackDataAttrs(lt)}>
                     <div class="flex-row min-w-0">
                       <div class="alltify-mini-cover tone-${(lt.toneIdx || 0) % 6}" style="width:36px;height:36px">${svgIcon('heart', 15)}</div>
                       <div class="min-w-0">
                         <div class="text-sm font-extrabold truncate">${escapeHtml(lt.title)}</div>
-                        <div class="text-xs text-muted truncate">${escapeHtml(lt.artist)}</div>
+                        <div class="flex-row" style="gap:5px">
+                          ${lt.explicit ? `<span class="alltify-explicit-badge">E</span>` : ''}
+                          <span class="text-xs alltify-muted-text truncate">${escapeHtml(lt.artist)}</span>
+                        </div>
                       </div>
                     </div>
-                    <span style="color:#1ed760">${svgIcon('play', 15)}</span>
+                    <span style="color:#1DB954">${svgIcon('play', 15)}</span>
                   </button>
                 `).join('')}
               </div>
             </div>
 
             <div class="grid-12">
-              <section class="glass card-pad col-span-7 stack-sm">
+              <section class="alltify-card-surface card-pad col-span-7 stack-sm">
                 <div class="flex-between">
-                  <h3 style="font-size:16px;font-weight:800">Playlists Éditoriales Alltify</h3>
-                  <span class="text-xs text-sky">Boost hebdomadaire actif</span>
+                  <h3 class="alltify-h3">Playlists Éditoriales</h3>
+                  <span class="text-xs" style="color:#1DB954">Boost actif</span>
                 </div>
                 <div class="grid-2">
                   ${ALLTIFY_PLAYLISTS.map((pl) => {
                     const matchingSongs = released.filter((s) => getEligiblePlaylistsForSong(s, gameState).some((ep) => ep.id === pl.id));
                     const unlocked = matchingSongs.length > 0;
                     return `
-                      <div class="playlist-card ${unlocked ? 'unlocked' : ''}">
+                      <button type="button" class="playlist-card btn-interactive ${unlocked ? 'unlocked' : ''}" style="text-align:left" data-action="alltify-open-playlist" data-id="${escapeHtml(pl.id)}">
                         <div class="flex-between">
                           <strong class="text-sm">${escapeHtml(pl.name)}</strong>
-                          <span class="mono text-xs font-extrabold ${unlocked ? 'text-sky' : 'text-muted'}">×${pl.boost}</span>
+                          <span class="mono text-xs font-extrabold ${unlocked ? 'text-emerald' : 'alltify-muted-text'}">×${pl.boost}</span>
                         </div>
-                        <div class="text-xs text-muted">${escapeHtml(pl.description)}</div>
-                        <div class="text-xs mono ${unlocked ? 'text-emerald' : 'text-muted'}">
-                          ${unlocked ? `Inclus : « ${escapeHtml(matchingSongs[0].title)} »` : `Requis : ${formatCompactNumber(pl.minListeners)} aud. · Qualité ${pl.minQuality}+`}
+                        <div class="text-xs alltify-muted-text">${escapeHtml(pl.description)}</div>
+                        <div class="text-xs mono ${unlocked ? 'text-emerald' : 'alltify-muted-text'}">
+                          ${unlocked ? `Inclus : « ${escapeHtml(matchingSongs[0].title)} »` : `Requis : ${formatCompactNumber(pl.minListeners)} aud. · Q${pl.minQuality}+`}
                         </div>
-                      </div>
+                      </button>
                     `;
                   }).join('')}
                 </div>
               </section>
 
-              <section class="glass card-pad col-span-5 stack-sm">
+              <section class="alltify-card-surface card-pad col-span-5 stack-sm">
                 <div class="flex-between">
-                  <h3 style="font-size:16px;font-weight:800">Top Artistes Mondiaux</h3>
-                  <button type="button" class="btn btn-sm btn-subtle btn-interactive" data-action="nav-tab" data-tab="charts">Tout voir</button>
+                  <h3 class="alltify-h3">Top Artistes Mondiaux</h3>
+                  <button type="button" class="btn btn-sm btn-subtle btn-interactive" data-action="nav-tab" data-tab="charts">Charts</button>
                 </div>
                 <div class="stack-xs">
                   ${topWorldArtists.slice(0, 5).map((art) => `
                     <button type="button" class="alltify-track-row btn-interactive" style="text-align:left;width:100%" data-action="alltify-open-artist" data-name="${escapeHtml(art.name)}">
                       <div class="flex-row min-w-0">
-                        <span class="mono text-xs font-extrabold text-muted">#${art.rank}</span>
+                        <span class="mono text-xs font-extrabold alltify-muted-text">#${art.rank}</span>
                         <img class="avatar-img" style="width:32px;height:32px" src="${escapeHtml(art.avatarUrl)}" alt="${escapeHtml(art.name)}" />
                         <div class="min-w-0">
                           <div class="text-xs font-extrabold truncate">${escapeHtml(art.name)}</div>
-                          <div class="text-xs text-muted truncate">${escapeHtml(getGenreLabel(art.genre))}</div>
+                          <div class="text-xs alltify-muted-text truncate">${escapeHtml(getGenreLabel(art.genre))}</div>
                         </div>
                       </div>
                       <span class="mono text-xs font-extrabold">${formatCompactNumber(art.monthlyListeners)}</span>
@@ -18375,19 +20906,19 @@
       `;
     } else if (!mainBody && ui.alltifyNav === 'notifs') {
       mainBody = `
-        <div class="alltify-body" style="padding:14px 14px 152px">
+        <div class="alltify-body" style="padding:14px 14px 160px">
           <div class="stack-sm">
             <div class="flex-between">
               <h2 style="font-size:18px;font-weight:800">Nouveautés & Notifications</h2>
               <button type="button" class="btn btn-sm btn-subtle btn-interactive" data-action="alltify-nav" data-nav="home">${svgIcon('back', 14)} Retour</button>
             </div>
-            ${gameState.notifications.length === 0 ? `<div class="glass-subtle card-pad text-sm text-muted">Aucune nouvelle notification Alltify.</div>` : gameState.notifications.slice(0, 12).map((n) => `
-              <div class="glass-subtle card-pad-sm stack-xs">
+            ${gameState.notifications.length === 0 ? `<div class="alltify-card-surface card-pad text-sm alltify-muted-text">Aucune nouvelle notification Alltify.</div>` : gameState.notifications.slice(0, 12).map((n) => `
+              <div class="alltify-card-surface card-pad-sm stack-xs">
                 <div class="flex-between">
                   <strong class="text-sm">${escapeHtml(n.title)}</strong>
-                  <span class="mono text-xs text-muted">Sem. ${n.week}</span>
+                  <span class="mono text-xs alltify-muted-text">Sem. ${n.week}</span>
                 </div>
-                <div class="text-xs text-muted">${escapeHtml(n.message)}</div>
+                <div class="text-xs alltify-muted-text">${escapeHtml(n.message)}</div>
               </div>
             `).join('')}
           </div>
@@ -18395,31 +20926,25 @@
       `;
     } else if (!mainBody && ui.alltifyNav === 'history') {
       mainBody = `
-        <div class="alltify-body" style="padding:14px 14px 152px">
+        <div class="alltify-body" style="padding:14px 14px 160px">
           <div class="stack-sm">
             <div class="flex-between">
-              <h2 style="font-size:18px;font-weight:800">Historique d’écoutes</h2>
+              <h2 style="font-size:18px;font-weight:800">Écoutés récemment</h2>
               <button type="button" class="btn btn-sm btn-subtle btn-interactive" data-action="alltify-nav" data-nav="home">${svgIcon('back', 14)} Retour</button>
             </div>
             <div class="stack-xs">
               ${historyItems.map((it) => `
                 <button type="button" class="alltify-track-row btn-interactive" style="text-align:left;width:100%"
                   data-action="alltify-play-track"
-                  data-id="${escapeHtml(it.id)}"
-                  data-title="${escapeHtml(it.title)}"
-                  data-artist="${escapeHtml(it.artist)}"
-                  data-artistname="${escapeHtml(it.artistName || it.artist)}"
-                  data-songid="${escapeHtml(it.songId || '')}"
-                  data-seed="${it.seed || 0}"
-                  data-tone="${it.toneIdx || 0}">
+                  ${renderAlltifyTrackDataAttrs(it)}>
                   <div class="flex-row min-w-0">
-                    <div class="alltify-mini-cover tone-${(it.toneIdx || 0) % 6}" style="width:38px;height:38px">${svgIcon('music', 15)}</div>
+                    <div class="alltify-mini-cover tone-${(it.toneIdx || 0) % 6}" style="width:40px;height:40px">${svgIcon('music', 15)}</div>
                     <div class="min-w-0">
                       <div class="text-sm font-extrabold truncate">${escapeHtml(it.title)}</div>
-                      <div class="text-xs text-muted truncate">${escapeHtml(it.artist)}</div>
+                      <div class="text-xs alltify-muted-text truncate">${escapeHtml(it.artist)}</div>
                     </div>
                   </div>
-                  <span class="text-xs mono text-muted">${it.playedAt ? formatTimeAgo(it.playedAt) : (it.streams ? formatCompactNumber(it.streams) : 'Mix')}</span>
+                  <span class="text-xs mono alltify-muted-text">${it.playedAt ? formatTimeAgo(it.playedAt) : (it.streams ? formatCompactNumber(it.streams) : 'Mix')}</span>
                 </button>
               `).join('')}
             </div>
@@ -18428,66 +20953,84 @@
       `;
     } else if (!mainBody && ui.alltifyNav === 'settings') {
       mainBody = `
-        <div class="alltify-body" style="padding:14px 14px 152px">
+        <div class="alltify-body" style="padding:14px 14px 160px">
           <div class="stack-md">
             <div class="flex-between">
               <h2 style="font-size:18px;font-weight:800">Préférences Alltify</h2>
               <button type="button" class="btn btn-sm btn-subtle btn-interactive" data-action="alltify-nav" data-nav="home">${svgIcon('back', 14)} Retour</button>
             </div>
-            <div class="glass-subtle card-pad stack-sm">
+            <div class="alltify-card-surface card-pad stack-sm">
               <div class="flex-between">
                 <div>
                   <div class="text-sm font-extrabold">Profil Artiste (${escapeHtml(a.stageName)})</div>
-                  <div class="text-xs text-muted">${formatCompactNumber(a.monthlyListeners)} auditeurs mensuels</div>
+                  <div class="text-xs alltify-muted-text">${formatFullNumber(a.monthlyListeners)} auditeurs mensuels</div>
                 </div>
-                <button type="button" class="btn btn-sm btn-primary btn-interactive" data-action="alltify-open-artist" data-name="${escapeHtml(a.stageName)}">Ma page</button>
-              </div>
-              <div class="flex-between">
-                <div>
-                  <div class="text-sm font-extrabold">Apparence Globale</div>
-                  <div class="text-xs text-muted">${isDarkTheme() ? 'Mode Sombre' : 'Mode Clair'}</div>
-                </div>
-                <button type="button" class="btn btn-sm btn-contrast btn-interactive" data-action="toggle-theme">${isDarkTheme() ? 'Passer en Clair' : 'Passer en Sombre'}</button>
+                <button type="button" class="alltify-play-green btn-interactive" data-action="alltify-open-artist" data-name="${escapeHtml(a.stageName)}">Ma page</button>
               </div>
               <div class="flex-between">
                 <div>
                   <div class="text-sm font-extrabold">Publier un nouveau titre</div>
-                  <div class="text-xs text-muted">Ouvrir le studio d’enregistrement</div>
+                  <div class="text-xs alltify-muted-text">Ouvrir le studio d’enregistrement</div>
                 </div>
-                <button type="button" class="btn btn-sm btn-emerald btn-interactive" data-action="nav-tab" data-tab="music">Music Studio</button>
+                <button type="button" class="btn btn-sm btn-subtle btn-interactive" data-action="nav-tab" data-tab="music">Music Studio</button>
               </div>
             </div>
           </div>
         </div>
       `;
     } else if (!mainBody) {
+      const quickShortcuts = [
+        { type: 'artist', name: a.stageName, title: a.stageName, coverUrl: a.avatarUrl, toneIdx: 0 },
+        { type: 'playlist', id: 'rap_fr', title: 'Rap Français', toneIdx: 1 },
+        { type: 'playlist', id: 'afro_hits', title: 'Afro Hits', toneIdx: 4 },
+        { type: 'playlist', id: 'top50_monde', title: 'Top 50 Monde', toneIdx: 2 },
+        { type: 'playlist', id: 'new_music_friday', title: 'New Music Friday', toneIdx: 0 },
+        recentPool[0] ? { type: 'track', item: recentPool[0], title: recentPool[0].title, coverUrl: recentPool[0].coverUrl || recentPool[0].avatarUrl || '', toneIdx: recentPool[0].toneIdx || 3 } : { type: 'playlist', id: 'electro_club', title: 'Électro & Club', toneIdx: 3 },
+      ];
+
       mainBody = `
         <div class="alltify-body">
           <div class="alltify-chips-row">
+            <button type="button" class="alltify-chip btn-interactive ${ui.alltifyFilter === 'all' || !ui.alltifyFilter ? 'active' : ''}" data-action="alltify-filter" data-filter="all">Tout</button>
             <button type="button" class="alltify-chip btn-interactive ${ui.alltifyFilter === 'music' ? 'active' : ''}" data-action="alltify-filter" data-filter="music">Musique</button>
-            <button type="button" class="alltify-chip btn-interactive ${ui.alltifyFilter === 'podcasts' ? 'active' : ''}" data-action="alltify-filter" data-filter="podcasts">Podcasts & Émissions</button>
+            <button type="button" class="alltify-chip btn-interactive ${ui.alltifyFilter === 'podcasts' ? 'active' : ''}" data-action="alltify-filter" data-filter="podcasts">Podcasts</button>
           </div>
 
-          <h2 class="alltify-section-title">Écoutés récemment</h2>
+          <div class="alltify-quick-grid">
+            ${quickShortcuts.map((qs) => {
+              const attr = qs.type === 'artist'
+                ? `data-action="alltify-open-artist" data-name="${escapeHtml(qs.name)}"`
+                : qs.type === 'playlist'
+                ? `data-action="alltify-open-playlist" data-id="${escapeHtml(qs.id)}"`
+                : `data-action="alltify-play-track" ${renderAlltifyTrackDataAttrs(qs.item)}`;
+              return `
+                <button type="button" class="alltify-quick-tile btn-interactive" ${attr}>
+                  <div class="alltify-quick-thumb tone-${(qs.toneIdx || 0) % 6}">
+                    ${qs.coverUrl ? `<img src="${escapeHtml(qs.coverUrl)}" alt="" style="width:100%;height:100%;object-fit:cover" />` : svgIcon('music', 18)}
+                  </div>
+                  <span class="text-xs font-extrabold truncate">${escapeHtml(qs.title)}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+
+          <h2 class="alltify-section-title">Playlists éditoriales</h2>
           <div class="alltify-h-scroll">
-            ${recentPool.map((item) => `
-              <button type="button" class="alltify-recent-card btn-interactive"
-                data-action="alltify-play-track"
-                data-id="${escapeHtml(item.id)}"
-                data-title="${escapeHtml(item.title)}"
-                data-artist="${escapeHtml(item.artist)}"
-                data-artistname="${escapeHtml(item.artistName || item.artist)}"
-                data-songid="${escapeHtml(item.songId || '')}"
-                data-seed="${item.seed || 0}"
-                data-tone="${item.toneIdx || 0}">
-                <div class="alltify-recent-cover tone-${(item.toneIdx || 0) % 6}">
-                  ${item.avatarUrl ? `<img class="media-hero-img" src="${escapeHtml(item.avatarUrl)}" alt="" style="opacity:0.42" />` : ''}
-                  <span class="alltify-mini-logo" style="position:relative;z-index:1">★</span>
-                  <span class="alltify-recent-badge" style="position:relative;z-index:1">${escapeHtml(item.badge || 'Écouté')}</span>
-                </div>
-                <div class="alltify-recent-title">${escapeHtml(item.title)}</div>
-              </button>
-            `).join('')}
+            ${ALLTIFY_PLAYLISTS.map((pl, pIdx) => {
+              const matching = released.filter((s) => getEligiblePlaylistsForSong(s, gameState).some((ep) => ep.id === pl.id));
+              return `
+                <button type="button" class="alltify-mix-card btn-interactive" data-action="alltify-open-playlist" data-id="${escapeHtml(pl.id)}">
+                  <div class="alltify-mix-cover tone-${(pl.toneIdx !== undefined ? pl.toneIdx : pIdx) % 6}">
+                    <span class="alltify-mini-logo">★</span>
+                    ${matching.length > 0 ? `<span class="alltify-recent-badge" style="background:#1DB954;color:#000000">Inclus</span>` : ''}
+                    <div class="alltify-mix-label">${escapeHtml(pl.name)}</div>
+                    <span class="alltify-mix-side" style="background:#1DB954"></span>
+                    <span class="alltify-mix-bar" style="background:#1DB954"></span>
+                  </div>
+                  <div class="alltify-mix-sub">${matching.length > 0 ? `« ${escapeHtml(matching[0].title)} » (×${pl.boost})` : `${escapeHtml(pl.description)}`}</div>
+                </button>
+              `;
+            }).join('')}
           </div>
 
           <h2 class="alltify-section-title">Artistes populaires</h2>
@@ -18496,17 +21039,17 @@
               <button type="button" class="alltify-artist-circle btn-interactive" data-action="alltify-open-artist" data-name="${escapeHtml(art.name)}">
                 <img src="${escapeHtml(art.avatarUrl)}" alt="${escapeHtml(art.name)}" />
                 <span class="text-xs font-extrabold truncate w-full">${escapeHtml(art.name)}</span>
-                <span class="text-xs text-muted truncate w-full" style="font-size:10px">${formatCompactNumber(art.monthlyListeners)} aud.</span>
+                <span class="text-xs alltify-muted-text truncate w-full" style="font-size:10.5px">${formatCompactNumber(art.monthlyListeners)} aud.</span>
               </button>
             `).join('')}
           </div>
 
-          <h2 class="alltify-section-title">Sorties & Albums</h2>
+          <h2 class="alltify-section-title">Sorties récentes & Albums</h2>
           <div class="alltify-h-scroll">
-            ${releases.slice(0, 8).map((rel) => `
+            ${releases.slice(0, 12).map((rel) => `
               <button type="button" class="alltify-mix-card btn-interactive" data-action="alltify-open-release" data-id="${escapeHtml(rel.id)}">
                 <div class="alltify-mix-cover tone-${(rel.toneIdx || 0) % 6}">
-                  ${rel.coverUrl ? `<img class="media-hero-img" src="${escapeHtml(rel.coverUrl)}" alt="" style="opacity:0.75" />` : (rel.avatarUrl ? `<img class="media-hero-img" src="${escapeHtml(rel.avatarUrl)}" alt="" style="opacity:0.42" />` : '')}
+                  ${rel.coverUrl ? `<img class="media-hero-img" src="${escapeHtml(rel.coverUrl)}" alt="" style="opacity:0.84" />` : (rel.avatarUrl ? `<img class="media-hero-img" src="${escapeHtml(rel.avatarUrl)}" alt="" style="opacity:0.45" />` : '')}
                   <span class="alltify-recent-badge" style="position:relative;z-index:1">${escapeHtml(rel.formatLabel)}</span>
                   <div class="alltify-mix-label" style="position:relative;z-index:1">${escapeHtml(rel.title)}</div>
                 </div>
@@ -18520,12 +21063,7 @@
             ${mixPool.map((mix) => `
               <button type="button" class="alltify-mix-card btn-interactive"
                 data-action="alltify-play-track"
-                data-id="${escapeHtml(mix.id)}"
-                data-title="${escapeHtml(mix.title)}"
-                data-artist="${escapeHtml(mix.artist)}"
-                data-artistname="${escapeHtml(mix.artistName || mix.artist)}"
-                data-seed="${mix.seed}"
-                data-tone="${mix.toneIdx}">
+                ${renderAlltifyTrackDataAttrs(mix)}>
                 <div class="alltify-mix-cover tone-${(mix.toneIdx || 0) % 6}">
                   ${mix.avatarUrl ? `<img class="media-hero-img" src="${escapeHtml(mix.avatarUrl)}" alt="" style="opacity:0.48" />` : ''}
                   <span class="alltify-mini-logo" style="position:relative;z-index:1">★</span>
@@ -18536,24 +21074,6 @@
                 <div class="alltify-mix-sub">${escapeHtml(mix.artist)}</div>
               </button>
             `).join('')}
-          </div>
-
-          <h2 class="alltify-section-title">Conçu pour vous</h2>
-          <div class="alltify-h-scroll">
-            ${ALLTIFY_PLAYLISTS.slice(0, 4).map((pl, pIdx) => {
-              const matching = released.filter((s) => getEligiblePlaylistsForSong(s, gameState).some((ep) => ep.id === pl.id));
-              return `
-                <button type="button" class="alltify-mix-card btn-interactive" data-action="alltify-nav" data-nav="library">
-                  <div class="alltify-mix-cover tone-${(pIdx + 1) % 6}">
-                    <span class="alltify-mini-logo">★</span>
-                    <div class="alltify-mix-label">${escapeHtml(pl.name)}</div>
-                    <span class="alltify-mix-side" style="background:#1ed760"></span>
-                    <span class="alltify-mix-bar" style="background:#1ed760"></span>
-                  </div>
-                  <div class="alltify-mix-sub">${matching.length > 0 ? `Actif : « ${escapeHtml(matching[0].title)} » (×${pl.boost})` : `${escapeHtml(pl.description)}`}</div>
-                </button>
-              `;
-            }).join('')}
           </div>
         </div>
       `;
@@ -18566,8 +21086,8 @@
           <div class="flex-between">
             <button type="button" class="icon-btn btn-interactive" style="width:38px;height:38px" data-action="alltify-collapse-player" aria-label="Réduire">${svgIcon('chevronDown', 20)}</button>
             <div style="text-align:center">
-              <div class="text-xs text-muted">À L’ÉCOUTE SUR ALLTIFY</div>
-              <div class="text-xs font-extrabold" style="color:#1ed760">${ui.alltifyPlaying ? 'Lecture active' : 'En pause'}</div>
+              <div class="text-xs alltify-muted-text">À L’ÉCOUTE SUR ALLTIFY</div>
+              <div class="text-xs font-extrabold" style="color:#1DB954">${ui.alltifyPlaying ? 'Lecture active' : 'En pause'}</div>
             </div>
             <button type="button" class="icon-btn btn-interactive" style="width:38px;height:38px" data-action="alltify-open-artist" data-name="${escapeHtml(now.artistName || now.artist)}" aria-label="Voir l'artiste">${svgIcon('user', 17)}</button>
           </div>
@@ -18580,57 +21100,72 @@
 
           ${pTab === 'queue' ? `
             <div class="stack-xs">
-              <div class="text-xs font-extrabold text-muted">PROCHAINS TITRES</div>
-              ${catalog.slice(0, 8).map((it) => `
+              <div class="text-xs font-extrabold alltify-muted-text">PROCHAINS TITRES</div>
+              ${catalog.slice(0, 10).map((it) => `
                 <button type="button" class="alltify-track-row btn-interactive" style="width:100%;text-align:left"
                   data-action="alltify-play-track"
-                  data-id="${escapeHtml(it.id)}"
-                  data-title="${escapeHtml(it.title)}"
-                  data-artist="${escapeHtml(it.artist)}"
-                  data-artistname="${escapeHtml(it.artistName || it.artist)}"
-                  data-songid="${escapeHtml(it.songId || '')}"
-                  data-seed="${it.seed}"
-                  data-tone="${it.toneIdx}">
+                  ${renderAlltifyTrackDataAttrs(it)}>
                   <div class="flex-row min-w-0">
-                    <div class="alltify-mini-cover tone-${(it.toneIdx || 0) % 6}">${svgIcon('music', 15)}</div>
+                    <div class="alltify-mini-cover tone-${(it.toneIdx || 0) % 6}" style="overflow:hidden">
+                      ${it.coverUrl ? `<img src="${escapeHtml(it.coverUrl)}" alt="" style="width:100%;height:100%;object-fit:cover" />` : svgIcon('music', 15)}
+                    </div>
                     <div class="min-w-0">
                       <div class="text-sm font-extrabold truncate">${escapeHtml(it.title)}</div>
-                      <div class="text-xs text-muted truncate">${escapeHtml(it.artist)}</div>
+                      <div class="flex-row" style="gap:5px">
+                        ${it.explicit ? `<span class="alltify-explicit-badge">E</span>` : ''}
+                        <span class="text-xs alltify-muted-text truncate">${escapeHtml(it.artist)}</span>
+                      </div>
                     </div>
                   </div>
-                  <span style="color:#1ed760">${svgIcon('play', 15)}</span>
+                  <span style="color:#1DB954">${svgIcon('play', 15)}</span>
                 </button>
               `).join('')}
             </div>
           ` : pTab === 'credits' ? `
-            <div class="glass card-pad stack-sm" style="background:rgba(255,255,255,0.06);border-color:rgba(255,255,255,0.12)">
+            <div class="alltify-card-surface card-pad stack-sm">
               <h3 style="font-size:17px;font-weight:800">${escapeHtml(now.title)}</h3>
-              <div class="text-xs text-muted">Interprète : ${escapeHtml(now.artist)}</div>
+              <div class="text-xs alltify-muted-text">Interprète : ${escapeHtml(now.artist)}</div>
               ${nowSongObj ? `
-                <div class="text-xs text-muted">Producteur : ${escapeHtml(nowSongObj.producerCredit || a.stageName)} · Qualité ${nowSongObj.quality}/100 · ${formatCompactNumber(nowSongObj.totalStreams)} écoutes</div>
+                <div class="text-xs alltify-muted-text">Producteur : ${escapeHtml(nowSongObj.producerCredit || a.stageName)} · Qualité ${nowSongObj.quality}/100 · ${formatFullNumber(nowSongObj.totalStreams)} écoutes</div>
                 ${Array.isArray(nowSongObj.sections) && nowSongObj.sections.length > 0 ? `
                   <div class="stack-xs" style="border-top:1px solid rgba(255,255,255,0.12);padding-top:10px">
                     ${nowSongObj.sections.map((sec) => `
                       <div>
-                        <div class="text-xs font-extrabold" style="color:#1ed760">${escapeHtml(sec.type)} (${escapeHtml(sec.author || a.stageName)})</div>
+                        <div class="text-xs font-extrabold" style="color:#1DB954">${escapeHtml(sec.type)} (${escapeHtml(sec.author || a.stageName)})</div>
                         <div class="text-xs" style="white-space:pre-line;line-height:1.45;color:rgba(255,255,255,0.88)">${escapeHtml(sec.text || '—')}</div>
                       </div>
                     `).join('')}
                   </div>
-                ` : `<div class="text-xs text-muted">${escapeHtml(nowSongObj.lyricsSummary || 'Enregistrement studio certifié All Starz.')}</div>`}
+                ` : `<div class="text-xs alltify-muted-text">${escapeHtml(nowSongObj.lyricsSummary || 'Enregistrement studio certifié All Starz.')}</div>`}
               ` : `
-                <div class="text-xs text-muted">Sélection éditoriale Alltify · Mix dynamique adapté à tes écoutes récentes.</div>
+                <div class="text-xs alltify-muted-text">Sélection éditoriale Alltify · Audio généré en temps réel.</div>
               `}
             </div>
           ` : `
-            <div class="alltify-full-cover ${nowToneCls}">
-              ${nowSongObj && nowSongObj.coverUrl ? `<img src="${escapeHtml(nowSongObj.coverUrl)}" alt="" style="width:100%;height:100%;object-fit:cover" />` : `<span style="font-size:48px;font-weight:800;opacity:0.9">${svgIcon('music', 54)}</span>`}
-            </div>
+            ${renderThreeViewportHtml({
+              type: 'object',
+              kind: 'vinyl_album',
+              sizeCls: 'is-tall',
+              priority: 10,
+              hint: ui.alltifyPlaying ? 'Vinyle en rotation · Glisser' : 'Vinyle 3D · Glisser',
+              config: {
+                title: now.title || 'Alltify Track',
+                artist: now.artist || a.stageName,
+                toneIdx: Number(now.toneIdx || 0),
+                coverUrl: nowCoverUrl || '',
+                accentColor: '#1DB954',
+              },
+            })}
+
+            ${window.StarzAnimations ? window.StarzAnimations.renderAudioVisualizerHtml({ bars: 24, accent: '#1DB954' }) : ''}
 
             <div class="flex-between" style="gap:10px">
               <div class="min-w-0 flex-1">
-                <h2 class="truncate" style="font-size:22px;font-weight:800">${escapeHtml(now.title)}</h2>
-                <button type="button" class="text-sm text-muted btn-interactive truncate" style="text-align:left;max-width:100%" data-action="alltify-open-artist" data-name="${escapeHtml(now.artistName || now.artist)}">
+                <div class="flex-row" style="gap:6px">
+                  <h2 class="truncate" style="font-size:22px;font-weight:900">${escapeHtml(now.title)}</h2>
+                  ${nowExplicit ? `<span class="alltify-explicit-badge">E</span>` : ''}
+                </div>
+                <button type="button" class="text-sm alltify-muted-text btn-interactive truncate" style="text-align:left;max-width:100%" data-action="alltify-open-artist" data-name="${escapeHtml(now.artistName || now.artist)}">
                   ${escapeHtml(now.artist)} ›
                 </button>
               </div>
@@ -18643,17 +21178,21 @@
             </div>
 
             <div class="stack-xs">
-              <div class="alltify-scrubber-bar"><div class="alltify-scrubber-fill" style="width:${ui.alltifyPlaying ? '58%' : '34%'}"></div></div>
-              <div class="flex-between text-xs mono text-muted">
-                <span>${ui.alltifyPlaying ? '1:44' : '1:02'}</span>
-                <span>${formatDurationSec((nowSongObj && nowSongObj.durationSec) || 192)}</span>
+              <div class="alltify-scrubber-bar" data-action="alltify-seek" role="slider" aria-label="Progression du morceau">
+                <div id="alltify-full-progress-fill" class="alltify-scrubber-fill" style="width:${curPct}%"></div>
+              </div>
+              <div class="flex-between text-xs mono alltify-muted-text">
+                <span id="alltify-full-elapsed">${formatDurationSec(curElapsedSec)}</span>
+                <span>${formatDurationSec(curDurSec)}</span>
               </div>
             </div>
 
             <div class="alltify-player-controls">
+              <button type="button" class="alltify-shuffle-btn btn-interactive ${ui.alltifyShuffle ? 'active' : ''}" data-action="alltify-toggle-shuffle" aria-label="Lecture aléatoire">${svgIcon('shuffle', 20)}</button>
               <button type="button" class="icon-btn btn-interactive" style="width:44px;height:44px" data-action="alltify-prev-track" aria-label="Précédent">${svgIcon('back', 20)}</button>
               <button type="button" class="alltify-big-play btn-interactive" data-action="alltify-toggle-play" aria-label="${ui.alltifyPlaying ? 'Pause' : 'Lecture'}">${svgIcon(ui.alltifyPlaying ? 'pause' : 'play', 24)}</button>
               <button type="button" class="icon-btn btn-interactive" style="width:44px;height:44px;transform:rotate(180deg)" data-action="alltify-next-track" aria-label="Suivant">${svgIcon('back', 20)}</button>
+              <button type="button" class="icon-btn btn-interactive" style="width:40px;height:40px" data-action="alltify-player-tab" data-tab="queue" aria-label="File">${svgIcon('library', 18)}</button>
             </div>
           `}
         </div>
@@ -18664,7 +21203,12 @@
       <div class="alltify-shell">
         ${showGlobalTopbar ? `
           <div class="alltify-topbar">
-            <h1 class="alltify-greeting">Bonjour</h1>
+            <div class="flex-row" style="gap:10px">
+              <button type="button" class="btn-interactive" data-action="alltify-open-artist" data-name="${escapeHtml(a.stageName)}" aria-label="Mon profil artiste">
+                <img class="avatar-img" style="width:32px;height:32px;border:1.5px solid #1DB954" src="${escapeHtml(a.avatarUrl)}" alt="${escapeHtml(a.stageName)}" />
+              </button>
+              <h1 class="alltify-greeting">Alltify</h1>
+            </div>
             <div class="alltify-top-icons">
               <button type="button" class="icon-btn btn-interactive" style="width:36px;height:36px;position:relative" data-action="alltify-nav" data-nav="notifs" aria-label="Notifications">
                 ${svgIcon('bell', 18)}
@@ -18683,37 +21227,45 @@
         ${mainBody}
 
         <div class="alltify-bottom-dock">
-          <div class="alltify-miniplayer">
-            <button type="button" class="alltify-mini-left btn-interactive" data-action="alltify-expand-player">
-              <div class="alltify-mini-cover ${nowToneCls}">${svgIcon('music', 17)}</div>
-              <div class="min-w-0">
-                <div class="text-sm font-extrabold truncate">${escapeHtml(now.title)}</div>
-                <div class="text-xs truncate" style="color:rgba(255,255,255,0.78)">${escapeHtml(now.artist)}</div>
+          <div class="alltify-miniplayer ${ui.alltifyPlaying ? 'is-playing' : ''}">
+            <div class="alltify-miniplayer-row">
+              <button type="button" class="alltify-mini-left btn-interactive" data-action="alltify-expand-player">
+                <div class="alltify-mini-cover ${nowToneCls}" style="overflow:hidden">
+                  ${nowCoverUrl ? `<img src="${escapeHtml(nowCoverUrl)}" alt="" style="width:100%;height:100%;object-fit:cover" />` : svgIcon('music', 17)}
+                </div>
+                <div class="min-w-0">
+                  <div class="flex-row" style="gap:5px">
+                    <span class="text-sm font-extrabold truncate">${escapeHtml(now.title)}</span>
+                    ${nowExplicit ? `<span class="alltify-explicit-badge">E</span>` : ''}
+                  </div>
+                  <div class="text-xs truncate" style="color:#b3b3b3">${escapeHtml(now.artist)}</div>
+                </div>
+              </button>
+              <div class="alltify-mini-actions">
+                ${ui.alltifyPlaying && window.StarzAnimations ? window.StarzAnimations.renderAudioVisualizerHtml({ bars: 10, className: 'is-compact', accent: '#1DB954' }) : ''}
+                <button type="button" class="alltify-mini-btn btn-interactive ${nowLiked ? 'liked' : ''}" data-action="alltify-toggle-like" aria-label="J'aime">
+                  ${svgIcon('heart', 19)}
+                </button>
+                <button type="button" class="alltify-mini-btn btn-interactive" data-action="alltify-toggle-play" aria-label="${ui.alltifyPlaying ? 'Pause' : 'Lecture'}">
+                  ${svgIcon(ui.alltifyPlaying ? 'pause' : 'play', 19)}
+                </button>
               </div>
-            </button>
-            <div class="alltify-mini-actions">
-              <button type="button" class="alltify-mini-btn btn-interactive" data-action="alltify-expand-player" aria-label="Ouvrir le lecteur">
-                ${ui.alltifyPlaying ? `<span class="alltify-eq" aria-hidden="true"><span class="alltify-eq-bar"></span><span class="alltify-eq-bar"></span><span class="alltify-eq-bar"></span></span>` : svgIcon('speaker', 18)}
-              </button>
-              <button type="button" class="alltify-mini-btn btn-interactive ${nowLiked ? 'liked' : ''}" data-action="alltify-toggle-like" aria-label="J'aime">
-                ${svgIcon('heart', 19)}
-              </button>
-              <button type="button" class="alltify-mini-btn btn-interactive" data-action="alltify-toggle-play" aria-label="${ui.alltifyPlaying ? 'Pause' : 'Lecture'}">
-                ${svgIcon(ui.alltifyPlaying ? 'pause' : 'play', 18)}
-              </button>
+            </div>
+            <div class="alltify-mini-progress">
+              <div id="alltify-mini-progress-fill" class="alltify-mini-progress-fill" style="width:${curPct}%"></div>
             </div>
           </div>
 
           <nav class="alltify-bottom-bar" aria-label="Navigation Alltify">
-            <button type="button" class="alltify-nav-btn btn-interactive ${!ui.alltifyViewArtist && !ui.alltifyViewReleaseId && ui.alltifyNav === 'home' ? 'active' : ''}" data-action="alltify-nav" data-nav="home">
+            <button type="button" class="alltify-nav-btn btn-interactive ${!ui.alltifyViewArtist && !ui.alltifyViewReleaseId && !ui.alltifyViewPlaylistId && ui.alltifyNav === 'home' ? 'active' : ''}" data-action="alltify-nav" data-nav="home">
               ${svgIcon('home', 20)}
               <span>Accueil</span>
             </button>
-            <button type="button" class="alltify-nav-btn btn-interactive ${!ui.alltifyViewArtist && !ui.alltifyViewReleaseId && ui.alltifyNav === 'search' ? 'active' : ''}" data-action="alltify-nav" data-nav="search">
+            <button type="button" class="alltify-nav-btn btn-interactive ${!ui.alltifyViewArtist && !ui.alltifyViewReleaseId && !ui.alltifyViewPlaylistId && ui.alltifyNav === 'search' ? 'active' : ''}" data-action="alltify-nav" data-nav="search">
               ${svgIcon('search', 20)}
               <span>Rechercher</span>
             </button>
-            <button type="button" class="alltify-nav-btn btn-interactive ${!ui.alltifyViewArtist && !ui.alltifyViewReleaseId && ui.alltifyNav === 'library' ? 'active' : ''}" data-action="alltify-nav" data-nav="library">
+            <button type="button" class="alltify-nav-btn btn-interactive ${!ui.alltifyViewArtist && !ui.alltifyViewReleaseId && !ui.alltifyViewPlaylistId && ui.alltifyNav === 'library' ? 'active' : ''}" data-action="alltify-nav" data-nav="library">
               ${svgIcon('library', 20)}
               <span>Bibliothèque</span>
             </button>
@@ -18883,11 +21435,72 @@
     `;
   }
 
+  function renderAllTokCaptionWithHashtags(text) {
+    const raw = String(text || '');
+    if (!raw) return '';
+    const parts = raw.split(/(#[a-zA-Z0-9_\u00C0-\u017F]+)/g);
+    return parts.map((part) => {
+      if (part && part.charAt(0) === '#' && part.length > 1) {
+        return `<button type="button" class="alltok-hashtag-btn btn-interactive" data-action="alltok-quick-tag" data-tag="${escapeHtml(part)}">${escapeHtml(part)}</button>`;
+      }
+      return escapeHtml(part);
+    }).join('');
+  }
+
+  function resolveAllTokSoundMeta(cur, state) {
+    const songs = (state && Array.isArray(state.songs)) ? state.songs : [];
+    const liveArtists = LiveWorldSync.readArtists();
+    const sId = cur.attachedSongId || '';
+    const sTitle = cur.attachedSongTitle || '';
+    let matchedSong = sId ? songs.find((s) => s.id === sId) : null;
+    if (!matchedSong && sTitle) {
+      matchedSong = songs.find((s) => s.released && s.title.toLowerCase() === sTitle.toLowerCase());
+    }
+    let liveMatch = null;
+    let liveOwner = null;
+    if (!matchedSong && (sId || sTitle)) {
+      for (let i = 0; i < liveArtists.length; i++) {
+        const lp = liveArtists[i];
+        const lpSongs = Array.isArray(lp && lp.songs) ? lp.songs : [];
+        const hit = lpSongs.find((ls) => (sId && ls.id === sId) || (sTitle && ls.title && ls.title.toLowerCase() === sTitle.toLowerCase()));
+        if (hit) {
+          liveMatch = hit;
+          liveOwner = lp;
+          break;
+        }
+      }
+    }
+    const title = (matchedSong && matchedSong.title) || (liveMatch && liveMatch.title) || sTitle || ('Son original · ' + (cur.authorName || 'AllTok'));
+    const artist = cur.attachedSongArtist || (matchedSong && state.artist.stageName) || (liveOwner && liveOwner.stageName) || cur.authorName || 'AllTok';
+    const artistId = (matchedSong && state.playerId) || (liveOwner && liveOwner.playerId) || cur.playerId || '';
+    const songId = (matchedSong && matchedSong.id) || (liveMatch && liveMatch.id) || sId || '';
+    const coverUrl = cur.attachedSongCover || (matchedSong && matchedSong.coverUrl) || (liveMatch && liveMatch.coverUrl) || cur.authorAvatar || '';
+    const genre = (matchedSong && matchedSong.genre) || (liveMatch && liveMatch.genre) || 'urban';
+    const trends = OnlineRTDB.getSoundTrends ? OnlineRTDB.getSoundTrends() : {};
+    const trendKey = getSoundTrendKey(artistId || artist, title);
+    const trendNode = trends && trends[trendKey];
+    const baseUses = matchedSong ? Number(matchedSong.tiktokUses || 0) : (liveMatch ? Number(liveMatch.tiktokUses || 0) : 0);
+    const totalUses = Math.max(baseUses, Number(trendNode && trendNode.uses || 0));
+    return {
+      title,
+      artist,
+      artistId,
+      songId,
+      coverUrl,
+      genre,
+      toneIdx: Number(cur.attachedSongTone || (matchedSong && matchedSong.toneIdx) || cur.toneIdx || 0),
+      durationSec: Math.max(15, Math.min(32, Number(cur.durationSec || 18))),
+      uses: totalUses,
+    };
+  }
+
   function renderAllTokApp() {
     const a = gameState.artist;
     const nav = ui.alltokNav || 'home';
-    const topTab = ui.alltokTopTab || 'foryou';
+    const topTab = ui.alltokTopTab === 'following' ? 'following' : 'foryou';
     const released = gameState.songs.filter((s) => s.released);
+    const liveArtists = LiveWorldSync.readArtists();
+    const myPid = sanitizeRtdbId(gameState.playerId);
 
     const feedRes = getRankedSocialFeed(gameState, 'alltok', {
       filter: topTab,
@@ -18904,43 +21517,155 @@
     const safeIdx = ((ui.alltokIndex % Math.max(1, videos.length)) + Math.max(1, videos.length)) % Math.max(1, videos.length);
     const cur = videos[safeIdx];
 
+    const availableSounds = [];
+    released.forEach((s) => {
+      availableSounds.push({
+        key: 'local|' + s.id,
+        songId: s.id,
+        title: s.title,
+        artist: a.stageName,
+        artistId: myPid,
+        coverUrl: s.coverUrl || '',
+        label: `${s.title} — Toi (${formatCompactNumber(s.tiktokUses || 0)} vidéos)`,
+      });
+    });
+    liveArtists.forEach((lp) => {
+      if (!lp || sanitizeRtdbId(lp.playerId) === myPid) return;
+      (lp.songs || []).slice(0, 4).forEach((ls) => {
+        if (!ls || !ls.title) return;
+        availableSounds.push({
+          key: 'live|' + sanitizeRtdbId(lp.playerId) + '|' + (ls.id || ls.title),
+          songId: ls.id || '',
+          title: ls.title,
+          artist: lp.stageName,
+          artistId: lp.playerId,
+          coverUrl: ls.coverUrl || lp.avatarUrl || '',
+          label: `${ls.title} — ${lp.stageName}`,
+        });
+      });
+    });
+
+    const isImmersiveStage = nav === 'home' && !ui.alltokComposeOpen && !!cur;
     let bodyHtml = '';
+
     if (ui.alltokComposeOpen) {
+      const cType = ui.alltokChallengeType || 'teaser';
+      const vScene = ui.alltokVideoScene || 'studio';
+      const selectedKey = ui.alltokSelectedSongId || (availableSounds[0] ? availableSounds[0].key : '');
+      const challengeModes = [
+        { id: 'teaser', label: '🎵 Extrait teaser', sub: 'Boost Spotify +14%' },
+        { id: 'dance', label: '🔥 Dance Challenge', sub: 'Viralité & écoutes ×2' },
+        { id: 'studio', label: '🎙️ Coulisses Studio', sub: 'Hype + lien fans' },
+        { id: 'live', label: '⚡ Extrait Live', sub: 'Promo tournée' },
+      ];
+      const sceneOptions = [
+        { id: 'studio', label: 'Studio' },
+        { id: 'concert', label: 'Scène Live' },
+        { id: 'clip', label: 'Clip Cinéma' },
+        { id: 'dance', label: 'Chorégraphie' },
+      ];
       bodyHtml = `
-        <form id="social-post-form" data-platform="alltok" class="card-pad stack-sm" style="background:rgba(255,255,255,0.06);border-radius:18px;border:1px solid rgba(255,255,255,0.12)">
-          <div class="flex-between">
-            <strong class="text-sm">Créer un AllTok (9:16)</strong>
-            <button type="button" class="icon-btn" data-action="alltok-toggle-compose">${svgIcon('close', 15)}</button>
-          </div>
-          <input id="social-title-inp" class="input-field" type="text" maxlength="64" placeholder="Accroche vidéo (ex : Transition refrain en studio)..." required />
-          <textarea id="social-content-inp" class="textarea-field" maxlength="200" placeholder="Description & #hashtags (#AllTok #PourToi)..." required></textarea>
-          <div class="flex-between">
-            <select id="social-song-sel" class="select-field" style="max-width:210px">
-              <option value="">Son original</option>
-              ${released.map((s) => `<option value="${escapeHtml(s.title)}">${escapeHtml(s.title)}</option>`).join('')}
-            </select>
-            <button type="submit" class="btn btn-primary btn-interactive" style="background:#fe2c55">Publier</button>
-          </div>
-        </form>
+        <div class="alltok-subpage">
+          <form id="social-post-form" data-platform="alltok" class="alltok-compose-card stack-md">
+            <div class="flex-between">
+              <div>
+                <div class="text-xs font-extrabold" style="color:#25f4ee">CRÉER UN ALLTOK · 9:16</div>
+                <strong class="text-base">Publier une vidéo & propulser un son</strong>
+              </div>
+              <button type="button" class="icon-btn" style="background:rgba(255,255,255,0.1);color:#fff" data-action="alltok-toggle-compose" aria-label="Fermer">${svgIcon('close', 16)}</button>
+            </div>
+
+            <div class="stack-xs">
+              <label class="text-xs font-extrabold" style="color:rgba(255,255,255,0.75)">FORMAT & VIRALITÉ</label>
+              <div class="alltok-mode-grid">
+                ${challengeModes.map((m) => `
+                  <button type="button" class="alltok-mode-btn btn-interactive ${cType === m.id ? 'active' : ''}" data-action="alltok-set-challenge-type" data-type="${m.id}">
+                    <span class="text-xs font-extrabold">${escapeHtml(m.label)}</span>
+                    <span style="font-size:10.5px;opacity:0.78">${escapeHtml(m.sub)}</span>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="stack-xs">
+              <label class="text-xs font-extrabold" style="color:rgba(255,255,255,0.75)">AMBIANCE VISUELLE</label>
+              <div class="alltok-scene-row">
+                ${sceneOptions.map((sc) => `
+                  <button type="button" class="alltok-scene-chip btn-interactive ${vScene === sc.id ? 'active' : ''}" data-action="alltok-set-scene" data-scene="${sc.id}">${escapeHtml(sc.label)}</button>
+                `).join('')}
+              </div>
+            </div>
+
+            <input id="social-title-inp" class="input-field" type="text" maxlength="64" placeholder="${cType === 'dance' ? 'Nom du Dance Challenge (ex : #RefrainChallenge)...' : 'Accroche vidéo (ex : Extrait inédit avant vendredi)...'}" required />
+            <textarea id="social-content-inp" class="textarea-field" maxlength="220" placeholder="Légende & hashtags (#AllTok #PourToi #NouveauSon)..." required></textarea>
+
+            <div class="stack-xs">
+              <label class="text-xs font-extrabold" style="color:rgba(255,255,255,0.75)">SON ATTACHÉ (SYNCHRONISÉ AVEC ALLTIFY)</label>
+              <select id="social-song-sel" class="select-field">
+                <option value="">Son original (${escapeHtml(a.stageName)})</option>
+                ${availableSounds.map((snd) => `
+                  <option value="${escapeHtml(snd.key)}" ${selectedKey === snd.key ? 'selected' : ''}>${escapeHtml(snd.label)}</option>
+                `).join('')}
+              </select>
+            </div>
+
+            <div class="flex-between" style="gap:10px">
+              <span class="text-xs" style="color:rgba(255,255,255,0.68)">
+                ${cType === 'dance' ? '🔥 Génère des dizaines d’utilisations & booste tes écoutes Alltify' : '🎵 Augmente le compteur d’utilisations du son & les streams'}
+              </span>
+              <button type="submit" class="btn btn-primary btn-interactive" style="background:#fe2c55;border-color:#fe2c55;color:#fff;flex-shrink:0">Publier</button>
+            </div>
+          </form>
+        </div>
       `;
     } else if (nav === 'discover') {
       const q = (ui.alltokSearch || '').trim();
       const matched = searchSocialCatalog(gameState, 'alltok', q, { limit: 36 });
+      const soundTrendsObj = OnlineRTDB.getSoundTrends ? OnlineRTDB.getSoundTrends() : {};
+      const trendingSounds = Object.keys(soundTrendsObj).map((k) => soundTrendsObj[k]).filter((s) => s && s.songTitle)
+        .sort((x, y) => (y.uses || 0) - (x.uses || 0)).slice(0, 6);
+
       bodyHtml = `
-        <div class="stack-sm">
-          <input id="alltok-search-inp" class="input-field" type="search" value="${escapeHtml(ui.alltokSearch)}" placeholder="Rechercher parmi +10 000 vidéos, défis, créateurs..." />
+        <div class="alltok-subpage stack-md">
+          <div class="alltok-search-box">
+            ${svgIcon('search', 16)}
+            <input id="alltok-search-inp" class="search-inp-clean" type="search" value="${escapeHtml(ui.alltokSearch)}" placeholder="Rechercher vidéos, #hashtags, défis ou sons..." />
+          </div>
           <div class="quick-chip-row">
-            ${['#PourToi', '#Humour', '#Voyage', '#StudioVibe', '#Mode', '#Cuisine'].map((tg) => `
+            ${['#PourToi', '#DanceChallenge', '#ExtraitTeaser', '#StudioVibe', '#RapFR', '#AllTok'].map((tg) => `
               <button type="button" class="quick-chip-btn btn-interactive" data-action="alltok-quick-tag" data-tag="${escapeHtml(tg)}">${escapeHtml(tg)}</button>
             `).join('')}
           </div>
+
+          ${trendingSounds.length > 0 ? `
+            <div class="stack-xs">
+              <div class="text-xs font-extrabold" style="color:#25f4ee">SONS VIRAUX EN DIRECT</div>
+              <div class="stack-xs">
+                ${trendingSounds.map((ts) => `
+                  <div class="alltok-trend-sound-row">
+                    <div class="min-w-0 flex-1">
+                      <div class="text-xs font-extrabold truncate">♫ ${escapeHtml(ts.songTitle)}</div>
+                      <div class="text-xs mono" style="color:rgba(255,255,255,0.65)">${formatCompactNumber(ts.uses || 0)} vidéos · +${formatCompactNumber(ts.streamBoost || 0)} écoutes</div>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-interactive" style="background:#fe2c55;color:#fff"
+                      data-action="alltok-use-sound"
+                      data-song-id="${escapeHtml(ts.songId || '')}"
+                      data-song-title="${escapeHtml(ts.songTitle)}"
+                      data-artist-id="${escapeHtml(ts.artistId || '')}">Utiliser</button>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+
           <div class="grid-2">
-            ${matched.length === 0 ? `<div class="text-xs text-muted" style="grid-column:1/-1;text-align:center;padding:24px">Aucune vidéo ne correspond à cette recherche.</div>` : matched.map((v, idx) => `
-              <button type="button" class="cover-thumb tone-${(v.toneIdx || idx) % 6} btn-interactive stack-xs" style="position:relative;overflow:hidden;height:185px;border-radius:14px;padding:12px;justify-content:flex-end;align-items:flex-start;text-align:left" data-action="alltok-open-post-id" data-id="${escapeHtml(v.id)}">
-                ${renderSocialVisualSceneSvg(v.themeId, v.toneIdx || idx, v.seedIdx || idx)}
-                <span class="text-xs font-extrabold" style="position:relative;z-index:1">${escapeHtml(v.tag || '#AllTok')}</span>
-                <strong class="text-xs" style="position:relative;z-index:1">${escapeHtml(v.title || v.content)}</strong>
-                <span class="text-xs mono" style="opacity:0.9;position:relative;z-index:1">${escapeHtml(v.authorName)} · ${formatCompactNumber(v.views || 0)} vues</span>
+            ${matched.length === 0 ? `<div class="text-xs" style="grid-column:1/-1;text-align:center;padding:24px;color:rgba(255,255,255,0.65)">Aucune vidéo ne correspond à cette recherche.</div>` : matched.map((v, idx) => `
+              <button type="button" class="cover-thumb tone-${(v.toneIdx || idx) % 6} btn-interactive stack-xs" style="position:relative;overflow:hidden;height:210px;border-radius:14px;padding:12px;justify-content:flex-end;align-items:flex-start;text-align:left" data-action="alltok-open-post-id" data-id="${escapeHtml(v.id)}">
+                ${renderSocialVisualSceneSvg(v.videoScene || v.themeId, v.toneIdx || idx, v.seedIdx || idx)}
+                <div class="alltok-stage-scrim"></div>
+                <span class="text-xs font-extrabold" style="position:relative;z-index:2;color:#25f4ee">${escapeHtml(v.tag || '#AllTok')}</span>
+                <strong class="text-xs" style="position:relative;z-index:2;color:#fff">${escapeHtml(v.title || v.content)}</strong>
+                <span class="text-xs mono" style="opacity:0.9;position:relative;z-index:2;color:#fff">${escapeHtml(v.authorName)} · ${formatCompactNumber(v.views || 0)} vues</span>
               </button>
             `).join('')}
           </div>
@@ -18948,14 +21673,14 @@
       `;
     } else if (nav === 'inbox') {
       bodyHtml = `
-        <div class="stack-sm">
+        <div class="alltok-subpage stack-sm">
           <div class="flex-between">
             <strong class="text-sm">Activité & Défis Sonores</strong>
             <button type="button" class="btn btn-sm btn-subtle btn-interactive" data-action="ai-feed-post" data-platform="alltok">${svgIcon('sparkles', 14)} Actualiser</button>
           </div>
           ${renderPendingFeaturingsAlertsHtml(true)}
-          ${gameState.notifications.slice(0, 8).map((n) => `
-            <div class="card-pad-sm" style="background:rgba(255,255,255,0.06);border-radius:12px">
+          ${gameState.notifications.slice(0, 10).map((n) => `
+            <div class="card-pad-sm" style="background:rgba(255,255,255,0.07);border-radius:12px;border:1px solid rgba(255,255,255,0.08)">
               <div class="text-xs font-extrabold">${escapeHtml(n.title)}</div>
               <div class="text-xs" style="opacity:0.75">${escapeHtml(n.message || n.text || '')}</div>
             </div>
@@ -18965,136 +21690,249 @@
     } else if (nav === 'profile') {
       const myToks = getRankedSocialFeed(gameState, 'alltok', { filter: 'mine', limit: 30 }).items;
       const savedToks = getRankedSocialFeed(gameState, 'alltok', { filter: 'saved', limit: 30 }).items;
+      const totalViews = myToks.reduce((sum, v) => sum + Number(v.views || 0), 0);
+      const totalLikes = myToks.reduce((sum, v) => sum + Number(v.likes || 0), 0);
       bodyHtml = `
-        <div class="stack-md">
-          <div class="flex-row">
-            <img class="avatar-img" style="width:64px;height:64px" src="${escapeHtml(a.avatarUrl)}" alt="${escapeHtml(a.stageName)}" />
-            <div>
-              <div class="text-base font-extrabold">${escapeHtml(a.stageName)}</div>
-              <div class="text-xs" style="opacity:0.75">${escapeHtml(getAllGramHandle(a.stageName))}</div>
-              <div class="text-xs mono" style="margin-top:4px">${formatCompactNumber(a.fans)} abonnés · ${myToks.length} vidéos · ${savedToks.length} favoris</div>
+        <div class="alltok-subpage stack-md">
+          <div class="alltok-profile-head">
+            <img class="avatar-img" style="width:76px;height:76px;border:2px solid rgba(255,255,255,0.22)" src="${escapeHtml(a.avatarUrl)}" alt="${escapeHtml(a.stageName)}" />
+            <div class="text-base font-extrabold">${escapeHtml(a.stageName)}</div>
+            <div class="text-xs" style="color:rgba(255,255,255,0.68)">${escapeHtml(getAllGramHandle(a.stageName))}</div>
+            <div class="alltok-profile-stats">
+              <div><strong class="mono">${formatCompactNumber(a.fans)}</strong><span>Abonnés</span></div>
+              <div><strong class="mono">${formatCompactNumber(totalLikes)}</strong><span>J’aime</span></div>
+              <div><strong class="mono">${formatCompactNumber(totalViews)}</strong><span>Vues</span></div>
             </div>
           </div>
+          ${renderThreeViewportHtml({
+            type: 'avatar',
+            kind: 'avatar',
+            sizeCls: 'is-compact',
+            priority: 6,
+            hint: 'Avatar Créateur 3D',
+            config: {
+              animState: 'perform',
+              accentColor: '#25f4ee',
+              profile: {
+                id: gameState.playerId,
+                name: a.stageName,
+                genre: a.genre,
+                avatar3d: getPlayerAvatar3dConfig(gameState),
+              },
+            },
+          })}
           ${myToks.length > 0 ? `
-            <div class="text-xs font-extrabold" style="opacity:0.7">TES VIDÉOS</div>
+            <div class="text-xs font-extrabold" style="opacity:0.72">TES VIDÉOS (${myToks.length})</div>
             <div class="grid-2">
               ${myToks.map((v, idx) => `
-                <button type="button" class="cover-thumb tone-${(v.toneIdx || idx) % 6} btn-interactive" style="position:relative;overflow:hidden;height:155px;border-radius:14px;padding:12px;flex-direction:column;justify-content:flex-end;align-items:flex-start;text-align:left" data-action="alltok-open-post-id" data-id="${escapeHtml(v.id)}">
-                  ${renderSocialVisualSceneSvg(v.themeId, v.toneIdx || idx, v.seedIdx || idx)}
-                  <strong class="text-xs" style="position:relative;z-index:1">${escapeHtml(v.title || v.content)}</strong>
-                  <span class="text-xs mono" style="position:relative;z-index:1">${formatCompactNumber(v.views || 0)} vues</span>
+                <button type="button" class="cover-thumb tone-${(v.toneIdx || idx) % 6} btn-interactive" style="position:relative;overflow:hidden;height:175px;border-radius:14px;padding:12px;flex-direction:column;justify-content:flex-end;align-items:flex-start;text-align:left" data-action="alltok-open-post-id" data-id="${escapeHtml(v.id)}">
+                  ${renderSocialVisualSceneSvg(v.videoScene || v.themeId, v.toneIdx || idx, v.seedIdx || idx)}
+                  <div class="alltok-stage-scrim"></div>
+                  <strong class="text-xs" style="position:relative;z-index:2;color:#fff">${escapeHtml(v.title || v.content)}</strong>
+                  <span class="text-xs mono" style="position:relative;z-index:2;color:#fff">▷ ${formatCompactNumber(v.views || 0)}</span>
                 </button>
               `).join('')}
             </div>
           ` : ''}
           ${savedToks.length > 0 ? `
-            <div class="text-xs font-extrabold" style="opacity:0.7">FAVORIS ENREGISTRÉS</div>
+            <div class="text-xs font-extrabold" style="opacity:0.72">FAVORIS ENREGISTRÉS</div>
             <div class="grid-2">
               ${savedToks.map((v, idx) => `
-                <button type="button" class="cover-thumb tone-${(v.toneIdx || idx) % 6} btn-interactive" style="position:relative;overflow:hidden;height:155px;border-radius:14px;padding:12px;flex-direction:column;justify-content:flex-end;align-items:flex-start;text-align:left" data-action="alltok-open-post-id" data-id="${escapeHtml(v.id)}">
-                  ${renderSocialVisualSceneSvg(v.themeId, v.toneIdx || idx, v.seedIdx || idx)}
-                  <strong class="text-xs" style="position:relative;z-index:1">${escapeHtml(v.title || v.content)}</strong>
-                  <span class="text-xs mono" style="position:relative;z-index:1">${escapeHtml(v.authorName)} · ${formatCompactNumber(v.views || 0)}</span>
+                <button type="button" class="cover-thumb tone-${(v.toneIdx || idx) % 6} btn-interactive" style="position:relative;overflow:hidden;height:175px;border-radius:14px;padding:12px;flex-direction:column;justify-content:flex-end;align-items:flex-start;text-align:left" data-action="alltok-open-post-id" data-id="${escapeHtml(v.id)}">
+                  ${renderSocialVisualSceneSvg(v.videoScene || v.themeId, v.toneIdx || idx, v.seedIdx || idx)}
+                  <div class="alltok-stage-scrim"></div>
+                  <strong class="text-xs" style="position:relative;z-index:2;color:#fff">${escapeHtml(v.title || v.content)}</strong>
+                  <span class="text-xs mono" style="position:relative;z-index:2;color:#fff">${escapeHtml(v.authorName)} · ${formatCompactNumber(v.views || 0)}</span>
                 </button>
               `).join('')}
             </div>
-          ` : (myToks.length === 0 ? `<div class="text-xs" style="opacity:0.7">Publie ton premier AllTok avec le bouton + ou ajoute des vidéos en favori !</div>` : '')}
+          ` : (myToks.length === 0 ? `<div class="text-xs" style="opacity:0.7;text-align:center;padding:18px">Publie ton premier AllTok avec le bouton + ou ajoute des vidéos en favori !</div>` : '')}
         </div>
       `;
     } else if (cur) {
-      const isFollowed = isFollowingSocialAccount(gameState, cur.authorHandle || cur.authorId);
+      const rtdbFollow = (cur.isRemotePlayer && cur.playerId && OnlineRTDB.getArtistFollowInfo)
+        ? OnlineRTDB.getArtistFollowInfo(cur.playerId, gameState.playerId)
+        : { isFollowing: false };
+      const isFollowed = isFollowingSocialAccount(gameState, cur.authorHandle || cur.authorId) || !!rtdbFollow.isFollowing;
       const isSaved = !!cur.saved;
       const comments = Array.isArray(cur.comments) ? cur.comments : [];
       const isReplyingHere = ui.allgramReplyTo && ui.allgramReplyTo.postId === cur.id;
       const muted = ui.alltokMuted !== false;
+      const paused = !!ui.alltokPaused;
+      const showFlashHud = paused || (ui.alltokPauseFlash && (Date.now() - Number(ui.alltokPauseFlash)) < 700);
+      const soundMeta = resolveAllTokSoundMeta(cur, gameState);
+      const audioProg = StarzAudioEngine.getProgress();
+      const tokPct = (audioProg && audioProg.mode === 'tiktok' && audioProg.trackId === cur.id)
+        ? Math.min(100, Math.round(((audioProg.elapsedSec % soundMeta.durationSec) / soundMeta.durationSec) * 100))
+        : (paused ? 38 : 14);
+      const rawHandle = (cur.authorHandle || getAllGramHandle(cur.authorName)).replace(/^@/, '');
+      const challengeBadge = cur.challengeType === 'dance'
+        ? '🔥 Dance Challenge'
+        : cur.challengeType === 'teaser'
+        ? '🎵 Extrait teaser'
+        : '';
+
       bodyHtml = `
-        <div class="stack-sm">
-          <div class="alltok-stage alltok-stage-frame cover-thumb tone-${(cur.toneIdx || 0) % 6}">
-            ${renderSocialVisualSceneSvg(cur.themeId, cur.toneIdx || safeIdx, cur.seedIdx || safeIdx)}
-            <div class="alltok-stage-scrim"></div>
+        <div class="alltok-stage alltok-stage-frame view-animate cover-thumb tone-${(cur.toneIdx || 0) % 6} ${paused ? 'is-paused' : ''}">
+          ${renderSocialVisualSceneSvg(cur.videoScene || cur.themeId, cur.toneIdx || safeIdx, cur.seedIdx || safeIdx)}
+          <div class="alltok-stage-scrim"></div>
+
+          <button type="button" class="alltok-tap-surface" data-action="alltok-toggle-pause" aria-label="${paused ? 'Lire la vidéo' : 'Mettre en pause'}"></button>
+
+          ${showFlashHud ? `
+            <div class="alltok-pause-hud" aria-hidden="true">
+              <div class="alltok-pause-circle">
+                ${svgIcon(paused ? 'play' : 'pause', 32)}
+              </div>
+            </div>
+          ` : ''}
+
+          <div class="alltok-stage-float-controls">
             <button type="button" class="alltok-mute-btn btn-interactive" data-action="alltok-toggle-mute" aria-label="Son">
               ${svgIcon(muted ? 'mute' : 'volume', 14)}
               <span>${muted ? 'Son coupé' : 'Son actif'}</span>
             </button>
-            <div style="position:relative;z-index:2" class="stack-xs">
-              <div class="flex-row">
-                <span class="text-xs font-extrabold" style="color:#25f4ee">${escapeHtml(cur.tag || '#AllTok')}</span>
-                <span class="text-xs mono" style="opacity:0.85">${safeIdx + 1}/${formatCompactNumber(feedRes.totalCount)} · ${escapeHtml(cur.videoDuration || '00:22')}</span>
-              </div>
-              <h2 style="font-size:19px;font-weight:800;line-height:1.25">${escapeHtml(cur.title || cur.attachedSongTitle || cur.categoryLabel || 'Tendance AllTok')}</h2>
-              <button type="button" class="text-sm font-extrabold btn-interactive" style="text-align:left;color:#fff" data-action="alltok-open-creator" data-handle="${escapeHtml(cur.authorHandle || '')}" data-name="${escapeHtml(cur.authorName)}">
-                ${escapeHtml(cur.authorHandle || getAllGramHandle(cur.authorName))} · ${escapeHtml(cur.authorName)} ${cur.verified ? '✓' : ''}
-              </button>
-              <p class="text-xs" style="opacity:0.92;line-height:1.4">${escapeHtml(cur.content)}</p>
-              <div class="flex-row flex-wrap" style="gap:6px">
-                <button type="button" class="btn btn-sm btn-interactive" style="align-self:flex-start;background:rgba(0,0,0,0.45);color:#fff" data-action="preview-track" data-seed="${safeIdx}">
-                  ♫ Son · ${escapeHtml(cur.attachedSongTitle || cur.authorName)}
-                </button>
-                ${cur.crossRefs && cur.crossRefs.alltub ? `
-                  <button type="button" class="cross-platform-chip btn-interactive" data-action="social-cross-open" data-platform="alltub" data-target-id="${escapeHtml(cur.crossRefs.alltub)}">
-                    ${svgIcon('play', 11)} Vidéo AllTub
-                  </button>
-                ` : ''}
-              </div>
-            </div>
-
-            <div class="alltok-rail">
-              <div class="alltok-rail-btn">
-                <button type="button" class="btn-interactive" data-action="alltok-open-creator" data-handle="${escapeHtml(cur.authorHandle || '')}" data-name="${escapeHtml(cur.authorName)}" aria-label="Voir le profil de ${escapeHtml(cur.authorName)}">
-                  <img class="avatar-img" style="width:42px;height:42px;border:2px solid #fff" src="${escapeHtml(cur.authorAvatar || ARTIST_AVATARS[0].url)}" alt="${escapeHtml(cur.authorName)}" />
-                </button>
-                <button type="button" class="btn-interactive" style="font-size:10px;background:${isFollowed ? '#34d399' : '#fe2c55'};color:#fff;padding:2px 8px;border-radius:999px;margin-top:-10px" data-action="alltok-follow" data-author="${escapeHtml(cur.authorHandle || cur.authorId || cur.authorName)}" data-name="${escapeHtml(cur.authorName)}" aria-label="Suivre créateur">
-                  ${isFollowed ? '✓' : '+'}
-                </button>
-              </div>
-              <button type="button" class="alltok-rail-btn btn-interactive ${cur.liked ? 'liked' : ''}" data-action="social-like" data-id="${cur.id}" aria-label="J'aime">
-                ${svgIcon('heart', 24)}
-                <span class="mono">${formatCompactNumber(cur.likes)}</span>
-              </button>
-              <button type="button" class="alltok-rail-btn btn-interactive" data-action="social-toggle-comments" data-id="${cur.id}" aria-label="Commentaires">
-                ${svgIcon('chat', 23)}
-                <span class="mono">${comments.length}</span>
-              </button>
-              <button type="button" class="alltok-rail-btn btn-interactive ${isSaved ? 'saved' : ''}" data-action="social-save" data-id="${cur.id}" aria-label="Enregistrer">
-                ${svgIcon('bookmark', 22)}
-                <span>Favori</span>
-              </button>
-              <button type="button" class="alltok-rail-btn btn-interactive ${cur.reposted ? 'liked' : ''}" data-action="social-repost" data-id="${cur.id}" aria-label="Partager">
-                ${svgIcon('share', 22)}
-                <span class="mono">${formatCompactNumber(cur.reposts || 0)}</span>
-              </button>
-              <button type="button" class="alltok-vinyl btn-interactive" data-action="preview-track" data-seed="${safeIdx}" aria-label="Audio du clip">
-                ${svgIcon('music', 15)}
-              </button>
+            <div class="alltok-step-pills">
+              <button type="button" class="alltok-step-icon btn-interactive" data-action="alltok-step" data-dir="-1" aria-label="Vidéo précédente">${svgIcon('chevronUp', 16)}</button>
+              <button type="button" class="alltok-step-icon btn-interactive" data-action="alltok-step" data-dir="1" aria-label="Vidéo suivante">${svgIcon('chevronDown', 16)}</button>
             </div>
           </div>
 
-          <div class="flex-between">
-            <button type="button" class="btn btn-sm btn-interactive" style="background:rgba(255,255,255,0.1);color:#fff" data-action="alltok-step" data-dir="-1">${svgIcon('chevronUp', 15)} Précédent</button>
-            <button type="button" class="btn btn-sm btn-interactive" style="background:rgba(255,255,255,0.1);color:#fff" data-action="alltok-step" data-dir="1">Vidéo suivante ${svgIcon('chevronDown', 15)}</button>
+          <div class="alltok-bottom-info">
+            ${window.StarzAnimations ? window.StarzAnimations.renderAudioVisualizerHtml({ bars: 16, className: 'is-alltok', accent: '#25f4ee', force: !paused }) : ''}
+            <div class="flex-row flex-wrap" style="gap:6px">
+              ${cur.isRemotePlayer ? `<span class="alltok-live-badge">JOUEUR LIVE</span>` : ''}
+              ${challengeBadge ? `<span class="alltok-challenge-badge">${escapeHtml(challengeBadge)}</span>` : ''}
+              ${cur.tag ? `<span class="text-xs font-extrabold" style="color:#25f4ee">${escapeHtml(cur.tag)}</span>` : ''}
+              <span class="text-xs mono" style="opacity:0.78">${safeIdx + 1}/${formatCompactNumber(feedRes.totalCount)}</span>
+            </div>
+
+            <button type="button" class="alltok-creator-link btn-interactive" data-action="alltok-open-creator" data-handle="${escapeHtml(cur.authorHandle || '')}" data-name="${escapeHtml(cur.authorName)}">
+              <span>@${escapeHtml(rawHandle)}</span>
+              ${cur.verified ? `<span class="alltok-verified-dot">✓</span>` : ''}
+            </button>
+
+            ${cur.title ? `<div class="alltok-video-title">${escapeHtml(cur.title)}</div>` : ''}
+            <div class="alltok-caption">${renderAllTokCaptionWithHashtags(cur.content)}</div>
+
+            <div class="flex-row flex-wrap" style="gap:6px;margin-top:2px">
+              <button type="button" class="alltok-sound-ticker btn-interactive"
+                data-action="alltok-play-sound"
+                data-id="${escapeHtml(cur.id)}"
+                data-title="${escapeHtml(soundMeta.title)}"
+                data-artist="${escapeHtml(soundMeta.artist)}"
+                data-genre="${escapeHtml(soundMeta.genre)}"
+                data-duration="${soundMeta.durationSec}">
+                <span class="alltok-note-glyph">♫</span>
+                <span class="alltok-marquee-wrap">
+                  <span class="alltok-marquee-track ${paused ? 'is-paused' : ''}">
+                    <span>${escapeHtml(soundMeta.title)} — ${escapeHtml(soundMeta.artist)}${soundMeta.uses > 0 ? ` · ${formatCompactNumber(soundMeta.uses)} vidéos` : ''}</span>
+                    <span aria-hidden="true">${escapeHtml(soundMeta.title)} — ${escapeHtml(soundMeta.artist)}${soundMeta.uses > 0 ? ` · ${formatCompactNumber(soundMeta.uses)} vidéos` : ''}</span>
+                  </span>
+                </span>
+              </button>
+              ${cur.crossRefs && cur.crossRefs.alltub ? `
+                <button type="button" class="cross-platform-chip btn-interactive" data-action="social-cross-open" data-platform="alltub" data-target-id="${escapeHtml(cur.crossRefs.alltub)}">
+                  ${svgIcon('play', 11)} AllTub
+                </button>
+              ` : ''}
+            </div>
+          </div>
+
+          <div class="alltok-rail">
+            <div class="alltok-rail-avatar-wrap">
+              <button type="button" class="btn-interactive" data-action="alltok-open-creator" data-handle="${escapeHtml(cur.authorHandle || '')}" data-name="${escapeHtml(cur.authorName)}" aria-label="Voir le profil de ${escapeHtml(cur.authorName)}">
+                <img class="avatar-img" style="width:46px;height:46px;border:2px solid #ffffff" src="${escapeHtml(cur.authorAvatar || ARTIST_AVATARS[0].url)}" alt="${escapeHtml(cur.authorName)}" />
+              </button>
+              <button type="button" class="alltok-rail-follow-badge btn-interactive ${isFollowed ? 'is-followed' : ''}"
+                data-action="alltok-follow"
+                data-author="${escapeHtml(cur.authorHandle || cur.authorId || cur.authorName)}"
+                data-name="${escapeHtml(cur.authorName)}"
+                data-pid="${cur.isRemotePlayer ? escapeHtml(cur.playerId || '') : ''}"
+                aria-label="Suivre créateur">
+                ${isFollowed ? '✓' : '+'}
+              </button>
+            </div>
+
+            <button type="button" class="alltok-rail-btn btn-interactive ${cur.liked ? 'liked' : ''}" data-action="social-like" data-id="${cur.id}" aria-label="J'aime">
+              ${svgIcon('heart', 28)}
+              <span class="mono">${formatCompactNumber(cur.likes)}</span>
+            </button>
+
+            <button type="button" class="alltok-rail-btn btn-interactive" data-action="social-toggle-comments" data-id="${cur.id}" aria-label="Commentaires">
+              ${svgIcon('chat', 26)}
+              <span class="mono">${comments.length}</span>
+            </button>
+
+            <button type="button" class="alltok-rail-btn btn-interactive ${isSaved ? 'saved' : ''}" data-action="social-save" data-id="${cur.id}" aria-label="Enregistrer">
+              ${svgIcon('bookmark', 25)}
+              <span>${isSaved ? 'Favori' : 'Sauver'}</span>
+            </button>
+
+            <button type="button" class="alltok-rail-btn btn-interactive ${cur.reposted ? 'liked' : ''}" data-action="social-repost" data-id="${cur.id}" aria-label="Partager">
+              ${svgIcon('share', 24)}
+              <span class="mono">${formatCompactNumber(cur.reposts || 0)}</span>
+            </button>
+
+            <button type="button" class="alltok-use-sound-pill btn-interactive"
+              data-action="alltok-use-sound"
+              data-song-id="${escapeHtml(soundMeta.songId)}"
+              data-song-title="${escapeHtml(soundMeta.title)}"
+              data-artist-id="${escapeHtml(soundMeta.artistId)}"
+              aria-label="Utiliser ce son"
+              title="Utiliser ce son pour une vidéo">
+              ${svgIcon('sparkles', 14)}
+              <span>Son</span>
+            </button>
+
+            <button type="button" class="alltok-vinyl ${paused ? 'is-paused' : 'is-spinning'} btn-interactive"
+              data-action="alltok-use-sound"
+              data-song-id="${escapeHtml(soundMeta.songId)}"
+              data-song-title="${escapeHtml(soundMeta.title)}"
+              data-artist-id="${escapeHtml(soundMeta.artistId)}"
+              aria-label="Utiliser ce son">
+              <span class="alltok-vinyl-center tone-${soundMeta.toneIdx % 6}">
+                ${soundMeta.coverUrl ? `<img src="${escapeHtml(soundMeta.coverUrl)}" alt="" />` : svgIcon('music', 13)}
+              </span>
+            </button>
+          </div>
+
+          <div class="alltok-progress-track">
+            <div id="alltok-video-progress-fill" class="alltok-progress-fill" style="width:${tokPct}%"></div>
           </div>
 
           ${ui.openCommentsPostId === cur.id ? `
-            <div class="card-pad-sm stack-xs" style="background:rgba(255,255,255,0.08);border-radius:14px">
-              ${comments.length === 0 ? `<div class="text-xs" style="opacity:0.75">Aucun commentaire sur cette vidéo.</div>` : comments.map((c) => `
-                <div class="text-xs ${c.replyToAuthor ? 'comment-reply-row' : ''}" style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
-                  <div class="min-w-0 flex-1">
-                    ${c.replyToAuthor ? `<div style="font-size:10px;opacity:0.7">↳ En réponse à <strong>${escapeHtml(c.replyToAuthor)}</strong></div>` : ''}
-                    <strong>${escapeHtml(c.authorName)}</strong> ${escapeHtml(c.text)}
+            <div class="alltok-comments-backdrop" data-action="social-toggle-comments" data-id="${cur.id}"></div>
+            <div class="alltok-comments-sheet" role="dialog" aria-label="Commentaires AllTok">
+              <div class="alltok-sheet-handle"></div>
+              <div class="alltok-sheet-header">
+                <strong class="text-xs font-extrabold">${comments.length} commentaire(s)</strong>
+                <button type="button" class="icon-btn btn-interactive" style="width:30px;height:30px;background:rgba(255,255,255,0.1);color:#fff" data-action="social-toggle-comments" data-id="${cur.id}" aria-label="Fermer">${svgIcon('close', 14)}</button>
+              </div>
+              <div class="alltok-sheet-list">
+                ${comments.length === 0 ? `<div class="text-xs" style="opacity:0.7;text-align:center;padding:24px 0">Sois le premier à commenter cette vidéo !</div>` : comments.map((c) => `
+                  <div class="alltok-comment-row ${c.replyToAuthor ? 'comment-reply-row' : ''}">
+                    <div class="min-w-0 flex-1">
+                      ${c.replyToAuthor ? `<div style="font-size:10px;opacity:0.68">↳ En réponse à <strong>${escapeHtml(c.replyToAuthor)}</strong></div>` : ''}
+                      <div class="text-xs font-extrabold" style="color:rgba(255,255,255,0.78)">${escapeHtml(c.authorName)}</div>
+                      <div class="text-xs" style="color:#ffffff;margin-top:2px;line-height:1.35">${escapeHtml(c.text)}</div>
+                    </div>
+                    <button type="button" class="text-xs btn-interactive" style="color:#fe2c55;font-weight:700;flex-shrink:0" data-action="social-reply-comment" data-post-id="${cur.id}" data-author="${escapeHtml(c.authorName)}" data-handle="${escapeHtml(c.authorHandle || '')}">Répondre</button>
                   </div>
-                  <button type="button" class="text-xs text-sky btn-interactive" style="flex-shrink:0;font-weight:700" data-action="social-reply-comment" data-post-id="${cur.id}" data-author="${escapeHtml(c.authorName)}" data-handle="${escapeHtml(c.authorHandle || '')}">Répondre</button>
-                </div>
-              `).join('')}
-              ${isReplyingHere ? `
-                <div class="flex-between text-xs text-sky">
-                  <span>Réponse à <strong>${escapeHtml(ui.allgramReplyTo.author)}</strong></span>
-                  <button type="button" class="text-xs btn-interactive" style="color:rgba(255,255,255,0.75)" data-action="social-cancel-reply">Annuler</button>
-                </div>
-              ` : ''}
-              <form class="flex-row social-comment-form" data-id="${cur.id}">
-                <input class="input-field flex-1" style="min-height:36px" type="text" placeholder="${isReplyingHere ? 'Répondre à ' + escapeHtml(ui.allgramReplyTo.author) + '...' : 'Ajouter un commentaire...'}" />
-                <button type="submit" class="btn btn-sm btn-primary btn-interactive">Envoyer</button>
-              </form>
+                `).join('')}
+              </div>
+              <div class="alltok-sheet-footer">
+                ${isReplyingHere ? `
+                  <div class="flex-between text-xs" style="color:#25f4ee;margin-bottom:6px">
+                    <span>Réponse à <strong>${escapeHtml(ui.allgramReplyTo.author)}</strong></span>
+                    <button type="button" class="text-xs btn-interactive" style="color:rgba(255,255,255,0.75)" data-action="social-cancel-reply">Annuler</button>
+                  </div>
+                ` : ''}
+                <form class="flex-row social-comment-form" data-id="${cur.id}">
+                  <input class="input-field flex-1" style="min-height:38px;background:rgba(255,255,255,0.1);border-color:rgba(255,255,255,0.14);color:#fff" type="text" placeholder="${isReplyingHere ? 'Répondre à ' + escapeHtml(ui.allgramReplyTo.author) + '...' : 'Ajouter un commentaire...'}" />
+                  <button type="submit" class="btn btn-sm btn-interactive" style="background:#fe2c55;color:#fff;min-height:38px">Envoyer</button>
+                </form>
+              </div>
             </div>
           ` : ''}
         </div>
@@ -19102,24 +21940,23 @@
     }
 
     return `
-      <div class="realapp-shell alltok-shell">
-        <header class="realapp-topbar alltok-topbar">
-          <button type="button" class="icon-btn btn-interactive" style="color:#fff" data-action="alltok-nav" data-nav="profile" aria-label="Profil">${svgIcon('user', 18)}</button>
+      <div class="realapp-shell alltok-shell ${isImmersiveStage ? 'is-stage-mode' : ''}">
+        <header class="realapp-topbar alltok-topbar ${isImmersiveStage ? 'is-overlay' : ''}">
+          <button type="button" class="icon-btn btn-interactive" style="color:#fff;width:36px;height:36px" data-action="alltok-nav" data-nav="profile" aria-label="Profil">${svgIcon('user', 18)}</button>
           <div class="alltok-top-tabs">
-            <button type="button" class="alltok-top-tab btn-interactive ${topTab === 'following' ? 'active' : ''}" data-action="alltok-top-tab" data-tab="following">Abonnements</button>
+            <button type="button" class="alltok-top-tab btn-interactive ${topTab === 'following' ? 'active' : ''}" data-action="alltok-top-tab" data-tab="following">Suivis</button>
             <button type="button" class="alltok-top-tab btn-interactive ${topTab === 'foryou' ? 'active' : ''}" data-action="alltok-top-tab" data-tab="foryou">Pour toi</button>
-            <button type="button" class="alltok-top-tab btn-interactive ${topTab === 'trends' ? 'active' : ''}" data-action="alltok-top-tab" data-tab="trends">Tendances</button>
           </div>
-          <button type="button" class="icon-btn btn-interactive" style="color:#fff" data-action="alltok-nav" data-nav="discover" aria-label="Rechercher">${svgIcon('search', 18)}</button>
+          <button type="button" class="icon-btn btn-interactive" style="color:#fff;width:36px;height:36px" data-action="alltok-nav" data-nav="discover" aria-label="Rechercher">${svgIcon('search', 18)}</button>
         </header>
 
-        <div class="realapp-body">
+        <div class="${isImmersiveStage ? 'alltok-stage-body' : 'realapp-body'}">
           ${bodyHtml}
         </div>
 
         <nav class="realapp-bottom-bar cols-5 alltok-bottom-bar" aria-label="Navigation AllTok">
           <button type="button" class="realapp-nav-btn btn-interactive ${nav === 'home' ? 'active' : ''}" data-action="alltok-nav" data-nav="home">${svgIcon('home', 19)}<span>Accueil</span></button>
-          <button type="button" class="realapp-nav-btn btn-interactive ${nav === 'discover' ? 'active' : ''}" data-action="alltok-nav" data-nav="discover">${svgIcon('compass', 19)}<span>Découvrir</span></button>
+          <button type="button" class="realapp-nav-btn btn-interactive ${nav === 'discover' ? 'active' : ''}" data-action="alltok-nav" data-nav="discover">${svgIcon('search', 19)}<span>Découvrir</span></button>
           <button type="button" class="realapp-nav-btn btn-interactive" data-action="alltok-toggle-compose" aria-label="Créer une vidéo"><span class="alltok-plus-btn">${svgIcon('plus', 18)}</span></button>
           <button type="button" class="realapp-nav-btn btn-interactive ${nav === 'inbox' ? 'active' : ''}" data-action="alltok-nav" data-nav="inbox">${svgIcon('chat', 19)}<span>Boîte</span></button>
           <button type="button" class="realapp-nav-btn btn-interactive ${nav === 'profile' ? 'active' : ''}" data-action="alltok-nav" data-nav="profile">${svgIcon('user', 19)}<span>Profil</span></button>
@@ -20357,7 +23194,6 @@
     { id: 'allgenius', name: 'AllGenius', cat: 'extra' },
     { id: 'alltwitch', name: 'AllTwitch', cat: 'extra' },
     { id: 'allmaps', name: 'AllMaps', cat: 'extra' },
-    { id: 'alltickets', name: 'AllTickets', cat: 'extra' },
     { id: 'allnotes', name: 'AllNotes', cat: 'extra' },
     { id: 'finances', name: 'Finances', cat: 'extra' },
     { id: 'awards', name: 'Trophées', cat: 'extra' },
@@ -20365,9 +23201,17 @@
   ];
 
   function renderAppsTileHtml(item) {
+    const badges = getLiveNotificationBadges(gameState);
+    let badgeCount = 0;
+    if (item.id === 'labels') badgeCount = badges.labels;
+    else if (item.id === 'allgram' || item.id === 'allx') badgeCount = badges.beef;
+    else if (item.id === 'allwhats' || item.id === 'allcord') badgeCount = badges.chat;
     return `
       <button type="button" class="apps-tile-btn btn-interactive" data-action="open-app" data-app="${item.id}" aria-label="${escapeHtml(item.name)}" title="${escapeHtml(item.name)}">
-        <div class="glass apps-tile-icon">${appBadgeSvg(item.id, 64)}</div>
+        <div class="glass apps-tile-icon">
+          ${appBadgeSvg(item.id, 64)}
+          ${badgeCount > 0 ? `<span class="tile-notif-badge mono">${badgeCount > 9 ? '9+' : badgeCount}</span>` : ''}
+        </div>
         <span class="apps-tile-name">${escapeHtml(item.name)}</span>
       </button>
     `;
@@ -20441,7 +23285,7 @@
       `;
     }
 
-    if (sub === 'tours') return renderAllTicketApp();
+    if (sub === 'tours' || sub === 'alltickets') return renderAllTicketApp();
     if (sub === 'alltify') return renderAlltifyApp();
     if (['allgram', 'allx', 'alltub'].includes(sub)) return renderSocialFeed(sub);
     if (sub === 'allcloud') return renderAllCloudApp();
@@ -20456,7 +23300,6 @@
     if (sub === 'allcord') return renderAllCordApp();
     if (sub === 'allmaps') return renderAllMapsApp();
     if (sub === 'allbank') return renderAllBankApp();
-    if (sub === 'alltickets') return renderAllTicketsApp();
     if (sub === 'allnotes') return renderAllNotesApp();
     if (sub === 'allshop') return renderAllShopApp();
 
@@ -20518,42 +23361,248 @@
         </div>
       `;
     } else if (sub === 'labels') {
+      const myId = sanitizeRtdbId(gameState.playerId);
+      const allMpLabels = OnlineRTDB.getLabels();
+      const ownedLabel = getOwnedOnlineLabel(gameState);
+      const signedLabel = getActiveOnlineLabelForArtist(gameState);
+      const allApps = OnlineRTDB.getLabelApplications();
+      const ownerPendingApps = ownedLabel
+        ? allApps.filter((app) => app && app.labelId === ownedLabel.id && app.status === 'pending')
+        : [];
+      const curTab = ui.labelsSubTab || 'online';
+      const canFound = (a.fans || 0) >= LABEL_FOUND_MIN_FANS && (a.cash || 0) >= LABEL_FOUND_COST;
+
+      let labelTabBody = '';
+      if (curTab === 'manage') {
+        if (!ownedLabel) {
+          labelTabBody = `
+            <section class="glass card-pad stack-md">
+              <div class="flex-between flex-wrap" style="gap:8px">
+                <div>
+                  <h2 style="font-size:18px;font-weight:800">Fonder ton Label en ligne</h2>
+                  <p class="text-xs text-muted">Recrute de vrais joueurs, verse des budgets promo et touche un pourcentage automatique sur leurs sorties et tournées.</p>
+                </div>
+                <span class="time-rank-pill mono">${formatFullNumber(LABEL_FOUND_MIN_FANS)} fans · ${formatCurrency(LABEL_FOUND_COST)}</span>
+              </div>
+              <div class="grid-2">
+                <div class="glass-subtle card-pad-sm">
+                  <div class="kpi-label">Tes fans</div>
+                  <div class="mono font-extrabold ${(a.fans || 0) >= LABEL_FOUND_MIN_FANS ? 'text-emerald' : 'text-rose'}">${formatFullNumber(a.fans || 0)} / ${formatFullNumber(LABEL_FOUND_MIN_FANS)}</div>
+                </div>
+                <div class="glass-subtle card-pad-sm">
+                  <div class="kpi-label">Trésorerie</div>
+                  <div class="mono font-extrabold ${(a.cash || 0) >= LABEL_FOUND_COST ? 'text-emerald' : 'text-rose'}">${formatCurrency(a.cash || 0)} / ${formatCurrency(LABEL_FOUND_COST)}</div>
+                </div>
+              </div>
+              <form id="label-found-form" class="stack-sm">
+                <div>
+                  <label class="field-label" for="label-found-name">Nom du label</label>
+                  <input id="label-found-name" class="input-field" type="text" maxlength="32" placeholder="Ex : Nova Crown Records" required />
+                </div>
+                <div class="grid-2">
+                  <div>
+                    <label class="field-label" for="label-found-pct">Part royalties (%)</label>
+                    <input id="label-found-pct" class="input-field mono" type="number" min="5" max="50" value="20" required />
+                  </div>
+                  <div>
+                    <label class="field-label" for="label-found-bonus">Prime signature (€)</label>
+                    <input id="label-found-bonus" class="input-field mono" type="number" min="0" max="100000" value="1000" />
+                  </div>
+                </div>
+                <div>
+                  <label class="field-label" for="label-found-desc">Ligne artistique & promesse</label>
+                  <input id="label-found-desc" class="input-field" type="text" maxlength="120" placeholder="Ex : Développement urbain/pop, clips et grosses tournées." />
+                </div>
+                <button type="submit" class="btn btn-primary btn-interactive" ${!canFound ? 'disabled' : ''}>
+                  ${canFound ? 'Fonder et publier le Label (' + formatCurrency(LABEL_FOUND_COST) + ')' : 'Conditions requises non atteintes'}
+                </button>
+              </form>
+            </section>
+          `;
+        } else {
+          const rosterList = Object.values(ownedLabel.roster && typeof ownedLabel.roster === 'object' ? ownedLabel.roster : {}).filter((m) => m && m.playerId !== myId);
+          labelTabBody = `
+            <div class="stack-md">
+              <section class="glass card-pad stack-sm">
+                <div class="flex-between flex-wrap" style="gap:8px">
+                  <div>
+                    <div class="text-xs font-extrabold text-amber">TON LABEL MULTIJOUER</div>
+                    <h2 style="font-size:20px;font-weight:800">${escapeHtml(ownedLabel.name)}</h2>
+                    <p class="text-xs text-muted">${escapeHtml(ownedLabel.description || 'Label actif en ligne')}</p>
+                  </div>
+                  <div class="mono text-xs font-extrabold text-sky">${rosterList.length} artiste(s) signé(s) · ${ownedLabel.royaltySharePct || 20}% part</div>
+                </div>
+                <form id="label-update-pct-form" class="flex-row flex-wrap" style="gap:8px;align-items:flex-end">
+                  <div style="flex:1;min-width:150px">
+                    <label class="field-label" for="label-upd-pct">Pourcentage automatique sur sorties & tournées (%)</label>
+                    <input id="label-upd-pct" class="input-field mono" type="number" min="5" max="60" value="${Number(ownedLabel.royaltySharePct || 20)}" />
+                  </div>
+                  <button type="submit" class="btn btn-sm btn-contrast btn-interactive">Mettre à jour %</button>
+                </form>
+              </section>
+
+              <section class="glass card-pad stack-sm">
+                <div class="flex-between">
+                  <h3 style="font-size:16px;font-weight:800">Candidatures d’artistes (${ownerPendingApps.length})</h3>
+                </div>
+                ${ownerPendingApps.length === 0 ? `<p class="text-xs text-muted">Aucune candidature en attente pour le moment.</p>` : ownerPendingApps.map((app) => `
+                  <div class="label-roster-row">
+                    <div class="flex-row min-w-0 flex-1">
+                      <img class="avatar-img" style="width:40px;height:40px" src="${escapeHtml(app.applicantAvatar || ARTIST_AVATARS[0].url)}" alt="${escapeHtml(app.applicantName)}" />
+                      <div class="min-w-0">
+                        <div class="text-sm font-extrabold truncate">${escapeHtml(app.applicantName)} <span class="text-xs text-muted">· ${escapeHtml(getGenreLabel(app.applicantGenre || 'pop'))}</span></div>
+                        <div class="text-xs mono text-muted">${formatCompactNumber(app.applicantFans || 0)} fans · ${formatCompactNumber(app.applicantListeners || 0)} aud./m</div>
+                        ${app.pitch ? `<div class="text-xs text-muted truncate">“${escapeHtml(app.pitch)}”</div>` : ''}
+                      </div>
+                    </div>
+                    <div class="flex-row" style="gap:6px">
+                      <button type="button" class="btn btn-sm btn-primary btn-interactive" data-action="label-app-respond" data-id="${escapeHtml(app.id)}" data-status="accepted">Accepter</button>
+                      <button type="button" class="btn btn-sm btn-subtle btn-interactive text-rose" data-action="label-app-respond" data-id="${escapeHtml(app.id)}" data-status="declined">Refuser</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </section>
+
+              <section class="glass card-pad stack-sm">
+                <h3 style="font-size:16px;font-weight:800">Roster & Budgets Promo / Tournée</h3>
+                ${rosterList.length === 0 ? `<p class="text-xs text-muted">Aucun artiste signé pour l’instant. Les candidatures apparaîtront ci-dessus.</p>` : rosterList.map((m) => `
+                  <div class="label-roster-row">
+                    <div class="flex-row min-w-0">
+                      <img class="avatar-img" style="width:38px;height:38px" src="${escapeHtml(m.avatarUrl || ARTIST_AVATARS[0].url)}" alt="${escapeHtml(m.stageName)}" />
+                      <div class="min-w-0">
+                        <div class="text-sm font-extrabold truncate">${escapeHtml(m.stageName)}</div>
+                        <div class="text-xs mono text-muted">${escapeHtml(getGenreLabel(m.genre || 'pop'))} · ${formatCompactNumber(m.fans || 0)} fans</div>
+                      </div>
+                    </div>
+                    <form class="label-send-budget-form flex-row" style="gap:6px" data-pid="${escapeHtml(m.playerId)}" data-name="${escapeHtml(m.stageName)}">
+                      <input class="input-field mono label-budget-amt" style="width:104px" type="number" min="100" max="500000" value="1500" aria-label="Budget en euros" />
+                      <button type="submit" class="btn btn-sm btn-emerald btn-interactive">Verser budget</button>
+                    </form>
+                  </div>
+                `).join('')}
+              </section>
+            </div>
+          `;
+        }
+      } else if (curTab === 'npc') {
+        labelTabBody = `
+          <div class="grid-2">
+            <section class="glass card-pad stack-sm">
+              <h2 style="font-size:17px;font-weight:800">Contrats de Labels</h2>
+              ${LABEL_OFFERS.map((o) => {
+                const cur = a.labelId === o.id;
+                const ok = a.monthlyListeners >= o.minMonthlyListeners;
+                return `
+                  <div class="glass-subtle card-pad-sm stack-xs">
+                    <div class="flex-between"><strong>${escapeHtml(o.name)}</strong><span class="mono text-xs">${Math.round(o.royaltyRate * 100)}% droits</span></div>
+                    <p class="text-xs text-muted">${escapeHtml(o.description)}</p>
+                    <div class="flex-between">
+                      <span class="text-xs mono">${o.signingAdvance > 0 ? 'Avance ' + formatCurrency(o.signingAdvance) + ' · ×' + o.streamBonus : 'Autoproduction'}</span>
+                      ${cur ? `<span class="text-xs font-extrabold text-emerald">Actif</span>` : `<button type="button" class="btn btn-sm btn-primary btn-interactive" ${!ok ? 'disabled' : ''} data-action="sign-label" data-id="${o.id}">${ok ? 'Signer' : formatCompactNumber(o.minMonthlyListeners) + ' aud.'}</button>`}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </section>
+            <section class="glass card-pad stack-sm">
+              <h2 style="font-size:17px;font-weight:800">Équipe Professionnelle</h2>
+              ${STAFF_CATALOG.map((st) => {
+                const hired = a.hiredStaffIds.includes(st.id);
+                const ok = a.monthlyListeners >= st.minMonthlyListeners && a.cash >= st.hireCost;
+                return `
+                  <div class="glass-subtle card-pad-sm flex-between">
+                    <div class="min-w-0">
+                      <div class="text-sm font-extrabold">${escapeHtml(st.role)} · ${escapeHtml(st.name)}</div>
+                      <div class="text-xs text-muted">${escapeHtml(st.bonusDescription)}</div>
+                      <div class="text-xs mono text-muted">${formatCurrency(st.weeklySalary)}/sem · Coût ${formatCurrency(st.hireCost)}</div>
+                    </div>
+                    ${hired ? `<span class="text-xs font-extrabold text-emerald">Recruté</span>` : `<button type="button" class="btn btn-sm btn-contrast btn-interactive" ${!ok ? 'disabled' : ''} data-action="hire-staff" data-id="${st.id}">Recruter</button>`}
+                  </div>
+                `;
+              }).join('')}
+            </section>
+          </div>
+        `;
+      } else {
+        labelTabBody = `
+          <div class="stack-md">
+            ${signedLabel ? `
+              <section class="glass card-pad-sm flex-between flex-wrap" style="gap:8px">
+                <div>
+                  <div class="text-xs font-extrabold text-emerald">TON CONTRAT LABEL EN LIGNE</div>
+                  <div class="text-sm font-extrabold">${escapeHtml(signedLabel.name)} · Dirigé par ${escapeHtml(signedLabel.ownerName || 'Fondateur')}</div>
+                  <div class="text-xs mono text-muted">Part automatique reversée : ${signedLabel.royaltySharePct || 20}% sur tes sorties et tournées</div>
+                </div>
+                ${signedLabel.ownerPlayerId !== myId ? `<button type="button" class="btn btn-sm btn-subtle btn-interactive text-rose" data-action="label-leave">Rompre le contrat</button>` : ''}
+              </section>
+            ` : ''}
+
+            <section class="glass card-pad stack-sm">
+              <div class="flex-between flex-wrap" style="gap:8px">
+                <div>
+                  <h2 style="font-size:17px;font-weight:800">Labels créés par les joueurs (${allMpLabels.length})</h2>
+                  <p class="text-xs text-muted">Rejoins un label réel pour recevoir des budgets promo & tournée.</p>
+                </div>
+                ${!ownedLabel ? `<button type="button" class="btn btn-sm btn-primary btn-interactive" data-action="labels-subtab" data-sub="manage">+ Fonder mon label</button>` : ''}
+              </div>
+
+              ${allMpLabels.length === 0 ? `
+                <div class="glass-subtle card-pad-sm text-xs text-muted" style="text-align:center">
+                  Aucun label en ligne publié pour l’instant. Sois le premier à fonder le tien !
+                </div>
+              ` : `
+                <div class="stack-sm">
+                  ${allMpLabels.map((lbl) => {
+                    const isOwner = lbl.ownerPlayerId === myId;
+                    const rosterObj = lbl.roster && typeof lbl.roster === 'object' ? lbl.roster : {};
+                    const rosterCount = Object.keys(rosterObj).length;
+                    const alreadySignedHere = !!rosterObj[myId];
+                    const myPendingApp = allApps.find((app) => app && app.labelId === lbl.id && app.applicantId === myId && app.status === 'pending');
+                    return `
+                      <div class="label-mp-card stack-xs">
+                        <div class="flex-between flex-wrap" style="gap:6px">
+                          <div>
+                            <div class="text-sm font-extrabold">${escapeHtml(lbl.name)} ${isOwner ? '<span class="text-xs text-amber">(Ton label)</span>' : ''}</div>
+                            <div class="text-xs text-muted">Fondé par ${escapeHtml(lbl.ownerName || 'Artiste')} · ${rosterCount} artiste(s) signé(s)</div>
+                          </div>
+                          <div class="mono text-xs font-extrabold text-sky">${lbl.royaltySharePct || 20}% royalties${lbl.signingBonus ? ' · Prime ' + formatCurrency(lbl.signingBonus) : ''}</div>
+                        </div>
+                        ${lbl.description ? `<p class="text-xs text-muted">${escapeHtml(lbl.description)}</p>` : ''}
+                        ${isOwner ? `
+                          <div class="flex-between"><span class="text-xs text-amber font-bold">Tu gères ce label</span><button type="button" class="btn btn-sm btn-subtle btn-interactive" data-action="labels-subtab" data-sub="manage">Gérer</button></div>
+                        ` : alreadySignedHere ? `
+                          <span class="text-xs font-extrabold text-emerald">Signé dans ce label ✓</span>
+                        ` : myPendingApp ? `
+                          <span class="online-feat-status pending">Candidature envoyée · En attente</span>
+                        ` : signedLabel ? `
+                          <span class="text-xs text-muted">Déjà sous contrat avec un autre label en ligne</span>
+                        ` : `
+                          <form class="label-apply-form flex-row flex-wrap" style="gap:6px" data-id="${escapeHtml(lbl.id)}">
+                            <input class="input-field flex-1 label-apply-pitch" type="text" maxlength="120" placeholder="Petit mot au fondateur (optionnel)..." />
+                            <button type="submit" class="btn btn-sm btn-primary btn-interactive">Postuler</button>
+                          </form>
+                        `}
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              `}
+            </section>
+          </div>
+        `;
+      }
+
       inner = `
-        <div class="grid-2">
-          <section class="glass card-pad stack-sm">
-            <h2 style="font-size:17px;font-weight:800">Contrats de Labels</h2>
-            ${LABEL_OFFERS.map((o) => {
-              const cur = a.labelId === o.id;
-              const ok = a.monthlyListeners >= o.minMonthlyListeners;
-              return `
-                <div class="glass-subtle card-pad-sm stack-xs">
-                  <div class="flex-between"><strong>${escapeHtml(o.name)}</strong><span class="mono text-xs">${Math.round(o.royaltyRate * 100)}% droits</span></div>
-                  <p class="text-xs text-muted">${escapeHtml(o.description)}</p>
-                  <div class="flex-between">
-                    <span class="text-xs mono">${o.signingAdvance > 0 ? 'Avance ' + formatCurrency(o.signingAdvance) + ' · ×' + o.streamBonus : 'Autoproduction'}</span>
-                    ${cur ? `<span class="text-xs font-extrabold text-emerald">Actif</span>` : `<button type="button" class="btn btn-sm btn-primary btn-interactive" ${!ok ? 'disabled' : ''} data-action="sign-label" data-id="${o.id}">${ok ? 'Signer' : formatCompactNumber(o.minMonthlyListeners) + ' aud.'}</button>`}
-                  </div>
-                </div>
-              `;
-            }).join('')}
-          </section>
-          <section class="glass card-pad stack-sm">
-            <h2 style="font-size:17px;font-weight:800">Équipe Professionnelle</h2>
-            ${STAFF_CATALOG.map((st) => {
-              const hired = a.hiredStaffIds.includes(st.id);
-              const ok = a.monthlyListeners >= st.minMonthlyListeners && a.cash >= st.hireCost;
-              return `
-                <div class="glass-subtle card-pad-sm flex-between">
-                  <div class="min-w-0">
-                    <div class="text-sm font-extrabold">${escapeHtml(st.role)} · ${escapeHtml(st.name)}</div>
-                    <div class="text-xs text-muted">${escapeHtml(st.bonusDescription)}</div>
-                    <div class="text-xs mono text-muted">${formatCurrency(st.weeklySalary)}/sem · Coût ${formatCurrency(st.hireCost)}</div>
-                  </div>
-                  ${hired ? `<span class="text-xs font-extrabold text-emerald">Recruté</span>` : `<button type="button" class="btn btn-sm btn-contrast btn-interactive" ${!ok ? 'disabled' : ''} data-action="hire-staff" data-id="${st.id}">Recruter</button>`}
-                </div>
-              `;
-            }).join('')}
-          </section>
+        <div class="stack-md">
+          <div class="seg-tabs" style="align-self:flex-start">
+            <button type="button" class="seg-tab btn-interactive ${curTab === 'online' ? 'active' : ''}" data-action="labels-subtab" data-sub="online">Labels en ligne</button>
+            <button type="button" class="seg-tab btn-interactive ${curTab === 'manage' ? 'active' : ''}" data-action="labels-subtab" data-sub="manage" style="position:relative">
+              ${ownedLabel ? 'Mon Label' : 'Fonder un Label'}
+              ${ownerPendingApps.length > 0 ? `<span class="subtab-notif-badge mono">${ownerPendingApps.length}</span>` : ''}
+            </button>
+            <button type="button" class="seg-tab btn-interactive ${curTab === 'npc' ? 'active' : ''}" data-action="labels-subtab" data-sub="npc">Contrats & Équipe</button>
+          </div>
+          ${labelTabBody}
         </div>
       `;
     } else if (sub === 'finances') {
@@ -20590,15 +23639,86 @@
         </div>
       `;
     } else if (sub === 'awards') {
+      const holders = computeAwardHolders(gameState);
+      const awardTiers = [
+        { id: 'award', label: 'Star Award' },
+        { id: 'bronze', label: 'Bronze' },
+        { id: 'silver', label: 'Argent' },
+        { id: 'gold', label: 'Or' },
+        { id: 'platinum', label: 'Platine' },
+        { id: 'diamond', label: 'Diamant' },
+      ];
+      const activeAwardLvl = awardTiers.some((t) => t.id === ui.award3dLevel) ? ui.award3dLevel : 'award';
+      const activeAwardObj = awardTiers.find((t) => t.id === activeAwardLvl) || awardTiers[0];
+      const awardAccent = activeAwardLvl === 'diamond' ? '#38bdf8' : activeAwardLvl === 'platinum' ? '#bae6fd' : activeAwardLvl === 'silver' ? '#e2e8f0' : '#f59e0b';
       inner = `
-        <div class="glass card-pad stack-sm">
-          <h2 style="font-size:18px;font-weight:800">Trophées · All Star Awards</h2>
-          ${gameState.awards.length === 0 ? `<p class="text-sm text-muted">Les cérémonies annuelles récompensent les plus grands succès toutes les 52 semaines.</p>` : gameState.awards.map((aw) => `
-            <div class="glass-subtle card-pad-sm">
-              <div class="text-xs font-bold text-amber">${escapeHtml(aw.ceremony)} · An ${aw.year}</div>
-              <div class="text-sm font-extrabold">${escapeHtml(aw.title)} — « ${escapeHtml(aw.workTitle)} »</div>
+        <div class="stack-md">
+          <section class="glass three-stage-card card-pad stack-sm">
+            <div class="flex-between flex-wrap" style="gap:8px">
+              <div>
+                <div class="text-xs font-extrabold text-amber">TROPHÉE OFFICIEL 3D</div>
+                <h2 style="font-size:18px;font-weight:800">Vitrine des Récompenses</h2>
+              </div>
+              <span class="text-xs mono text-muted">Pivoter · Toucher</span>
             </div>
-          `).join('')}
+            <div class="quick-chip-row">
+              ${awardTiers.map((t) => `
+                <button type="button" class="quick-chip-btn btn-interactive ${activeAwardLvl === t.id ? 'active' : ''}" data-action="award-3d-level" data-level="${t.id}">${t.label}</button>
+              `).join('')}
+            </div>
+            ${renderThreeViewportHtml({
+              type: 'object',
+              kind: 'trophy',
+              priority: 8,
+              hint: activeAwardObj.label + ' 3D',
+              config: {
+                level: activeAwardLvl,
+                title: gameState.artist.stageName || 'ALL STARZ',
+                subtitle: activeAwardObj.label.toUpperCase(),
+                accentColor: awardAccent,
+              },
+            })}
+          </section>
+
+          <section class="glass card-pad stack-sm">
+            <div class="flex-between">
+              <h2 style="font-size:18px;font-weight:800">All Starz Awards Live · Trophées Multijoueur</h2>
+              <span class="text-xs mono text-amber">Mis à jour en direct</span>
+            </div>
+            <div class="grid-2">
+              ${AWARD_DEFS.map((def) => {
+                const h = holders[def.key];
+                const isMe = h && h.playerId === sanitizeRtdbId(gameState.playerId);
+                return `
+                  <div class="glass-subtle card-pad-sm stack-xs">
+                    <div class="flex-between">
+                      <span class="award-badge-gold">${def.icon} ${escapeHtml(def.label)}</span>
+                      ${isMe ? '<span class="text-xs font-extrabold text-emerald">À toi ✓</span>' : ''}
+                    </div>
+                    ${h ? `
+                      <div class="flex-row" style="gap:8px;margin-top:4px">
+                        <img class="avatar-img" style="width:32px;height:32px" src="${escapeHtml(h.avatarUrl || ARTIST_AVATARS[0].url)}" alt="${escapeHtml(h.stageName)}" />
+                        <div class="min-w-0">
+                          <div class="text-sm font-extrabold truncate">${escapeHtml(h.stageName)}</div>
+                          <div class="text-xs mono text-muted truncate">${h.detail ? '« ' + escapeHtml(h.detail) + ' » · ' : ''}${formatCompactNumber(h.score || 0)}</div>
+                        </div>
+                      </div>
+                    ` : `<div class="text-xs text-muted">Aucun détenteur pour l’instant.</div>`}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </section>
+
+          <div class="glass card-pad stack-sm">
+            <h2 style="font-size:18px;font-weight:800">Cérémonies Annuelles · All Star Awards</h2>
+            ${gameState.awards.length === 0 ? `<p class="text-sm text-muted">Les cérémonies annuelles récompensent les plus grands succès toutes les 52 semaines.</p>` : gameState.awards.map((aw) => `
+              <div class="glass-subtle card-pad-sm">
+                <div class="text-xs font-bold text-amber">${escapeHtml(aw.ceremony)} · An ${aw.year}</div>
+                <div class="text-sm font-extrabold">${escapeHtml(aw.title)} — « ${escapeHtml(aw.workTitle)} »</div>
+              </div>
+            `).join('')}
+          </div>
         </div>
       `;
     } else if (sub === 'coaching') {
@@ -20859,6 +23979,25 @@
           }).join('')}
         </div>
 
+        ${(() => {
+          const topCert = milestones.length > 0 ? milestones[milestones.length - 1] : null;
+          const trophyLevel = topCert ? (topCert.level === 'multi_platinum' ? 'platinum' : topCert.level) : 'bronze';
+          const trophyAccent = trophyLevel === 'diamond' ? '#38bdf8' : trophyLevel === 'platinum' ? '#bae6fd' : trophyLevel === 'silver' ? '#e2e8f0' : '#f59e0b';
+          return renderThreeViewportHtml({
+            type: 'object',
+            kind: 'trophy',
+            sizeCls: 'is-compact',
+            priority: 6,
+            hint: topCert ? ('Disque ' + getCertificationLabel(topCert.level) + ' 3D') : 'Objectif Premier Disque 3D',
+            config: {
+              level: trophyLevel,
+              title: topCert ? topCert.title : (gameState.artist.stageName || 'ALL STARZ'),
+              subtitle: topCert ? getCertificationLabel(topCert.level) : 'PALMARÈS',
+              accentColor: trophyAccent,
+            },
+          });
+        })()}
+
         ${milestones.length === 0 ? `
           <div class="glass-subtle card-pad-sm text-xs text-muted" style="text-align:center">
             Atteins <strong>25 000 streams</strong> sur un titre ou un album pour débloquer ton premier disque de Bronze !
@@ -20901,6 +24040,7 @@
           <div>
             <h1 class="section-title">Profil & Paramètres</h1>
             <p class="section-subtitle">Personnalise ton identité, admire ton Palmarès et sauvegarde ta partie.</p>
+            ${renderAwardBadgesHtml(getPlayerAwardBadges(gameState, gameState.playerId, a.stageName), false)}
           </div>
           <span class="time-rank-pill">Rang ${rank.step}/8 · ${escapeHtml(rank.title)}</span>
         </div>
@@ -20913,6 +24053,10 @@
         </div>
 
         ${renderPalmaresSection()}
+
+        ${renderAvatar3dCustomizerHtml(a)}
+
+        ${renderGraphicsSettingsSectionHtml()}
 
         <div class="grid-12">
           <form id="profile-edit-form" class="glass card-pad col-span-7 stack-md">
@@ -20945,11 +24089,63 @@
           </form>
 
           <section class="glass card-pad col-span-5 stack-md">
-            <h2 style="font-size:17px;font-weight:800">Préférences & Sauvegarde</h2>
+            <h2 style="font-size:17px;font-weight:800">Apparence & Préférences</h2>
+            <div class="glass-subtle card-pad-sm stack-xs">
+              <div class="flex-between">
+                <div>
+                  <div class="text-sm font-extrabold">Style d’interface</div>
+                  <div class="text-xs text-muted">Deux directions visuelles officielles, changement instantané</div>
+                </div>
+                <span class="ui-style-active-tag">${escapeHtml((UI_STYLES.find((s) => s.id === getUiStyle()) || UI_STYLES[0]).name)}</span>
+              </div>
+              <div class="ui-style-grid">
+                ${UI_STYLES.map((st) => {
+                  const selected = getUiStyle() === st.id;
+                  const isDarkPrem = st.id === 'dark_premium';
+                  return `
+                    <button type="button" class="ui-style-card btn-interactive ${selected ? 'selected' : ''}" data-action="select-ui-style" data-id="${st.id}" aria-pressed="${selected ? 'true' : 'false'}">
+                      <div class="ui-style-preview ${isDarkPrem ? 'is-dark-premium' : 'is-liquid-glass'}" aria-hidden="true">
+                        ${isDarkPrem ? `
+                          <div class="usp-dp-header">
+                            <span class="usp-dp-dot"></span>
+                            <span class="usp-dp-line"></span>
+                          </div>
+                          <div class="usp-dp-card">
+                            <div class="usp-dp-row">
+                              <span class="usp-dp-bar"></span>
+                              <span class="usp-dp-pill">PRO</span>
+                            </div>
+                            <div class="usp-dp-track"><span class="usp-dp-fill"></span></div>
+                          </div>
+                        ` : `
+                          <span class="usp-lg-orb usp-lg-orb-a"></span>
+                          <span class="usp-lg-orb usp-lg-orb-b"></span>
+                          <div class="usp-lg-card">
+                            <div class="usp-lg-row">
+                              <span class="usp-lg-bar"></span>
+                              <span class="usp-lg-pill">GLASS</span>
+                            </div>
+                            <div class="usp-lg-track"><span class="usp-lg-fill"></span></div>
+                          </div>
+                        `}
+                      </div>
+                      <div class="ui-style-card-body">
+                        <div class="flex-between" style="gap:6px">
+                          <span class="text-sm font-extrabold">${escapeHtml(st.name)}</span>
+                          <span class="ui-style-badge ${selected ? 'is-active' : ''}">${selected ? svgIcon('check', 11) + ' Actif' : 'Choisir'}</span>
+                        </div>
+                        <div class="text-xs font-bold" style="color:${isDarkPrem ? '#60a5fa' : 'var(--accent-primary)'};font-size:10.5px">${escapeHtml(st.badge)}</div>
+                        <div class="text-xs text-muted" style="font-size:11px;line-height:1.35">${escapeHtml(st.description)}</div>
+                      </div>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
             <div class="flex-between glass-subtle card-pad-sm">
               <div>
                 <div class="text-sm font-extrabold">Thème Visuel</div>
-                <div class="text-xs text-muted">${isDarkTheme() ? 'Graphite Sombre' : 'Verre Clair'}</div>
+                <div class="text-xs text-muted">${getUiStyle() === 'dark_premium' ? 'Mode sombre luxueux intégré au style Dark Premium' : (isDarkTheme() ? 'Graphite Sombre' : 'Verre Clair')}</div>
               </div>
               <button type="button" class="btn btn-sm btn-contrast btn-interactive" data-action="toggle-theme">${isDarkTheme() ? svgIcon('sun', 15) + ' Clair' : svgIcon('moon', 15) + ' Sombre'}</button>
             </div>
@@ -20957,7 +24153,7 @@
               <div class="flex-between">
                 <div>
                   <div class="text-sm font-extrabold">Fluidité & Effets Liquid Glass</div>
-                  <div class="text-xs text-muted">${isLitePerfActive() ? 'Mode Fluide actif (flou & orbes désactivés)' : 'Liquid Glass complet (GPU)'}${detectLowEndDevice() && getPerfMode() === 'auto' ? ' · Appareil léger détecté' : ''}</div>
+                  <div class="text-xs text-muted">${getUiStyle() === 'dark_premium' ? 'Rendu opaque sans flou actif avec Dark Premium' : (isLitePerfActive() ? 'Mode Fluide actif (flou & orbes désactivés)' : 'Liquid Glass complet (GPU)')}${detectLowEndDevice() && getPerfMode() === 'auto' ? ' · Appareil léger détecté' : ''}</div>
                 </div>
               </div>
               <div class="quick-chip-row">
@@ -20974,7 +24170,7 @@
               <div class="flex-between">
                 <div>
                   <div class="text-sm font-extrabold">Palette Couleur Starz</div>
-                  <div class="text-xs text-muted">Prévisualisation & changement instantané</div>
+                  <div class="text-xs text-muted">Compatible avec Liquid Glass et Dark Premium</div>
                 </div>
                 <span class="text-xs font-extrabold text-violet">${escapeHtml((COLOR_THEMES.find((t) => t.id === getColorTheme()) || COLOR_THEMES[0]).name)}</span>
               </div>
@@ -21031,9 +24227,11 @@
     if (!ui.timeTransition || !gameState || ui.timeTransition.done) return;
     const tr = ui.timeTransition;
     const before = tr.before;
+    const isMonth = tr.mode === 'month';
     const isWeek = tr.mode === 'week';
 
-    if (isWeek) advanceSingleWeek(gameState);
+    if (isMonth) advanceSingleMonth(gameState);
+    else if (isWeek) advanceSingleWeek(gameState);
     else advanceSingleDay(gameState);
 
     const a = gameState.artist;
@@ -21043,7 +24241,7 @@
       .filter((c) => c.isPlayer)
       .sort((x, y) => x.rank - y.rank)[0];
     const top1Chart = (gameState.charts || [])[0] || null;
-    const weeklySum = isWeek ? gameState.lastWeeklySummary : null;
+    const periodSum = isMonth ? gameState.lastMonthlySummary : (isWeek ? gameState.lastWeeklySummary : null);
     const streamsDelta = Math.max(0, (a.totalStreams || 0) - before.totalStreams);
     const cashDelta = (a.cash || 0) - before.cash;
     const fansDelta = (a.fans || 0) - before.fans;
@@ -21054,16 +24252,16 @@
     const newRank = getCareerRank(gameState);
 
     tr.done = true;
-    tr.phase = tr.phases.length - 1;
     tr.summary = {
+      isMonth,
       isWeek,
       dateLabel: formatGameDate(a.dayOffset),
-      weekLabel: `Semaine ${a.weeksActive}`,
+      weekLabel: isMonth ? `Bilan du mois · Sem. ${a.weeksActive}` : `Semaine ${a.weeksActive}`,
       streamsDelta,
       cashDelta,
-      streamingRevenue: weeklySum ? weeklySum.streamingRevenue : Math.max(0, cashDelta),
-      merchRevenue: weeklySum ? weeklySum.merchRevenue : 0,
-      upkeepCost: weeklySum ? weeklySum.upkeepCost : 0,
+      streamingRevenue: periodSum ? periodSum.streamingRevenue : Math.max(0, cashDelta),
+      merchRevenue: periodSum ? periodSum.merchRevenue : 0,
+      upkeepCost: periodSum ? periodSum.upkeepCost : 0,
       fansDelta,
       listenersDelta,
       popDelta,
@@ -21074,7 +24272,7 @@
       rankChanged: newRank.title !== before.rankTitle,
       bestPlayerChart: bestPlayerChart ? `#${bestPlayerChart.rank} · ${bestPlayerChart.title}` : null,
       top1Chart: top1Chart ? `${top1Chart.title} — ${top1Chart.artistName}` : null,
-      newCerts: weeklySum && Array.isArray(weeklySum.newCertifications) ? weeklySum.newCertifications : [],
+      newCerts: periodSum && Array.isArray(periodSum.newCertifications) ? periodSum.newCertifications : [],
       headline: newNews[0] ? `${newNews[0].title} — ${newNews[0].detail}` : '',
     };
 
@@ -21086,17 +24284,14 @@
   function startAnimatedTimeTransition(mode) {
     if (!gameState || ui.timeTransition) return;
     const a = gameState.artist;
+    const isMonth = mode === 'month';
     const isWeek = mode === 'week';
     const bestBefore = (gameState.charts || []).filter((c) => c.isPlayer).sort((x, y) => x.rank - y.rank)[0];
     const reducedMotion = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     ui.timeTransition = {
-      mode: isWeek ? 'week' : 'day',
-      phase: 0,
+      mode: isMonth ? 'month' : (isWeek ? 'week' : 'day'),
       done: false,
-      phases: isWeek
-        ? ['Simulation de la semaine…', 'Calcul des écoutes, classements et revenus…', 'Mise à jour de l’industrie et des réseaux…']
-        : ['Passage à la journée suivante…', 'Calcul des écoutes Alltify et de la fidélité…', 'Actualisation des charts et de la scène…'],
       before: {
         dayOffset: a.dayOffset,
         weeksActive: a.weeksActive,
@@ -21115,62 +24310,34 @@
     renderModals();
     clearTimeTransitionTimers();
 
-    if (reducedMotion) {
-      _timeTransitionTimers.push(setTimeout(() => finalizeTimeTransitionTick(), 80));
-      return;
-    }
-
-    const t1 = isWeek ? 340 : 260;
-    const t2 = isWeek ? 700 : 540;
-    const t3 = isWeek ? 1120 : 860;
-
-    _timeTransitionTimers.push(setTimeout(() => {
-      if (ui.timeTransition && !ui.timeTransition.done) {
-        ui.timeTransition.phase = 1;
-        renderModals();
-      }
-    }, t1));
-    _timeTransitionTimers.push(setTimeout(() => {
-      if (ui.timeTransition && !ui.timeTransition.done) {
-        ui.timeTransition.phase = 2;
-        renderModals();
-      }
-    }, t2));
+    const waitMs = reducedMotion ? 120 : (isMonth ? 720 : (isWeek ? 580 : 440));
     _timeTransitionTimers.push(setTimeout(() => {
       finalizeTimeTransitionTick();
-    }, t3));
+    }, waitMs));
   }
 
   function renderModals() {
     const root = document.getElementById('modal-root');
+    if (!root) return;
+    renderModalsCore(root);
+    if (window.StarzAnimations) window.StarzAnimations.syncAfterRender(root);
+    if (window.Starz3DStage) window.Starz3DStage.syncMounts();
+  }
+
+  function renderModalsCore(root) {
     if (!root || !gameState) { if (root) root.innerHTML = ''; return; }
 
     // 0. Animated Time Transition & Period Summary Overlay
     if (ui.timeTransition) {
       const tr = ui.timeTransition;
       if (!tr.done) {
-        const pct = Math.round(((tr.phase + 1) / tr.phases.length) * 86);
-        const phaseTxt = tr.phases[tr.phase] || tr.phases[0];
+        const spinnerLabel = tr.mode === 'month' ? 'Mois suivant' : (tr.mode === 'week' ? 'Semaine suivante' : 'Jour suivant');
         root.innerHTML = `
           <div class="modal-backdrop time-transition-backdrop">
-            <div class="glass modal-panel time-transition-card stack-md" role="dialog" aria-modal="true" aria-label="Simulation temporelle">
-              <div class="time-orb-ring" aria-hidden="true">
-                <div class="time-orb-inner">${svgIcon(tr.mode === 'week' ? 'calendar' : 'sparkles', 26)}</div>
-              </div>
-              <div style="text-align:center">
-                <div class="text-xs font-extrabold text-sky" style="letter-spacing:0.08em;text-transform:uppercase">${tr.mode === 'week' ? 'AVANCEMENT SEMAINE' : 'NOUVELLE JOURNÉE'}</div>
-                <h2 style="font-size:20px;font-weight:800;margin-top:4px">${escapeHtml(phaseTxt)}</h2>
-              </div>
-              <div class="time-phase-steps">
-                ${tr.phases.map((lbl, idx) => `
-                  <div class="time-phase-step ${idx < tr.phase ? 'is-done' : idx === tr.phase ? 'is-active' : ''}">
-                    <span class="time-phase-dot"></span>
-                    <span class="text-xs">${escapeHtml(lbl)}</span>
-                  </div>
-                `).join('')}
-              </div>
-              <div class="progress-track"><div class="progress-fill fill-violet" style="width:${pct}%"></div></div>
-              <button type="button" class="btn btn-sm btn-subtle btn-interactive" data-action="skip-time-transition">Afficher le bilan maintenant</button>
+            <div class="glass modal-panel time-transition-card time-spinner-card" role="dialog" aria-modal="true" aria-busy="true" aria-label="Calcul en cours">
+              <div class="time-spinner-ring" aria-hidden="true"></div>
+              <div class="time-spinner-label">${escapeHtml(spinnerLabel)}</div>
+              <div class="time-spinner-sub">Calcul en cours…</div>
             </div>
           </div>
         `;
@@ -21185,7 +24352,7 @@
           <div class="glass modal-panel time-summary-card stack-md" role="dialog" aria-modal="true" aria-label="Bilan de la période">
             <div class="flex-between">
               <div>
-                <div class="text-xs font-extrabold text-sky">${s.isWeek ? escapeHtml(s.weekLabel) : 'BILAN DU JOUR'}</div>
+                <div class="text-xs font-extrabold text-sky">${(s.isMonth || s.isWeek) ? escapeHtml(s.weekLabel) : 'BILAN DU JOUR'}</div>
                 <h2 style="font-size:21px;font-weight:800">${escapeHtml(s.dateLabel)}</h2>
               </div>
               <span class="time-rank-pill">${escapeHtml(s.rankTitle)}</span>
@@ -21206,7 +24373,7 @@
               <div class="glass-subtle card-pad-sm">
                 <div class="kpi-label">Bilan financier</div>
                 <div class="mono font-extrabold ${s.cashDelta >= 0 ? 'text-emerald' : 'text-rose'}" style="font-size:18px">${fmtCashSigned(s.cashDelta)}</div>
-                <div class="text-xs text-muted">${s.isWeek ? `Revenus ${formatCurrency(s.streamingRevenue + s.merchRevenue)} · Frais ${formatCurrency(s.upkeepCost)}` : 'Revenus du jour'}</div>
+                <div class="text-xs text-muted">${(s.isMonth || s.isWeek) ? `Revenus ${formatCurrency(s.streamingRevenue + s.merchRevenue)} · Frais ${formatCurrency(s.upkeepCost)}` : 'Revenus du jour'}</div>
               </div>
               <div class="glass-subtle card-pad-sm">
                 <div class="kpi-label">Fans & Auditeurs</div>
@@ -21289,14 +24456,25 @@
     if (ui.revealCert) {
       const m = ui.revealCert;
       const tier = CERT_TIERS.find((t) => t.level === (m.level === 'multi_platinum' ? 'platinum' : m.level)) || CERT_TIERS[0];
+      const certLevel = m.level === 'multi_platinum' ? 'platinum' : (m.level || 'gold');
+      const certAccent = certLevel === 'diamond' ? '#38bdf8' : certLevel === 'platinum' ? '#bae6fd' : certLevel === 'silver' ? '#e2e8f0' : '#f59e0b';
       root.innerHTML = `
         <div class="modal-backdrop" data-action="close-modals">
           <div class="glass modal-panel cert-reveal-card stack-md" style="text-align:center">
             <div class="text-xs font-extrabold text-amber">${svgIcon('sparkles', 14)} NOUVELLE CERTIFICATION DÉBLOQUÉE</div>
-            <div style="position:relative;width:104px;height:104px;margin:6px auto;display:flex;align-items:center;justify-content:center">
-              <div class="cert-disc ${tier.cls} cert-aura-spin" style="position:absolute;inset:0;opacity:0.35;filter:blur(10px)"></div>
-              <div class="cert-disc ${tier.cls}" style="width:90px;height:90px;position:relative;border:3px solid rgba(255,255,255,0.65)">${svgIcon('trophy', 38)}</div>
-            </div>
+            ${renderThreeViewportHtml({
+              type: 'object',
+              kind: 'trophy',
+              sizeCls: 'is-compact',
+              priority: 10,
+              hint: 'Trophée ' + getCertificationLabel(m.level) + ' 3D',
+              config: {
+                level: certLevel,
+                title: m.title,
+                subtitle: getCertificationLabel(m.level),
+                accentColor: certAccent,
+              },
+            })}
             <div>
               <h2 style="font-size:24px;font-weight:800">Disque ${escapeHtml(getCertificationLabel(m.level))}</h2>
               <div class="text-sm font-bold text-violet" style="margin-top:4px">« ${escapeHtml(m.title)} »</div>
@@ -21386,6 +24564,12 @@
             </div>
             <div class="stack-xs" style="max-height:360px;overflow-y:auto">
               ${renderPendingFeaturingsAlertsHtml(false)}
+              ${(() => {
+                const myId = sanitizeRtdbId(gameState.playerId);
+                const nowTs = Date.now();
+                const incomingBeefs = OnlineRTDB.getBeefs().filter((b) => b && b.targetId === myId && !b.targetDissTitle && nowTs < (b.endsAt || 0));
+                return incomingBeefs.map(renderBeefCardHtml).join('');
+              })()}
               ${gameState.notifications.map((n) => `
                 <div class="glass-subtle card-pad-sm">
                   <div class="flex-between"><strong class="text-sm">${escapeHtml(n.title)}</strong><span class="text-xs mono text-muted">Sem. ${n.week}</span></div>
@@ -21514,6 +24698,7 @@
                   <div class="text-xs font-extrabold text-sky">${roleLabel} · ${escapeHtml(rank.title)}</div>
                   <h2 class="truncate" style="font-size:21px;font-weight:800">${escapeHtml(art.name)}</h2>
                   <div class="text-xs text-muted">${escapeHtml(getGenreLabel(art.genre))}${art.handle ? ' · ' + escapeHtml(art.handle) : ''}${cityText ? ' · ' + escapeHtml(cityText) : ''}</div>
+                  ${renderAwardBadgesHtml(getPlayerAwardBadges(gameState, art.id, art.name), false)}
                 </div>
               </div>
               <button type="button" class="icon-btn" data-action="close-modals">${svgIcon('close', 16)}</button>
@@ -21525,6 +24710,23 @@
               </div>
             ` : ''}
             ${bioText ? `<div class="glass-subtle card-pad-sm text-xs text-muted" style="line-height:1.45">${escapeHtml(bioText)}</div>` : ''}
+            ${renderThreeViewportHtml({
+              type: 'avatar',
+              kind: 'avatar',
+              sizeCls: 'is-compact',
+              priority: 9,
+              hint: 'Artiste 3D · Touchez',
+              config: {
+                animState: 'idle',
+                accentColor: '#38bdf8',
+                profile: {
+                  id: art.id || art.name,
+                  name: art.name,
+                  genre: art.genre || 'pop',
+                  avatar3d: art.kind === 'player' ? getPlayerAvatar3dConfig(gameState) : (art.avatar3d || null),
+                },
+              },
+            })}
             <div class="grid-3">
               <div class="glass-subtle card-pad-sm"><div class="kpi-label">Auditeurs / m</div><div class="mono font-extrabold">${formatCompactNumber(art.monthlyListeners)}</div></div>
               <div class="glass-subtle card-pad-sm"><div class="kpi-label">Fans</div><div class="mono font-extrabold">${formatCompactNumber(art.fans)}</div></div>
@@ -21597,12 +24799,30 @@
                     <button type="submit" class="btn btn-sm btn-primary btn-interactive w-full">${svgIcon('sparkles', 14)} Envoyer la demande de featuring</button>
                   </form>
                 ` : ''}
+                ${ui.inspectBeefOpen ? `
+                  <form id="inspect-beef-form" class="glass-subtle card-pad-sm stack-sm">
+                    <div class="flex-between">
+                      <strong class="text-xs text-rose">LANCER UN CLASH (BEEF) CONTRE ${escapeHtml(art.name.toUpperCase())}</strong>
+                      <button type="button" class="text-xs text-muted btn-interactive" data-action="inspect-beef-toggle">Annuler</button>
+                    </div>
+                    <div>
+                      <label class="field-label" for="inspect-beef-title">Titre de ton Diss Track</label>
+                      <input id="inspect-beef-title" class="input-field" type="text" maxlength="64" value="${escapeHtml(ui.inspectBeefTitle || '')}" placeholder="Ex : Sans Pitié (Diss)" required />
+                    </div>
+                    <div>
+                      <label class="field-label" for="inspect-beef-punch">Punchline d’ouverture (optionnel)</label>
+                      <input id="inspect-beef-punch" class="input-field" type="text" maxlength="140" value="${escapeHtml(ui.inspectBeefPunch || '')}" placeholder="Ex : Pendant que tu parles, je remplis les stades..." />
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-rose btn-interactive w-full">🔥 Publier le Clash (10 min)</button>
+                  </form>
+                ` : ''}
               `;
             })() : ''}
             <div class="flex-between flex-wrap" style="gap:8px">
               <button type="button" class="btn btn-subtle btn-interactive" data-action="close-modals">Fermer</button>
               <div class="flex-row flex-wrap" style="gap:6px">
                 ${art.kind === 'live' ? `
+                  <button type="button" class="btn btn-subtle btn-interactive text-rose" data-action="inspect-beef-toggle">🔥 ${ui.inspectBeefOpen ? 'Masquer Clash' : 'Lancer un Clash (Beef)'}</button>
                   <button type="button" class="btn btn-subtle btn-interactive text-sky" data-action="inspect-feat-toggle">${svgIcon('sparkles', 14)} ${ui.inspectFeatOpen ? 'Masquer Feat' : 'Proposer un Feat'}</button>
                 ` : ''}
                 <button type="button" class="btn btn-primary btn-interactive" data-action="contact-artist-chat" data-name="${escapeHtml(art.name)}" data-pid="${escapeHtml(art.id || '')}">${svgIcon('chat', 15)} Discuter</button>
@@ -22044,10 +25264,10 @@
 
     const navTabs = [
       { id: 'accueil', label: 'Accueil', icon: 'home' },
-      { id: 'music', label: 'Music', icon: 'music' },
-      { id: 'charts', label: 'Charts', icon: 'charts' },
-      { id: 'apps', label: 'Apps', icon: 'apps' },
-      { id: 'settings', label: 'Profil', icon: 'settings' },
+      { id: 'music', label: 'Studio', icon: 'mic' },
+      { id: 'charts', label: 'Charts', icon: 'bar' },
+      { id: 'apps', label: 'Apps', icon: 'smartphone' },
+      { id: 'settings', label: 'Paramètres', icon: 'settings' },
     ];
 
     let bodyHtml = '';
@@ -22064,7 +25284,7 @@
     else bodyHtml = renderSettings();
 
     const isImmersiveApp = ui.tab === 'apps' && ui.activeApp !== 'home';
-    const isAllTicket = isImmersiveApp && ui.activeApp === 'tours';
+    const isAllTicket = isImmersiveApp && (ui.activeApp === 'tours' || ui.activeApp === 'alltickets');
     const isMobileImmersive = isImmersiveApp && [
       'tours', 'alltify', 'allgram', 'allx', 'alltub',
       'allcloud', 'alltok', 'allpress', 'allgle', 'allpedia',
@@ -22084,6 +25304,7 @@
         <main class="app-container is-composer-view ${ui.justNavigated ? 'view-animate' : ''}">${bodyHtml}</main>
       `;
     } else {
+      const liveBadges = getLiveNotificationBadges(gameState);
       shell.innerHTML = `
         <main class="app-container ${ui.justNavigated ? 'view-animate' : ''}">${bodyHtml}</main>
 
@@ -22094,18 +25315,22 @@
         ` : ''}
 
         <nav class="mobile-dock-wrap is-canvas-dock" aria-label="Navigation mobile">
-          <button type="button" class="dock-chat-circle btn-interactive ${ui.tab === 'chat' ? 'active' : ''}" data-action="nav-tab" data-tab="chat" aria-label="Chat">
-            ${svgIcon('chat', 20)}
-            ${ui.tab === 'chat' ? '<span class="dock-5-bar" aria-hidden="true"></span>' : ''}
+          <button type="button" class="dock-chat-circle btn-interactive ${ui.tab === 'chat' ? 'active' : ''}" data-action="nav-tab" data-tab="chat" aria-label="Chat" title="Chat">
+            ${svgIcon('chat', 21)}
+            ${liveBadges.chat > 0 ? `<span class="dock-notif-badge mono">${liveBadges.chat > 9 ? '9+' : liveBadges.chat}</span>` : ''}
           </button>
           <div class="mobile-dock-5pill">
-            ${navTabs.map((t) => `
-              <button type="button" class="dock-5-btn btn-interactive ${ui.tab === t.id ? 'active' : ''}" data-action="nav-tab" data-tab="${t.id}" aria-label="${t.label}">
-                ${svgIcon(t.icon, 18)}
-                <span class="dock-5-label">${t.label}</span>
-                ${ui.tab === t.id ? '<span class="dock-5-bar" aria-hidden="true"></span>' : ''}
-              </button>
-            `).join('')}
+            ${navTabs.map((t) => {
+              const tabBadge = t.id === 'accueil' ? liveBadges.feat : (t.id === 'apps' ? liveBadges.totalApps : 0);
+              return `
+                <button type="button" class="dock-5-btn btn-interactive ${ui.tab === t.id ? 'active' : ''}" data-action="nav-tab" data-tab="${t.id}" aria-label="${t.label}" title="${t.label}">
+                  <span class="dock-5-icon-wrap">
+                    ${svgIcon(t.icon, 21)}
+                  </span>
+                  ${tabBadge > 0 ? `<span class="dock-notif-badge mono">${tabBadge > 9 ? '9+' : tabBadge}</span>` : ''}
+                </button>
+              `;
+            }).join('')}
           </div>
         </nav>
       `;
@@ -22127,6 +25352,8 @@
     if (whatsBox) whatsBox.scrollTop = whatsBox.scrollHeight;
     const cordBox = document.getElementById('allcord-scroll');
     if (cordBox) cordBox.scrollTop = cordBox.scrollHeight;
+    if (window.StarzAnimations) window.StarzAnimations.syncAfterRender(shell);
+    if (window.Starz3DStage) window.Starz3DStage.syncMounts();
   }
 
   function renderApp() {
@@ -22269,6 +25496,9 @@
     const target = hasClosest ? rawTarget.closest('[data-action]') : null;
     if (!target) return;
     const action = target.getAttribute('data-action');
+    if (window.StarzAllTicketUI && gameState && window.StarzAllTicketUI.handleAction(action, target, getTourBridge(), gameState, ui)) {
+      return;
+    }
 
     const resetUiOverlays = () => {
       ui.showNotifModal = false;
@@ -22319,15 +25549,21 @@
       if (nextTab === 'chat' && ui.tab === 'chat' && ui.chatViewMode === 'thread') {
         ui.chatViewMode = 'inbox';
       }
+      if (nextTab === 'chat') markCategoryAlertsSeen(gameState, 'chat');
+      else if (nextTab === 'accueil') markCategoryAlertsSeen(gameState, 'feat');
       ui.tab = nextTab === 'online' ? 'accueil' : nextTab;
       ui.justNavigated = true;
       renderApp();
     } else if (action === 'quick-nav-app') {
+      const nextQuickApp = target.getAttribute('data-app') || 'home';
       resetUiOverlays();
       ui.musicPlusMenuOpen = false;
       ui.activeComposer = null;
       ui.tab = 'apps';
-      ui.activeApp = target.getAttribute('data-app') || 'home';
+      ui.activeApp = nextQuickApp;
+      if (nextQuickApp === 'labels') markCategoryAlertsSeen(gameState, 'labels');
+      else if (nextQuickApp === 'allgram' || nextQuickApp === 'allx') markCategoryAlertsSeen(gameState, 'beef');
+      else if (nextQuickApp === 'allwhats' || nextQuickApp === 'allcord') markCategoryAlertsSeen(gameState, 'chat');
       ui.justNavigated = true;
       renderApp();
     } else if (action === 'toggle-theme') {
@@ -22338,12 +25574,59 @@
       const lite = applyPerfMode(mode);
       showToast(lite ? 'Mode Fluide activé : effets Liquid Glass allégés.' : 'Mode Liquid Glass complet activé.', 'ok');
       renderApp();
+    } else if (action === 'select-ui-style') {
+      const styleId = target.getAttribute('data-id') || 'liquid_glass';
+      const applied = applyUiStyle(styleId, true);
+      const stObj = UI_STYLES.find((s) => s.id === applied);
+      if (gameState) {
+        saveGame();
+        OnlineRTDB.syncPlayer(gameState, true);
+      }
+      if (stObj) showToast(`Style « ${stObj.name} » activé`, 'ok');
+      renderApp();
     } else if (action === 'select-color-theme') {
       const themeId = target.getAttribute('data-id') || 'royal_purple';
       applyColorTheme(themeId);
       const themeObj = COLOR_THEMES.find((t) => t.id === themeId);
       if (themeObj) showToast(`Thème « ${themeObj.name} » activé`, 'ok');
       renderApp();
+    } else if (action === 'gfx-preset') {
+      const preset = target.getAttribute('data-preset') || 'balanced';
+      if (window.StarzGraphicsPrefs) window.StarzGraphicsPrefs.applyPreset(preset);
+      applyPerfMode(preset === 'performance' ? 'lite' : 'full');
+      showToast(`Profil graphique « ${preset === 'performance' ? 'Performance' : preset === 'ultra' ? 'Ultra' : 'Balanced'} » activé`, 'ok');
+      renderApp();
+    } else if (action === 'gfx-toggle') {
+      const key = target.getAttribute('data-key');
+      if (key && window.StarzGraphicsPrefs) {
+        const curGfx = window.StarzGraphicsPrefs.get();
+        const patch = {};
+        patch[key] = !curGfx[key];
+        patch.autoDowngraded = false;
+        window.StarzGraphicsPrefs.update(patch);
+      }
+      renderApp();
+    } else if (action === 'gfx-tex') {
+      const val = target.getAttribute('data-val') || 'medium';
+      if (window.StarzGraphicsPrefs) window.StarzGraphicsPrefs.update({ textureQuality: val, autoDowngraded: false });
+      renderApp();
+    } else if (action === 'studio-3d-kind') {
+      ui.studio3dKind = target.getAttribute('data-kind') || 'headphones';
+      renderApp();
+    } else if (action === 'award-3d-level') {
+      ui.award3dLevel = target.getAttribute('data-level') || 'award';
+      renderApp();
+    } else if (action === 'avatar3d-anim') {
+      ui.avatar3dAnim = target.getAttribute('data-anim') || 'idle';
+      renderApp();
+    } else if (action === 'avatar3d-set') {
+      const field = target.getAttribute('data-field');
+      const val = target.getAttribute('data-val');
+      if (field && val && gameState && gameState.artist) {
+        if (!gameState.artist.avatar3d) gameState.artist.avatar3d = getPlayerAvatar3dConfig(gameState);
+        gameState.artist.avatar3d[field] = val;
+        commit(false);
+      }
     } else if (action === 'dismiss-offline-recap') {
       const su = ensureSocialUniverse(gameState);
       if (su) su.offlineRecap = null;
@@ -22353,6 +25636,8 @@
       renderApp();
     } else if (action === 'open-notifs') {
       gameState.notifications.forEach((n) => { n.read = true; });
+      markCategoryAlertsSeen(gameState, 'feat');
+      markCategoryAlertsSeen(gameState, 'beef');
       ui.showNotifModal = true;
       commit(false);
     } else if (action === 'open-coaching-modal') {
@@ -22496,10 +25781,30 @@
       ui.inspectArtist = found;
       ui.inspectFeatOpen = action === 'open-artist-feat' && found.kind === 'live';
       ui.inspectFeatTitle = '';
+      ui.inspectBeefOpen = false;
+      ui.inspectBeefTitle = '';
+      ui.inspectBeefPunch = '';
       renderModals();
     } else if (action === 'inspect-feat-toggle') {
       ui.inspectFeatOpen = !ui.inspectFeatOpen;
+      if (ui.inspectFeatOpen) ui.inspectBeefOpen = false;
       renderModals();
+    } else if (action === 'inspect-beef-toggle') {
+      ui.inspectBeefOpen = !ui.inspectBeefOpen;
+      if (ui.inspectBeefOpen) ui.inspectFeatOpen = false;
+      renderModals();
+    } else if (action === 'allgram-beef-toggle') {
+      ui.allgramBeefOpen = !ui.allgramBeefOpen;
+      renderApp();
+    } else if (action === 'beef-vote') {
+      const beefId = target.getAttribute('data-id');
+      const side = target.getAttribute('data-side');
+      if (beefId && (side === 'A' || side === 'B')) {
+        OnlineRTDB.voteBeef(gameState, beefId, side);
+        showToast('Vote Clash enregistré en direct !', 'ok');
+        renderApp();
+        if (ui.showNotifModal) renderModals();
+      }
     } else if (action === 'contact-artist-chat') {
       const name = (target.getAttribute('data-name') || '').toLowerCase();
       const pid = target.getAttribute('data-pid') || '';
@@ -22522,8 +25827,8 @@
       startAnimatedTimeTransition('day');
     } else if (action === 'advance-week') {
       startAnimatedTimeTransition('week');
-    } else if (action === 'skip-time-transition') {
-      finalizeTimeTransitionTick();
+    } else if (action === 'advance-month') {
+      startAnimatedTimeTransition('month');
     } else if (action === 'close-time-transition') {
       clearTimeTransitionTimers();
       ui.timeTransition = null;
@@ -22715,6 +26020,11 @@
       d.credits = (d.credits || []).filter((c) => c.id !== cid);
       d.updatedAt = Date.now();
       commit(false);
+    } else if (action === 'studio-toggle-explicit') {
+      const d = getActiveSongDraft(gameState);
+      d.explicit = !d.explicit;
+      d.updatedAt = Date.now();
+      commit(false);
     } else if (action === 'studio-finalize') {
       const d = getActiveSongDraft(gameState);
       const ev = computeSongDraftEvaluation(d, gameState);
@@ -22738,6 +26048,7 @@
         coverUrl: d.coverUrl,
         toneIdx: d.toneIdx,
         durationSec: d.durationSec,
+        explicit: !!d.explicit,
         lyricsScore: clamp(Math.round(ev.wordCount / 3), 6, 28),
       });
       if (!res.ok) {
@@ -22876,7 +26187,19 @@
       showToast(res.msg, res.ok ? 'ok' : 'error');
       commit(true);
     } else if (action === 'preview-track') {
-      showToast('Extrait du morceau affiché dans le lecteur.', 'ok');
+      const seed = Number(target.getAttribute('data-seed')) || 0;
+      const title = target.getAttribute('data-title') || 'Extrait Audio';
+      const genre = target.getAttribute('data-genre') || (gameState.artist && gameState.artist.genre) || 'pop';
+      StarzAudioEngine.play({
+        id: 'preview_' + seed + '_' + title,
+        title,
+        genre,
+        seed,
+        durationSec: 28,
+        mode: 'spotify',
+        muted: false,
+      });
+      showToast('Lecture de l’extrait audio en cours.', 'ok');
     }
     // Apps & Socials
     else if (action === 'open-app') {
@@ -22886,6 +26209,22 @@
       ui.activeComposer = null;
       ui.tab = 'apps';
       ui.activeApp = nextApp === 'online' ? 'home' : nextApp;
+      if (ui.activeApp === 'alltickets') {
+        ui.allTicketAppMode = 'public';
+        ui.at31TicketSub = 'storefront';
+      } else if (ui.activeApp === 'tours') {
+        ui.allTicketAppMode = 'organizer';
+      }
+      if (ui.activeApp === 'labels') markCategoryAlertsSeen(gameState, 'labels');
+      else if (ui.activeApp === 'allgram' || ui.activeApp === 'allx') markCategoryAlertsSeen(gameState, 'beef');
+      else if (ui.activeApp === 'allwhats' || ui.activeApp === 'allcord') markCategoryAlertsSeen(gameState, 'chat');
+      if (ui.activeApp === 'alltok') {
+        ui.alltokPaused = false;
+        ui.alltokPauseFlash = '';
+      } else if (ui.activeApp !== 'alltify') {
+        StarzAudioEngine.pause();
+        ui.alltifyPlaying = false;
+      }
       ui.justNavigated = true;
       renderApp();
     } else if (action === 'online-feat-respond') {
@@ -22901,6 +26240,8 @@
         renderApp();
       }
     } else if (action === 'exit-immersive-app') {
+      StarzAudioEngine.pause();
+      ui.alltifyPlaying = false;
       resetUiOverlays();
       ui.musicPlusMenuOpen = false;
       ui.activeComposer = null;
@@ -22912,6 +26253,7 @@
       ui.alltifyNav = target.getAttribute('data-nav') || 'home';
       ui.alltifyViewArtist = null;
       ui.alltifyViewReleaseId = null;
+      ui.alltifyViewPlaylistId = null;
       if (ui.alltifyNav === 'notifs') {
         gameState.notifications.forEach((n) => { n.read = true; });
         commit(false);
@@ -22924,12 +26266,27 @@
       ui.alltifyNav = 'home';
       ui.alltifyViewArtist = null;
       ui.alltifyViewReleaseId = null;
+      ui.alltifyViewPlaylistId = null;
       renderApp();
     } else if (action === 'alltify-quick-search') {
       ui.alltifySearch = target.getAttribute('data-q') || '';
       ui.alltifyNav = 'search';
       ui.alltifyViewArtist = null;
       ui.alltifyViewReleaseId = null;
+      ui.alltifyViewPlaylistId = null;
+      renderApp();
+    } else if (action === 'alltify-open-playlist') {
+      ui.alltifyViewPlaylistId = target.getAttribute('data-id') || null;
+      ui.alltifyViewArtist = null;
+      ui.alltifyViewReleaseId = null;
+      ui.alltifyPlayerExpanded = false;
+      renderApp();
+    } else if (action === 'alltify-disco-tab') {
+      ui.alltifyArtistDiscoTab = target.getAttribute('data-tab') || 'popular';
+      renderApp();
+    } else if (action === 'alltify-toggle-shuffle') {
+      ui.alltifyShuffle = !ui.alltifyShuffle;
+      showToast(ui.alltifyShuffle ? 'Lecture aléatoire activée.' : 'Lecture aléatoire désactivée.', 'ok');
       renderApp();
     } else if (action === 'alltify-play-track') {
       const tid = target.getAttribute('data-id') || 'mix_kaelen';
@@ -22937,11 +26294,25 @@
       const artist = target.getAttribute('data-artist') || gameState.artist.stageName;
       const artistName = target.getAttribute('data-artistname') || artist;
       const songId = target.getAttribute('data-songid') || '';
+      const genre = target.getAttribute('data-genre') || 'pop';
+      const coverUrl = target.getAttribute('data-cover') || '';
+      const durationSec = Math.max(45, Number(target.getAttribute('data-duration')) || 192);
+      const explicit = target.getAttribute('data-explicit') === '1';
       const seed = Number(target.getAttribute('data-seed')) || 0;
       const toneIdx = Number(target.getAttribute('data-tone')) || 0;
-      const trackObj = { id: tid, title, artist, artistName, songId, seed, toneIdx };
+      const trackObj = { id: tid, title, artist, artistName, songId, genre, coverUrl, durationSec, explicit, seed, toneIdx };
       ui.alltifyNowPlaying = trackObj;
       ui.alltifyPlaying = true;
+      StarzAudioEngine.play({
+        id: tid,
+        title,
+        artist,
+        genre,
+        seed,
+        durationSec,
+        mode: 'spotify',
+        muted: false,
+      });
       if (!Array.isArray(gameState.artist.alltifyHistory)) gameState.artist.alltifyHistory = [];
       gameState.artist.alltifyHistory = [Object.assign({}, trackObj, { playedAt: Date.now() })]
         .concat(gameState.artist.alltifyHistory.filter((h) => h && h.id !== tid))
@@ -22951,15 +26322,18 @@
     } else if (action === 'alltify-open-artist') {
       ui.alltifyViewArtist = target.getAttribute('data-name') || gameState.artist.stageName;
       ui.alltifyViewReleaseId = null;
+      ui.alltifyViewPlaylistId = null;
       ui.alltifyPlayerExpanded = false;
       renderApp();
     } else if (action === 'alltify-open-release') {
       ui.alltifyViewReleaseId = target.getAttribute('data-id') || null;
       ui.alltifyViewArtist = null;
+      ui.alltifyViewPlaylistId = null;
       ui.alltifyPlayerExpanded = false;
       renderApp();
     } else if (action === 'alltify-close-detail') {
       if (ui.alltifyViewReleaseId) ui.alltifyViewReleaseId = null;
+      else if (ui.alltifyViewPlaylistId) ui.alltifyViewPlaylistId = null;
       else ui.alltifyViewArtist = null;
       renderApp();
     } else if (action === 'alltify-expand-player') {
@@ -22973,14 +26347,60 @@
       renderApp();
     } else if (action === 'alltify-toggle-play') {
       ui.alltifyPlaying = !ui.alltifyPlaying;
+      const now = ui.alltifyNowPlaying || { id: 'mix_kaelen', title: 'Jovial · Mix Starz', genre: 'pop', seed: 1, durationSec: 192 };
+      const prog = StarzAudioEngine.getProgress();
+      if (ui.alltifyPlaying) {
+        if (prog && prog.trackId === now.id && prog.mode === 'spotify') {
+          StarzAudioEngine.resume();
+        } else {
+          StarzAudioEngine.play({
+            id: now.id,
+            title: now.title,
+            artist: now.artist,
+            genre: now.genre || 'pop',
+            seed: now.seed || 0,
+            durationSec: now.durationSec || 192,
+            mode: 'spotify',
+            muted: false,
+          });
+        }
+      } else {
+        StarzAudioEngine.pause();
+      }
       renderApp();
+    } else if (action === 'alltify-seek') {
+      const bar = target.closest('.alltify-scrubber-bar') || target;
+      const rect = bar.getBoundingClientRect ? bar.getBoundingClientRect() : null;
+      if (rect && rect.width > 0) {
+        const ratio = clamp((e.clientX - rect.left) / rect.width, 0, 1);
+        StarzAudioEngine.seekRatio(ratio);
+        const now = ui.alltifyNowPlaying || { id: 'mix_kaelen', title: 'Jovial · Mix Starz', genre: 'pop', seed: 1, durationSec: 192 };
+        if (ui.alltifyPlaying && StarzAudioEngine.getProgress().trackId !== now.id) {
+          StarzAudioEngine.play({
+            id: now.id,
+            title: now.title,
+            genre: now.genre || 'pop',
+            seed: now.seed || 0,
+            durationSec: now.durationSec || 192,
+            mode: 'spotify',
+            muted: false,
+          });
+          StarzAudioEngine.seekRatio(ratio);
+        }
+      }
     } else if (action === 'alltify-prev-track' || action === 'alltify-next-track') {
       const cat = getAlltifyCatalogItems();
       if (cat.length > 0) {
         const curId = ui.alltifyNowPlaying ? ui.alltifyNowPlaying.id : '';
         const idx = cat.findIndex((c) => c.id === curId);
-        const step = action === 'alltify-next-track' ? 1 : -1;
-        const nextIdx = idx === -1 ? 0 : (idx + step + cat.length) % cat.length;
+        let nextIdx = 0;
+        if (action === 'alltify-next-track' && ui.alltifyShuffle && cat.length > 1) {
+          nextIdx = Math.floor(Math.random() * cat.length);
+          if (nextIdx === idx) nextIdx = (idx + 1) % cat.length;
+        } else {
+          const step = action === 'alltify-next-track' ? 1 : -1;
+          nextIdx = idx === -1 ? 0 : (idx + step + cat.length) % cat.length;
+        }
         const item = cat[nextIdx];
         const trackObj = {
           id: item.id,
@@ -22988,11 +26408,25 @@
           artist: item.artist,
           artistName: item.artistName || item.artist,
           songId: item.songId || '',
+          genre: item.genre || 'pop',
+          coverUrl: item.coverUrl || '',
+          durationSec: item.durationSec || 192,
+          explicit: !!item.explicit,
           seed: item.seed || 0,
           toneIdx: item.toneIdx || 0,
         };
         ui.alltifyNowPlaying = trackObj;
         ui.alltifyPlaying = true;
+        StarzAudioEngine.play({
+          id: trackObj.id,
+          title: trackObj.title,
+          artist: trackObj.artist,
+          genre: trackObj.genre,
+          seed: trackObj.seed,
+          durationSec: trackObj.durationSec,
+          mode: 'spotify',
+          muted: false,
+        });
         if (!Array.isArray(gameState.artist.alltifyHistory)) gameState.artist.alltifyHistory = [];
         gameState.artist.alltifyHistory = [Object.assign({}, trackObj, { playedAt: Date.now() })]
           .concat(gameState.artist.alltifyHistory.filter((h) => h && h.id !== item.id))
@@ -23009,6 +26443,7 @@
           showToast('Retiré de tes favoris Alltify.', 'ok');
         } else {
           gameState.artist.alltifyLikedIds.push(tid);
+          if (window.StarzAnimations) window.StarzAnimations.spawnLikeBurst(target, '#1DB954');
           showToast('Ajouté aux titres likés Alltify !', 'ok');
         }
         commit(false);
@@ -23016,15 +26451,13 @@
     } else if (action === 'alltify-toggle-follow') {
       const handle = target.getAttribute('data-handle');
       const name = target.getAttribute('data-name') || handle || 'cet artiste';
+      const livePid = target.getAttribute('data-pid') || '';
       if (handle) {
-        if (!Array.isArray(gameState.artist.allgramFollowing)) gameState.artist.allgramFollowing = [];
-        if (gameState.artist.allgramFollowing.includes(handle)) {
-          gameState.artist.allgramFollowing = gameState.artist.allgramFollowing.filter((h) => h !== handle);
-          showToast(`Désabonné de ${name}.`, 'ok');
-        } else {
-          gameState.artist.allgramFollowing.push(handle);
-          showToast(`Abonné à ${name} sur Alltify !`, 'ok');
+        const res = toggleFollowSocialAccount(gameState, handle, name);
+        if (livePid && OnlineRTDB.toggleArtistFollow) {
+          OnlineRTDB.toggleArtistFollow(gameState, livePid, res.following);
         }
+        showToast(res.following ? `Abonné à ${name} sur Alltify !` : `Désabonné de ${name}.`, 'ok');
         commit(false);
       }
     } else if (action === 'alltify-toggle-like') {
@@ -23035,17 +26468,22 @@
         showToast('Retiré de tes favoris Alltify.', 'ok');
       } else {
         gameState.artist.alltifyLikedIds.push(tid);
+        if (window.StarzAnimations) window.StarzAnimations.spawnLikeBurst(target, '#1DB954');
         showToast('Ajouté aux titres likés Alltify !', 'ok');
       }
       commit(false);
     } else if (action === 'allgram-tab') {
       ui.allgramTab = target.getAttribute('data-tab') || 'feed';
       ui.allgramViewArtist = null;
+      ui.allgramBeefOpen = false;
       ui.allgramPostMenuId = null;
       if (ui.allgramTab !== 'direct') ui.allgramDmThreadId = null;
       if (ui.allgramTab === 'feed') ui.socialFilter = 'all';
+      if (ui.allgramTab === 'direct') markCategoryAlertsSeen(gameState, 'chat');
       if (ui.allgramTab === 'activity') {
         gameState.notifications.forEach((n) => { n.read = true; });
+        markCategoryAlertsSeen(gameState, 'feat');
+        markCategoryAlertsSeen(gameState, 'beef');
         commit(false);
       } else {
         renderApp();
@@ -23484,8 +26922,11 @@
       renderApp();
     } else if (action === 'allx-nav') {
       ui.allxNav = target.getAttribute('data-nav') || 'feed';
+      if (ui.allxNav === 'messages') markCategoryAlertsSeen(gameState, 'chat');
       if (ui.allxNav === 'notifs') {
         gameState.notifications.forEach((n) => { n.read = true; });
+        markCategoryAlertsSeen(gameState, 'feat');
+        markCategoryAlertsSeen(gameState, 'beef');
         commit(false);
       } else {
         renderApp();
@@ -23710,23 +27151,127 @@
       ui.alltokNav = target.getAttribute('data-nav') || 'home';
       ui.alltokComposeOpen = false;
       ui.alltokFocusedPostId = null;
+      if (ui.alltokNav !== 'home' && StarzAudioEngine.getProgress().mode === 'tiktok') {
+        StarzAudioEngine.pause();
+      }
       renderApp();
     } else if (action === 'alltok-top-tab') {
       ui.alltokTopTab = target.getAttribute('data-tab') || 'foryou';
       ui.alltokNav = 'home';
       ui.alltokIndex = 0;
+      ui.alltokPaused = false;
       ui.alltokFocusedPostId = null;
       renderApp();
     } else if (action === 'alltok-toggle-compose') {
       ui.alltokComposeOpen = !ui.alltokComposeOpen;
-      if (ui.alltokComposeOpen) ui.alltokNav = 'home';
+      if (ui.alltokComposeOpen) {
+        ui.alltokNav = 'home';
+        if (StarzAudioEngine.getProgress().mode === 'tiktok') StarzAudioEngine.pause();
+      }
       renderApp();
+    } else if (action === 'alltok-set-challenge-type') {
+      ui.alltokChallengeType = target.getAttribute('data-type') || 'teaser';
+      renderApp();
+    } else if (action === 'alltok-set-scene') {
+      ui.alltokVideoScene = target.getAttribute('data-scene') || 'studio';
+      renderApp();
+    } else if (action === 'alltok-toggle-pause') {
+      ui.alltokPaused = !ui.alltokPaused;
+      ui.alltokPauseFlash = Date.now();
+      const prog = StarzAudioEngine.getProgress();
+      if (ui.alltokPaused) {
+        StarzAudioEngine.pause();
+      } else if (prog && prog.mode === 'tiktok' && prog.trackId) {
+        StarzAudioEngine.resume();
+      } else {
+        const feedRes = getRankedSocialFeed(gameState, 'alltok', { filter: ui.alltokTopTab === 'following' ? 'following' : 'foryou', limit: ui.alltokCandidateLimit || 40 });
+        const pool = feedRes.items.length > 0 ? feedRes.items : getRankedSocialFeed(gameState, 'alltok', { limit: 40 }).items;
+        const curVid = pool[((ui.alltokIndex % Math.max(1, pool.length)) + Math.max(1, pool.length)) % Math.max(1, pool.length)];
+        if (curVid) {
+          const meta = resolveAllTokSoundMeta(curVid, gameState);
+          StarzAudioEngine.play({
+            id: curVid.id,
+            title: meta.title,
+            genre: meta.genre,
+            seed: curVid.seedIdx || 0,
+            durationSec: meta.durationSec,
+            mode: 'tiktok',
+            muted: ui.alltokMuted !== false,
+          });
+        }
+      }
+      renderApp();
+      if (!ui.alltokPaused) {
+        setTimeout(() => {
+          if (ui.activeApp === 'alltok' && !ui.alltokPaused && ui.alltokPauseFlash) {
+            ui.alltokPauseFlash = '';
+            renderApp();
+          }
+        }, 720);
+      }
     } else if (action === 'alltok-toggle-mute') {
       ui.alltokMuted = ui.alltokMuted === false ? true : false;
+      StarzAudioEngine.setMuted(ui.alltokMuted);
+      if (!ui.alltokMuted && !ui.alltokPaused) {
+        const feedRes = getRankedSocialFeed(gameState, 'alltok', { filter: ui.alltokTopTab === 'following' ? 'following' : 'foryou', limit: ui.alltokCandidateLimit || 40 });
+        const pool = feedRes.items.length > 0 ? feedRes.items : getRankedSocialFeed(gameState, 'alltok', { limit: 40 }).items;
+        const curVid = pool[((ui.alltokIndex % Math.max(1, pool.length)) + Math.max(1, pool.length)) % Math.max(1, pool.length)];
+        if (curVid) {
+          const meta = resolveAllTokSoundMeta(curVid, gameState);
+          StarzAudioEngine.play({
+            id: curVid.id,
+            title: meta.title,
+            genre: meta.genre,
+            seed: curVid.seedIdx || 0,
+            durationSec: meta.durationSec,
+            mode: 'tiktok',
+            muted: false,
+          });
+        }
+      }
+      renderApp();
+    } else if (action === 'alltok-play-sound') {
+      const vidId = target.getAttribute('data-id') || 'alltok_snd';
+      const title = target.getAttribute('data-title') || 'Son AllTok';
+      const artist = target.getAttribute('data-artist') || 'AllTok';
+      const genre = target.getAttribute('data-genre') || 'urban';
+      const dur = Math.max(15, Math.min(32, Number(target.getAttribute('data-duration')) || 18));
+      ui.alltokMuted = false;
+      ui.alltokPaused = false;
+      StarzAudioEngine.play({
+        id: vidId,
+        title,
+        artist,
+        genre,
+        durationSec: dur,
+        mode: 'tiktok',
+        muted: false,
+      });
+      showToast(`♫ ${title} — ${artist}`, 'ok');
+      renderApp();
+    } else if (action === 'alltok-use-sound') {
+      if (window.StarzAnimations) window.StarzAnimations.spawnLikeBurst(target, '#25f4ee');
+      const sId = target.getAttribute('data-song-id') || '';
+      const sTitle = target.getAttribute('data-song-title') || '';
+      const aId = target.getAttribute('data-artist-id') || '';
+      const myPid = sanitizeRtdbId(gameState.playerId);
+      const localMatch = (gameState.songs || []).find((s) => s.released && ((sId && s.id === sId) || (sTitle && s.title.toLowerCase() === sTitle.toLowerCase())));
+      if (localMatch) {
+        ui.alltokSelectedSongId = 'local|' + localMatch.id;
+      } else if (aId && sanitizeRtdbId(aId) !== myPid) {
+        ui.alltokSelectedSongId = 'live|' + sanitizeRtdbId(aId) + '|' + (sId || sTitle);
+      } else {
+        ui.alltokSelectedSongId = '';
+      }
+      ui.alltokChallengeType = 'dance';
+      ui.alltokNav = 'home';
+      ui.alltokComposeOpen = true;
+      if (StarzAudioEngine.getProgress().mode === 'tiktok') StarzAudioEngine.pause();
       renderApp();
     } else if (action === 'alltok-open-creator') {
       const handle = target.getAttribute('data-handle') || target.getAttribute('data-name') || '';
       if (handle) {
+        if (StarzAudioEngine.getProgress().mode === 'tiktok') StarzAudioEngine.pause();
         ui.activeApp = 'allgram';
         ui.allgramTab = 'feed';
         ui.allgramViewArtist = handle;
@@ -23739,32 +27284,57 @@
         ui.alltokFocusedPostId = pid;
         ui.alltokNav = 'home';
         ui.alltokIndex = 0;
+        ui.alltokPaused = false;
         ui.alltokComposeOpen = false;
         renderApp();
       }
     } else if (action === 'alltok-step') {
       ui.alltokFocusedPostId = null;
       ui.alltokIndex += Number(target.getAttribute('data-dir')) || 1;
+      ui.alltokPaused = false;
       ui.openCommentsPostId = null;
       if (ui.alltokIndex >= (ui.alltokCandidateLimit || 40) - 5) {
         ui.alltokCandidateLimit = Math.min(SOCIAL_POSTS_PER_PLATFORM, (ui.alltokCandidateLimit || 40) + 30);
+      }
+      if (!ui.alltokMuted) {
+        const feedRes = getRankedSocialFeed(gameState, 'alltok', { filter: ui.alltokTopTab === 'following' ? 'following' : 'foryou', limit: ui.alltokCandidateLimit || 40 });
+        const pool = feedRes.items.length > 0 ? feedRes.items : getRankedSocialFeed(gameState, 'alltok', { limit: 40 }).items;
+        const nextVid = pool[((ui.alltokIndex % Math.max(1, pool.length)) + Math.max(1, pool.length)) % Math.max(1, pool.length)];
+        if (nextVid) {
+          const meta = resolveAllTokSoundMeta(nextVid, gameState);
+          StarzAudioEngine.play({
+            id: nextVid.id,
+            title: meta.title,
+            genre: meta.genre,
+            seed: nextVid.seedIdx || 0,
+            durationSec: meta.durationSec,
+            mode: 'tiktok',
+            muted: false,
+          });
+        }
       }
       renderApp();
     } else if (action === 'alltok-open-idx') {
       ui.alltokFocusedPostId = null;
       ui.alltokIndex = Number(target.getAttribute('data-idx')) || 0;
       ui.alltokNav = 'home';
+      ui.alltokPaused = false;
       ui.alltokComposeOpen = false;
       renderApp();
     } else if (action === 'alltok-quick-tag') {
       ui.alltokSearch = target.getAttribute('data-tag') || '';
       ui.alltokNav = 'discover';
+      if (StarzAudioEngine.getProgress().mode === 'tiktok') StarzAudioEngine.pause();
       renderApp();
     } else if (action === 'alltok-follow') {
       const aid = target.getAttribute('data-author');
       const name = target.getAttribute('data-name') || aid || 'ce créateur';
+      const livePid = target.getAttribute('data-pid') || '';
       if (aid) {
         const res = toggleFollowSocialAccount(gameState, aid, name);
+        if (livePid && OnlineRTDB.toggleArtistFollow) {
+          OnlineRTDB.toggleArtistFollow(gameState, livePid, res.following);
+        }
         showToast(res.following ? `${res.name} ajouté à tes abonnements AllTok !` : `${res.name} retiré de tes abonnements.`, 'ok');
         commit(false);
       }
@@ -24179,8 +27749,12 @@
       commit(false);
     } else if (action === 'social-like') {
       const pid = target.getAttribute('data-id');
-      if (pid && toggleSocialLikeById(gameState, pid) !== null) {
-        commit(false);
+      if (pid) {
+        const likedNow = toggleSocialLikeById(gameState, pid);
+        if (likedNow !== null) {
+          if (likedNow && window.StarzAnimations) window.StarzAnimations.spawnLikeBurst(target);
+          commit(false);
+        }
       }
     } else if (action === 'social-repost') {
       const pid = target.getAttribute('data-id');
@@ -24856,7 +28430,53 @@
       commit(false);
     }
     // Labels, Staff, Merch
-    else if (action === 'sign-label') {
+    else if (action === 'labels-subtab') {
+      ui.labelsSubTab = target.getAttribute('data-sub') || 'online';
+      if (ui.labelsSubTab === 'manage') markCategoryAlertsSeen(gameState, 'labels');
+      renderApp();
+    } else if (action === 'label-leave') {
+      gameState.artist.playerLabelId = null;
+      showToast('Contrat label en ligne résilié.', 'ok');
+      commit(false);
+    } else if (action === 'label-app-respond') {
+      const appId = target.getAttribute('data-id');
+      const status = target.getAttribute('data-status');
+      const owned = getOwnedOnlineLabel(gameState);
+      if (appId && owned && (status === 'accepted' || status === 'declined')) {
+        const app = OnlineRTDB.respondLabelApplication(appId, status, owned);
+        if (status === 'accepted' && app) {
+          const bonus = Math.max(0, Math.round(Number(owned.signingBonus) || 0));
+          if (bonus > 0 && (gameState.artist.cash || 0) >= bonus) {
+            gameState.artist.cash -= bonus;
+            gameState.artist.totalExpenses = (gameState.artist.totalExpenses || 0) + bonus;
+            gameState.finances = addFinanceEntry(gameState.finances, {
+              week: gameState.artist.weeksActive || 1,
+              label: `Prime signature versée (${app.applicantName})`,
+              category: 'label',
+              amount: -bonus,
+            });
+            OnlineRTDB.pushLabelPayout({
+              id: 'lpay_' + Date.now() + '_' + Math.floor(Math.random() * 9999),
+              labelId: owned.id,
+              labelName: owned.name,
+              type: 'signing_bonus',
+              fromPlayerId: sanitizeRtdbId(gameState.playerId),
+              fromName: gameState.artist.stageName,
+              toPlayerId: app.applicantId,
+              toName: app.applicantName,
+              amount: bonus,
+              sourceLabel: 'Prime de signature',
+              createdAt: Date.now(),
+            });
+          }
+          showToast(`${app.applicantName} a rejoint ${owned.name} !`, 'ok');
+        } else {
+          showToast('Candidature refusée.', 'ok');
+        }
+        markCategoryAlertsSeen(gameState, 'labels');
+        commit(false);
+      }
+    } else if (action === 'sign-label') {
       const o = LABEL_OFFERS.find((x) => x.id === target.getAttribute('data-id'));
       if (o && gameState.artist.monthlyListeners >= o.minMonthlyListeners) {
         gameState.artist.labelId = o.id;
@@ -25100,6 +28720,10 @@
 
   document.addEventListener('submit', (e) => {
     const form = e.target;
+    if (window.StarzAllTicketUI && gameState && window.StarzAllTicketUI.handleSubmit(form, getTourBridge(), gameState, ui)) {
+      e.preventDefault();
+      return;
+    }
     if (form.id === 'onboarding-form') {
       e.preventDefault();
       const nameInp = document.getElementById('onb-name-input');
@@ -25169,6 +28793,43 @@
 
       const alltubKindEl = document.getElementById('social-alltub-kind');
       const isShortUpload = platform === 'alltub' && alltubKindEl && alltubKindEl.value === 'short';
+      const rawSongVal = songEl && songEl.value ? songEl.value : '';
+      let resolvedSongId = '';
+      let resolvedSongTitle = rawSongVal;
+      let resolvedSongArtist = gameState.artist.stageName;
+      let resolvedSongCover = '';
+      let resolvedSongTone = Math.floor(Math.random() * 6);
+      let resolvedArtistId = sanitizeRtdbId(gameState.playerId);
+
+      if (rawSongVal.indexOf('local|') === 0) {
+        const sid = rawSongVal.slice(6);
+        const sObj = (gameState.songs || []).find((s) => s.id === sid);
+        if (sObj) {
+          resolvedSongId = sObj.id;
+          resolvedSongTitle = sObj.title;
+          resolvedSongCover = sObj.coverUrl || '';
+          resolvedSongTone = Number(sObj.toneIdx || 0);
+        }
+      } else if (rawSongVal.indexOf('live|') === 0) {
+        const segs = rawSongVal.split('|');
+        const targetPid = segs[1] || '';
+        const targetSid = segs.slice(2).join('|');
+        const lp = LiveWorldSync.readArtists().find((p) => p && sanitizeRtdbId(p.playerId) === targetPid);
+        const ls = lp && Array.isArray(lp.songs) ? lp.songs.find((x) => (x.id && x.id === targetSid) || x.title === targetSid) : null;
+        if (lp && ls) {
+          resolvedArtistId = lp.playerId;
+          resolvedSongId = ls.id || '';
+          resolvedSongTitle = ls.title;
+          resolvedSongArtist = lp.stageName;
+          resolvedSongCover = ls.coverUrl || lp.avatarUrl || '';
+          resolvedSongTone = Number(ls.toneIdx || 0);
+        }
+      }
+
+      const parsedHashtags = content.match(/#[a-zA-Z0-9_\u00C0-\u017F]+/g) || [];
+      const tokChallengeType = platform === 'alltok' ? (ui.alltokChallengeType || 'teaser') : 'none';
+      const tokVideoScene = platform === 'alltok' ? (ui.alltokVideoScene || 'studio') : '';
+
       const newPost = {
         id: 'sp_' + Date.now(),
         platform,
@@ -25180,11 +28841,18 @@
         isPlayer: true,
         isAi: false,
         isShort: isShortUpload,
-        tag: isShortUpload ? 'Nouveau' : (platform === 'alltub' ? 'Clip 4K' : undefined),
+        tag: parsedHashtags[0] || (isShortUpload ? 'Nouveau' : (platform === 'alltub' ? 'Clip 4K' : platform === 'alltok' ? (tokChallengeType === 'dance' ? '#DanceChallenge' : '#AllTok') : undefined)),
+        hashtags: parsedHashtags.slice(0, 8),
         title: titleEl ? titleEl.value.trim() : undefined,
         content: content || (titleEl ? titleEl.value.trim() : ''),
-        toneIdx: Math.floor(Math.random() * 6),
-        attachedSongTitle: songEl && songEl.value ? songEl.value : undefined,
+        toneIdx: resolvedSongTone,
+        attachedSongId: resolvedSongId || undefined,
+        attachedSongTitle: resolvedSongTitle || undefined,
+        attachedSongArtist: resolvedSongTitle ? resolvedSongArtist : undefined,
+        attachedSongCover: resolvedSongCover || undefined,
+        attachedSongTone: resolvedSongTone,
+        challengeType: tokChallengeType,
+        videoScene: tokVideoScene || undefined,
         videoDuration: platform === 'alltub' ? (isShortUpload ? '00:28' : '03:18') : platform === 'alltok' ? '00:18' : undefined,
         likes,
         liked: false,
@@ -25210,17 +28878,31 @@
         gameState.artist.hype = clamp(gameState.artist.hype + (viral ? 4 : 2), 0, 100);
       }
 
-      // Cross-ecosystem synergy: social buzz boosts active single & tour pre-sales
-      const activeSong = gameState.songs.find((s) => s.released && (!newPost.attachedSongTitle || s.title === newPost.attachedSongTitle)) || gameState.songs.find((s) => s.released);
-      if (activeSong) {
-        const boostRate = viral ? 0.11 : 0.05;
-        const streamBoost = Math.max(20, Math.round(activeSong.weeklyStreams * boostRate));
-        activeSong.weeklyStreams += streamBoost;
-        activeSong.dailyStreams = Math.round(activeSong.weeklyStreams / 7);
-        activeSong.totalStreams += streamBoost;
-        activeSong.certification = computeCertification(activeSong.totalStreams);
-        gameState.artist.totalStreams += streamBoost;
-        recalculateCharts(gameState);
+      let viralRes = null;
+      if (platform === 'alltok') {
+        viralRes = applyTikTokSoundVirality(gameState, {
+          challengeType: tokChallengeType,
+          songId: resolvedSongId,
+          songTitle: resolvedSongTitle,
+          artistId: resolvedArtistId,
+        });
+        ui.alltokFocusedPostId = newPost.id;
+        ui.alltokIndex = 0;
+        ui.alltokPaused = false;
+        ui.alltokSelectedSongId = '';
+      } else {
+        // Cross-ecosystem synergy: social buzz boosts active single & tour pre-sales
+        const activeSong = gameState.songs.find((s) => s.released && (!newPost.attachedSongTitle || s.title === newPost.attachedSongTitle)) || gameState.songs.find((s) => s.released);
+        if (activeSong) {
+          const boostRate = viral ? 0.11 : 0.05;
+          const streamBoost = Math.max(20, Math.round(activeSong.weeklyStreams * boostRate));
+          activeSong.weeklyStreams += streamBoost;
+          activeSong.dailyStreams = Math.round(activeSong.weeklyStreams / 7);
+          activeSong.totalStreams += streamBoost;
+          activeSong.certification = computeCertification(activeSong.totalStreams);
+          gameState.artist.totalStreams += streamBoost;
+          recalculateCharts(gameState);
+        }
       }
       refreshTourPresales(gameState);
 
@@ -25229,12 +28911,17 @@
       ui.alltubComposeOpen = false;
       ui.allcloudComposeOpen = false;
       ui.alltokComposeOpen = false;
-      showToast(
-        isUnknownStarter
-          ? `Publication postée (${likes} J’aime · ${views} vues). Continue pour te faire repérer !`
-          : (viral ? 'Post viral ! Tes écoutes Alltify et préventes grimpent !' : 'Publication partagée en direct avec la scène !'),
-        'ok'
-      );
+      if (platform === 'alltok' && viralRes && viralRes.boosted) {
+        const modeTxt = tokChallengeType === 'dance' ? 'Dance Challenge lancé !' : 'Extrait AllTok en ligne !';
+        showToast(`${modeTxt} +${viralRes.usesAdded} utilisations · +${formatCompactNumber(viralRes.streamGain)} écoutes Alltify !`, 'ok');
+      } else {
+        showToast(
+          isUnknownStarter
+            ? `Publication postée (${likes} J’aime · ${views} vues). Continue pour te faire repérer !`
+            : (viral ? 'Post viral ! Tes écoutes Alltify et préventes grimpent !' : 'Publication partagée en direct avec la scène !'),
+          'ok'
+        );
+      }
       commit(true);
     } else if (form.id === 'story-reply-form') {
       e.preventDefault();
@@ -25533,6 +29220,163 @@
       ui.inspectFeatOpen = false;
       showToast(`Demande de featuring envoyée à ${art.name} !`, 'ok');
       renderModals();
+    } else if (form.id === 'inspect-beef-form') {
+      e.preventDefault();
+      const art = ui.inspectArtist;
+      if (!art || art.kind !== 'live') return;
+      const titleInp = document.getElementById('inspect-beef-title');
+      const punchInp = document.getElementById('inspect-beef-punch');
+      const dissTitle = titleInp ? titleInp.value.trim() : (ui.inspectBeefTitle || '').trim();
+      const punchline = punchInp ? punchInp.value.trim() : (ui.inspectBeefPunch || '').trim();
+      if (!dissTitle) {
+        showToast('Entre un titre pour ton Diss Track.', 'error');
+        return;
+      }
+      OnlineRTDB.createBeef(gameState, { playerId: art.id, stageName: art.name, avatarUrl: art.avatarUrl }, dissTitle, punchline);
+      ui.inspectBeefTitle = '';
+      ui.inspectBeefPunch = '';
+      ui.inspectBeefOpen = false;
+      ui.inspectArtist = null;
+      showToast(`Clash lancé contre ${art.name} ! Votes ouverts pendant 10 min.`, 'ok');
+      commit(false);
+    } else if (form.id === 'allgram-beef-form') {
+      e.preventDefault();
+      const pid = form.getAttribute('data-pid');
+      const name = form.getAttribute('data-name') || 'Artiste';
+      const avatar = form.getAttribute('data-avatar') || ARTIST_AVATARS[0].url;
+      const titleInp = document.getElementById('allgram-beef-title');
+      const punchInp = document.getElementById('allgram-beef-punch');
+      const dissTitle = titleInp ? titleInp.value.trim() : (ui.allgramBeefTitle || '').trim();
+      const punchline = punchInp ? punchInp.value.trim() : (ui.allgramBeefPunch || '').trim();
+      if (!pid || !dissTitle) {
+        showToast('Entre un titre pour ton Diss Track.', 'error');
+        return;
+      }
+      OnlineRTDB.createBeef(gameState, { playerId: pid, stageName: name, avatarUrl: avatar }, dissTitle, punchline);
+      ui.allgramBeefTitle = '';
+      ui.allgramBeefPunch = '';
+      ui.allgramBeefOpen = false;
+      showToast(`Clash publié contre ${name} ! Votes ouverts pendant 10 min.`, 'ok');
+      commit(false);
+    } else if (form.classList && form.classList.contains('beef-respond-form')) {
+      e.preventDefault();
+      const beefId = form.getAttribute('data-id');
+      const titleInp = form.querySelector('.beef-resp-title');
+      const punchInp = form.querySelector('.beef-resp-punch');
+      const dissTitle = titleInp ? titleInp.value.trim() : '';
+      const punchline = punchInp ? punchInp.value.trim() : '';
+      if (!beefId || !dissTitle) return;
+      OnlineRTDB.respondBeef(beefId, dissTitle, punchline);
+      showToast('Riposte publiée ! Le public vote en temps réel.', 'ok');
+      commit(false);
+    } else if (form.id === 'label-found-form') {
+      e.preventDefault();
+      const a = gameState.artist;
+      if (getOwnedOnlineLabel(gameState)) {
+        showToast('Tu possèdes déjà un label en ligne.', 'error');
+        return;
+      }
+      if ((a.fans || 0) < LABEL_FOUND_MIN_FANS || (a.cash || 0) < LABEL_FOUND_COST) {
+        showToast(`Il faut ${formatFullNumber(LABEL_FOUND_MIN_FANS)} fans et ${formatCurrency(LABEL_FOUND_COST)} pour fonder un label.`, 'error');
+        return;
+      }
+      const name = ((document.getElementById('label-found-name') || {}).value || '').trim().slice(0, 32);
+      const pct = clamp(Math.round(Number((document.getElementById('label-found-pct') || {}).value) || 20), 5, 50);
+      const bonus = clamp(Math.round(Number((document.getElementById('label-found-bonus') || {}).value) || 0), 0, 100000);
+      const desc = ((document.getElementById('label-found-desc') || {}).value || '').trim().slice(0, 120);
+      if (!name) {
+        showToast('Choisis un nom pour ton label.', 'error');
+        return;
+      }
+      a.cash -= LABEL_FOUND_COST;
+      a.totalExpenses = (a.totalExpenses || 0) + LABEL_FOUND_COST;
+      gameState.finances = addFinanceEntry(gameState.finances, {
+        week: a.weeksActive || 1,
+        label: `Fondation Label : ${name}`,
+        category: 'label',
+        amount: -LABEL_FOUND_COST,
+      });
+      const myId = sanitizeRtdbId(gameState.playerId);
+      const lblId = 'lbl_' + myId;
+      const rosterObj = {};
+      rosterObj[myId] = {
+        playerId: myId,
+        stageName: a.stageName,
+        avatarUrl: a.avatarUrl || ARTIST_AVATARS[0].url,
+        genre: a.genre || 'pop',
+        fans: Math.round(a.fans || 0),
+        joinedAt: Date.now(),
+      };
+      OnlineRTDB.saveOnlineLabel({
+        id: lblId,
+        name,
+        ownerPlayerId: myId,
+        ownerName: a.stageName,
+        ownerAvatar: a.avatarUrl || ARTIST_AVATARS[0].url,
+        royaltySharePct: pct,
+        signingBonus: bonus,
+        description: desc,
+        roster: rosterObj,
+        createdAt: Date.now(),
+      });
+      a.ownedLabelId = lblId;
+      if (!a.playerLabelId) a.playerLabelId = lblId;
+      showToast(`Label « ${name} » fondé et publié en ligne !`, 'ok');
+      commit(false);
+    } else if (form.id === 'label-update-pct-form') {
+      e.preventDefault();
+      const owned = getOwnedOnlineLabel(gameState);
+      if (!owned) return;
+      const pct = clamp(Math.round(Number((document.getElementById('label-upd-pct') || {}).value) || 20), 5, 60);
+      OnlineRTDB.updateOnlineLabel(owned.id, { royaltySharePct: pct });
+      showToast(`Part du label mise à jour à ${pct}% !`, 'ok');
+      commit(false);
+    } else if (form.classList && form.classList.contains('label-apply-form')) {
+      e.preventDefault();
+      const lblId = form.getAttribute('data-id');
+      const pitchEl = form.querySelector('.label-apply-pitch');
+      const pitch = pitchEl ? pitchEl.value.trim() : '';
+      const lbl = OnlineRTDB.getLabels().find((l) => l && l.id === lblId);
+      if (!lbl) return;
+      OnlineRTDB.sendLabelApplication(gameState, lbl, pitch);
+      showToast(`Candidature envoyée à ${lbl.name} !`, 'ok');
+      commit(false);
+    } else if (form.classList && form.classList.contains('label-send-budget-form')) {
+      e.preventDefault();
+      const owned = getOwnedOnlineLabel(gameState);
+      if (!owned) return;
+      const targetPid = form.getAttribute('data-pid');
+      const targetName = form.getAttribute('data-name') || 'Artiste';
+      const amtInp = form.querySelector('.label-budget-amt');
+      const amt = clamp(Math.round(Number(amtInp ? amtInp.value : 0) || 0), 100, 500000);
+      if (!targetPid || amt <= 0) return;
+      if ((gameState.artist.cash || 0) < amt) {
+        showToast('Trésorerie insuffisante pour verser ce budget.', 'error');
+        return;
+      }
+      gameState.artist.cash -= amt;
+      gameState.artist.totalExpenses = (gameState.artist.totalExpenses || 0) + amt;
+      gameState.finances = addFinanceEntry(gameState.finances, {
+        week: gameState.artist.weeksActive || 1,
+        label: `Budget Promo versé à ${targetName}`,
+        category: 'label',
+        amount: -amt,
+      });
+      OnlineRTDB.pushLabelPayout({
+        id: 'lpay_' + Date.now() + '_' + Math.floor(Math.random() * 9999),
+        labelId: owned.id,
+        labelName: owned.name,
+        type: 'budget',
+        fromPlayerId: sanitizeRtdbId(gameState.playerId),
+        fromName: gameState.artist.stageName,
+        toPlayerId: targetPid,
+        toName: targetName,
+        amount: amt,
+        sourceLabel: 'Budget Promo & Tournée',
+        createdAt: Date.now(),
+      });
+      showToast(`Budget de ${formatCurrency(amt)} versé à ${targetName} !`, 'ok');
+      commit(false);
     } else if (form.id === 'release-planner-form') {
       e.preventDefault();
       const dayDelta = Math.max(0, Number((document.getElementById('rel-plan-day-inp') || {}).value) || 0);
@@ -25904,6 +29748,9 @@
 
   document.addEventListener('change', (e) => {
     const el = e.target;
+    if (window.StarzAllTicketUI && gameState && window.StarzAllTicketUI.handleChange(el, getTourBridge(), gameState, ui)) {
+      return;
+    }
     if (el.id === 'charts-genre-sel') { ui.chartsFilterGenre = el.value; renderApp(); }
     else if (el.id === 'song-genre-sel') { ui.songGenre = el.value; updateStudioQualityPreview(); }
     else if (el.id === 'song-mood-sel') { ui.songMood = el.value; }
@@ -26199,6 +30046,9 @@
 
   document.addEventListener('input', (e) => {
     const el = e.target;
+    if (window.StarzAllTicketUI && gameState && window.StarzAllTicketUI.handleInput(el, ui, renderApp)) {
+      return;
+    }
     if (el.id === 'charts-search-inp') {
       ui.chartsSearch = el.value;
       const box = document.getElementById('charts-list-area');
@@ -26387,6 +30237,14 @@
       ui.inspectFeatTitle = el.value;
     } else if (el.id === 'inspect-feat-deal-val') {
       ui.inspectFeatDealValue = Number(el.value) || 0;
+    } else if (el.id === 'inspect-beef-title') {
+      ui.inspectBeefTitle = el.value;
+    } else if (el.id === 'inspect-beef-punch') {
+      ui.inspectBeefPunch = el.value;
+    } else if (el.id === 'allgram-beef-title') {
+      ui.allgramBeefTitle = el.value;
+    } else if (el.id === 'allgram-beef-punch') {
+      ui.allgramBeefPunch = el.value;
     }
   });
 
@@ -26497,9 +30355,19 @@
       lastAlltokSwipeTs = now;
       ui.alltokFocusedPostId = null;
       ui.openCommentsPostId = null;
+      ui.alltokPaused = false;
       ui.alltokIndex += dy < 0 ? 1 : -1;
       if (ui.alltokIndex >= (ui.alltokCandidateLimit || 40) - 5) {
         ui.alltokCandidateLimit = Math.min(SOCIAL_POSTS_PER_PLATFORM, (ui.alltokCandidateLimit || 40) + 30);
+      }
+      if (!ui.alltokMuted) {
+        const feedRes = getRankedSocialFeed(gameState, 'alltok', { filter: ui.alltokTopTab === 'following' ? 'following' : 'foryou', limit: ui.alltokCandidateLimit || 40 });
+        const pool = feedRes.items.length > 0 ? feedRes.items : getRankedSocialFeed(gameState, 'alltok', { limit: 40 }).items;
+        const nextVid = pool[((ui.alltokIndex % Math.max(1, pool.length)) + Math.max(1, pool.length)) % Math.max(1, pool.length)];
+        if (nextVid) {
+          const meta = resolveAllTokSoundMeta(nextVid, gameState);
+          StarzAudioEngine.play({ id: nextVid.id, title: meta.title, genre: meta.genre, seed: nextVid.seedIdx || 0, durationSec: meta.durationSec, mode: 'tiktok', muted: false });
+        }
       }
       renderApp();
     }
@@ -26548,12 +30416,14 @@
       }
       const raw = e.target && e.target.nodeType === 3 ? e.target.parentElement : e.target;
       const inStage = raw && typeof raw.closest === 'function' ? raw.closest('.alltok-stage') : null;
-      if (ui.activeApp === 'alltok' && inStage && Math.abs(e.deltaY) > 26) {
+      const inSheet = raw && typeof raw.closest === 'function' ? raw.closest('.alltok-comments-sheet') : null;
+      if (ui.activeApp === 'alltok' && inStage && !inSheet && Math.abs(e.deltaY) > 26) {
         const now = Date.now();
         if (now - lastAlltokSwipeTs > 280) {
           lastAlltokSwipeTs = now;
           ui.alltokFocusedPostId = null;
           ui.openCommentsPostId = null;
+          ui.alltokPaused = false;
           ui.alltokIndex += e.deltaY > 0 ? 1 : -1;
           if (ui.alltokIndex >= (ui.alltokCandidateLimit || 40) - 5) {
             ui.alltokCandidateLimit = Math.min(SOCIAL_POSTS_PER_PLATFORM, (ui.alltokCandidateLimit || 40) + 30);
@@ -26628,14 +30498,28 @@
       const savedTheme = localStorage.getItem(THEME_KEY);
       if (savedTheme === 'light') applyTheme(false);
       else applyTheme(true);
+      const savedUiStyle = localStorage.getItem(UI_STYLE_KEY);
+      applyUiStyle(savedUiStyle || 'liquid_glass', false);
       const savedColorTheme = localStorage.getItem(COLOR_THEME_KEY);
       applyColorTheme(savedColorTheme || 'royal_purple');
       applyPerfMode(getPerfMode());
     } catch (_) {
+      applyUiStyle('liquid_glass', false);
       applyColorTheme('royal_purple');
       applyPerfMode('auto');
     }
     gameState = loadSave();
+    if (gameState) {
+      let hasLocalUiStyle = false;
+      try { hasLocalUiStyle = !!localStorage.getItem(UI_STYLE_KEY); } catch (_) {}
+      if (!hasLocalUiStyle && (gameState.uiStyle === 'dark_premium' || gameState.uiStyle === 'liquid_glass')) {
+        applyUiStyle(gameState.uiStyle, false);
+      } else {
+        const curUi = getUiStyle();
+        gameState.uiStyle = curUi;
+        if (gameState.artist) gameState.artist.uiStyle = curUi;
+      }
+    }
     OnlineRTDB.init();
     if (gameState) {
       const offlineRes = simulateOfflineSocialUniverse(gameState, Date.now());
@@ -26663,6 +30547,15 @@
         }
       }
     });
+    setInterval(() => {
+      if (!gameState) return;
+      if (processCompletedBeefs(gameState)) {
+        const activeTag = document.activeElement ? document.activeElement.tagName : '';
+        if (activeTag !== 'INPUT' && activeTag !== 'TEXTAREA' && activeTag !== 'SELECT') {
+          renderApp();
+        }
+      }
+    }, 15000);
     renderApp();
   }
 

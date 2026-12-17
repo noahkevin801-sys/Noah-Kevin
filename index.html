@@ -20,6 +20,25 @@
     <script>
       (function () {
         try {
+          var savedTheme = localStorage.getItem('all_starz_theme_v1');
+          var isDark = savedTheme !== 'light';
+          var root = document.documentElement;
+          root.classList.toggle('dark', isDark);
+          var savedStyle = localStorage.getItem('all_starz_ui_style_v1');
+          var uiStyle = savedStyle === 'dark_premium' ? 'dark_premium' : 'liquid_glass';
+          root.setAttribute('data-ui-style', uiStyle);
+          var savedColor = localStorage.getItem('all_starz_color_theme_v1') || 'royal_purple';
+          root.setAttribute('data-color-theme', savedColor);
+          var metaTheme = document.querySelector('meta[name="theme-color"]');
+          if (metaTheme) {
+            metaTheme.setAttribute('content', uiStyle === 'dark_premium' ? '#050814' : (isDark ? '#050508' : '#eef2f7'));
+          }
+        } catch (_) {}
+      })();
+    </script>
+    <script>
+      (function () {
+        try {
           if (location.protocol !== 'file:' && 'serviceWorker' in navigator) {
             navigator.serviceWorker.getRegistrations().then(function (regs) {
               if (!regs || !regs.length) return;
@@ -209,6 +228,170 @@
               cb(list);
             }, () => {});
           },
+          saveLabel: (labelObj) => {
+            if (!labelObj || !labelObj.id) return Promise.resolve();
+            const key = safeKey(labelObj.id);
+            return set(ref(db, 'labels/' + key), Object.assign({}, labelObj, { id: key }));
+          },
+          updateLabel: (labelId, patch) => {
+            if (!labelId) return Promise.resolve();
+            return update(ref(db, 'labels/' + safeKey(labelId)), patch || {});
+          },
+          addLabelRosterMember: (labelId, memberObj) => {
+            if (!labelId || !memberObj || !memberObj.playerId) return Promise.resolve();
+            const lKey = safeKey(labelId);
+            const mKey = safeKey(memberObj.playerId);
+            return runTransaction(ref(db, 'labels/' + lKey), (cur) => {
+              if (!cur) return cur;
+              const roster = cur.roster && typeof cur.roster === 'object' ? Object.assign({}, cur.roster) : {};
+              roster[mKey] = Object.assign({}, memberObj, { playerId: mKey });
+              cur.roster = roster;
+              cur.updatedAt = Date.now();
+              return cur;
+            });
+          },
+          subscribeLabels: (cb) => {
+            return onValue(ref(db, 'labels'), (snap) => {
+              const val = snap.val() || {};
+              const list = Object.keys(val).map((k) => val[k]).filter(Boolean);
+              list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+              cb(list);
+            }, () => {});
+          },
+          sendLabelApplication: (appObj) => {
+            if (!appObj || !appObj.id) return Promise.resolve();
+            const key = safeKey(appObj.id);
+            return set(ref(db, 'labelApplications/' + key), Object.assign({}, appObj, { id: key }));
+          },
+          respondLabelApplication: (appId, status, extra) => {
+            if (!appId) return Promise.resolve();
+            const key = safeKey(appId);
+            return update(ref(db, 'labelApplications/' + key), Object.assign({ status, respondedAt: Date.now() }, extra || {}));
+          },
+          subscribeLabelApplications: (cb) => {
+            return onValue(ref(db, 'labelApplications'), (snap) => {
+              const val = snap.val() || {};
+              const list = Object.keys(val).map((k) => val[k]).filter(Boolean);
+              list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+              cb(list);
+            }, () => {});
+          },
+          createLabelPayout: (payoutObj) => {
+            if (!payoutObj || !payoutObj.id) return Promise.resolve();
+            const key = safeKey(payoutObj.id);
+            return set(ref(db, 'labelPayouts/' + key), Object.assign({}, payoutObj, { id: key }));
+          },
+          subscribeLabelPayouts: (cb) => {
+            return onValue(ref(db, 'labelPayouts'), (snap) => {
+              const val = snap.val() || {};
+              const list = Object.keys(val).map((k) => val[k]).filter(Boolean);
+              list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+              cb(list.slice(0, 200));
+            }, () => {});
+          },
+          createBeef: (beefObj) => {
+            if (!beefObj || !beefObj.id) return Promise.resolve();
+            const key = safeKey(beefObj.id);
+            return set(ref(db, 'beefs/' + key), Object.assign({}, beefObj, { id: key }));
+          },
+          respondBeef: (beefId, dissTitle, punchline) => {
+            if (!beefId) return Promise.resolve();
+            const key = safeKey(beefId);
+            return update(ref(db, 'beefs/' + key), {
+              targetDissTitle: String(dissTitle || '').slice(0, 64),
+              targetPunchline: String(punchline || '').slice(0, 160),
+              status: 'active',
+              respondedAt: Date.now(),
+            });
+          },
+          voteBeef: (beefId, playerId, side) => {
+            if (!beefId || !playerId || (side !== 'A' && side !== 'B')) return Promise.resolve();
+            const bKey = safeKey(beefId);
+            const uKey = safeKey(playerId);
+            return runTransaction(ref(db, 'beefs/' + bKey), (cur) => {
+              if (!cur) return cur;
+              const voters = cur.voters && typeof cur.voters === 'object' ? Object.assign({}, cur.voters) : {};
+              const prev = voters[uKey];
+              if (prev === side) return cur;
+              if (prev === 'A') cur.votesA = Math.max(0, Number(cur.votesA || 0) - 1);
+              if (prev === 'B') cur.votesB = Math.max(0, Number(cur.votesB || 0) - 1);
+              voters[uKey] = side;
+              if (side === 'A') cur.votesA = Math.max(0, Number(cur.votesA || 0) + 1);
+              if (side === 'B') cur.votesB = Math.max(0, Number(cur.votesB || 0) + 1);
+              cur.voters = voters;
+              return cur;
+            });
+          },
+          subscribeBeefs: (cb) => {
+            return onValue(ref(db, 'beefs'), (snap) => {
+              const val = snap.val() || {};
+              const list = Object.keys(val).map((k) => val[k]).filter(Boolean);
+              list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+              cb(list.slice(0, 60));
+            }, () => {});
+          },
+          setAwardHolder: (awardKey, holderObj) => {
+            if (!awardKey || !holderObj) return Promise.resolve();
+            return set(ref(db, 'awards/' + safeKey(awardKey)), holderObj);
+          },
+          subscribeAwards: (cb) => {
+            return onValue(ref(db, 'awards'), (snap) => {
+              const val = snap.val() || {};
+              cb(val);
+            }, () => {});
+          },
+          toggleArtistFollow: (targetId, followerId, doFollow) => {
+            if (!targetId || !followerId) return Promise.resolve();
+            const tKey = safeKey(targetId);
+            const fKey = safeKey(followerId);
+            return runTransaction(ref(db, 'artistFollows/' + tKey), (cur) => {
+              const obj = cur && typeof cur === 'object' ? Object.assign({}, cur) : { count: 0, followers: {} };
+              const followers = obj.followers && typeof obj.followers === 'object' ? Object.assign({}, obj.followers) : {};
+              if (doFollow) {
+                if (!followers[fKey]) {
+                  followers[fKey] = true;
+                  obj.count = Math.max(0, Number(obj.count || 0) + 1);
+                }
+              } else if (followers[fKey]) {
+                delete followers[fKey];
+                obj.count = Math.max(0, Number(obj.count || 0) - 1);
+              }
+              obj.followers = followers;
+              obj.updatedAt = Date.now();
+              return obj;
+            });
+          },
+          subscribeArtistFollows: (cb) => {
+            return onValue(ref(db, 'artistFollows'), (snap) => {
+              const val = snap.val() || {};
+              cb(val);
+            }, () => {});
+          },
+          boostSoundVirality: (soundKey, metaObj) => {
+            if (!soundKey) return Promise.resolve();
+            const sKey = safeKey(soundKey);
+            return runTransaction(ref(db, 'soundTrends/' + sKey), (cur) => {
+              const obj = cur && typeof cur === 'object' ? Object.assign({}, cur) : { uses: 0, challengeCount: 0, streamBoost: 0 };
+              const addUses = Math.max(1, Number(metaObj && metaObj.uses || 1));
+              const addBoost = Math.max(0, Number(metaObj && metaObj.streamBoost || 0));
+              obj.uses = Math.max(0, Number(obj.uses || 0) + addUses);
+              if (metaObj && metaObj.isChallenge) {
+                obj.challengeCount = Math.max(0, Number(obj.challengeCount || 0) + 1);
+              }
+              obj.streamBoost = Math.max(0, Number(obj.streamBoost || 0) + addBoost);
+              if (metaObj && metaObj.songTitle) obj.songTitle = String(metaObj.songTitle).slice(0, 80);
+              if (metaObj && metaObj.artistId) obj.artistId = safeKey(metaObj.artistId);
+              if (metaObj && metaObj.songId) obj.songId = String(metaObj.songId).slice(0, 64);
+              obj.lastUsedAt = Date.now();
+              return obj;
+            });
+          },
+          subscribeSoundTrends: (cb) => {
+            return onValue(ref(db, 'soundTrends'), (snap) => {
+              const val = snap.val() || {};
+              cb(val);
+            }, () => {});
+          },
         };
 
         window.dispatchEvent(new CustomEvent('allstarz:firebase-ready'));
@@ -216,6 +399,34 @@
         console.warn('AllStarz Firebase RTDB init fallback:', err);
       }
     </script>
+    <script type="module">
+      try {
+        import('./assets/vendor/three/three.module.js').then(function (THREE) {
+          window.THREE = THREE;
+          return import('./assets/vendor/three/RoomEnvironment.js');
+        }).then(function (envMod) {
+          if (envMod && envMod.RoomEnvironment) {
+            window.StarzRoomEnvironment = envMod.RoomEnvironment;
+          }
+          window.StarzThreeReady = true;
+          window.dispatchEvent(new CustomEvent('allstarz:three-ready'));
+        }).catch(function (err) {
+          console.warn('AllStarz 3D runtime fallback:', err);
+          window.StarzThreeReady = false;
+          window.dispatchEvent(new CustomEvent('allstarz:three-ready'));
+        });
+      } catch (err) {
+        console.warn('AllStarz 3D init unavailable:', err);
+        window.StarzThreeReady = false;
+      }
+    </script>
+    <script defer src="starz-animations.js"></script>
+    <script defer src="starz-three-assets.js"></script>
+    <script defer src="starz-three-avatars.js"></script>
+    <script defer src="starz-three-stage.js"></script>
+    <script defer src="starz-tour-data.js"></script>
+    <script defer src="starz-tour-engine.js"></script>
+    <script defer src="starz-allticket-ui.js"></script>
     <script defer src="script.js"></script>
   </head>
   <body>

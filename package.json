@@ -5,11 +5,12 @@
   "scripts": {
     "dev": "node server.ts",
     "start": "node server.ts",
-    "build": "node --check script.js && echo 'ALL STARZ Multiplayer Server ready'",
-    "lint": "node --check script.js"
+    "build": "node --check script.js && node --check starz-animations.js && node --check starz-three-assets.js && node --check starz-three-avatars.js && node --check starz-three-stage.js && node --check starz-tour-data.js && node --check starz-tour-engine.js && node --check starz-allticket-ui.js && echo 'ALL STARZ Hybrid 3D Server ready'",
+    "lint": "node --check script.js && node --check starz-animations.js && node --check starz-three-assets.js && node --check starz-three-avatars.js && node --check starz-three-stage.js && node --check starz-tour-data.js && node --check starz-tour-engine.js && node --check starz-allticket-ui.js"
   },
   "dependencies": {
     "@types/ws": "^8.18.2",
+    "three": "^0.187.0",
     "ws": "^8.23.0"
   }
 }
