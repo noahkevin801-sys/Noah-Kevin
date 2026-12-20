@@ -6,11 +6,9 @@
   function num(v, f) { var n = Number(v); return isFinite(n) ? n : (f || 0); }
   function uid(p) { return p + '_' + Date.now() + '_' + Math.floor(Math.random() * 9999); }
 
-  var liveStream = null;
-  var mediaRecorder = null;
-  var recChunks = [];
-  var recTimer = null;
-  var recSeconds = 0;
+  var CameraResultType = { Uri: 'uri', Base64: 'base64', DataUrl: 'dataUrl' };
+  var CameraSource = { Prompt: 'PROMPT', Camera: 'CAMERA', Photos: 'PHOTOS' };
+  var CameraDirection = { Rear: 'REAR', Front: 'FRONT' };
 
   var editorState = {
     active: false,
@@ -43,151 +41,116 @@
   }
 
   function stopCamera() {
-    if (recTimer) { clearInterval(recTimer); recTimer = null; }
-    if (mediaRecorder && mediaRecorder.state === 'recording') {
-      try { mediaRecorder.stop(); } catch (e) {}
-    }
-    mediaRecorder = null;
-    if (liveStream && typeof liveStream.getTracks === 'function') {
-      liveStream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
-    }
-    liveStream = null;
+    // No persistent stream to tear down when using @capacitor/camera
   }
 
-  function startCamera(facing, ui, bridge, withAudio) {
-    stopCamera();
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      ui.snapCamError = 'Caméra indisponible sur cet appareil / navigateur. Utilise l’import depuis la galerie.';
+  function getNativeCamera() {
+    var cap = global.Capacitor;
+    if (!cap) return null;
+    var isNative = typeof cap.isNativePlatform === 'function'
+      ? cap.isNativePlatform()
+      : !!(cap.platform && cap.platform !== 'web');
+    if (!isNative) return null;
+    var isAvail = typeof cap.isPluginAvailable === 'function'
+      ? cap.isPluginAvailable('Camera')
+      : !!(cap.Plugins && cap.Plugins.Camera);
+    if (!isAvail || !cap.Plugins || !cap.Plugins.Camera || typeof cap.Plugins.Camera.getPhoto !== 'function') {
+      return null;
+    }
+    return cap.Plugins.Camera;
+  }
+
+  function openMediaInEditor(mediaUrl, mediaType, ui, bridge) {
+    if (!mediaUrl) {
+      ui.snapCamLoading = false;
+      bridge.showToast('Aucune image reçue.', 'warn');
       bridge.renderApp();
       return;
     }
-    ui.snapCamLoading = true;
-    ui.snapCamError = '';
-    bridge.renderApp();
-
-    var constraints = {
-      video: { facingMode: facing === 'environment' ? { ideal: 'environment' } : 'user', width: { ideal: 1080 }, height: { ideal: 1920 } },
-      audio: !!withAudio,
-    };
-    navigator.mediaDevices.getUserMedia(constraints).then(function (stream) {
-      liveStream = stream;
-      ui.snapCamLoading = false;
-      ui.snapCamActive = true;
-      ui.snapCamError = '';
-      ui.snapFacing = facing;
-      // Attach to video element if mounted
-      var attach = function () {
-        var vid = typeof document !== 'undefined' ? document.getElementById('snap-live-video') : null;
-        if (vid) {
-          vid.srcObject = stream;
-          if (typeof vid.play === 'function') vid.play().catch(function () {});
-        }
-      };
-      bridge.renderApp();
-      setTimeout(attach, 40);
-    }).catch(function (err) {
-      ui.snapCamLoading = false;
-      ui.snapCamActive = false;
-      var msg = (err && err.name === 'NotAllowedError')
-        ? 'Permission caméra refusée. Autorise l’accès dans les réglages Android ou importe depuis la galerie.'
-        : 'Impossible d’ouvrir la caméra (' + ((err && err.message) || 'erreur matérielle') + ').';
-      ui.snapCamError = msg;
-      bridge.renderApp();
-    });
-  }
-
-  function capturePhoto(ui, bridge) {
-    var vid = typeof document !== 'undefined' ? document.getElementById('snap-live-video') : null;
-    if (!vid || !liveStream || !vid.videoWidth) {
-      bridge.showToast('Active d’abord la caméra ou importe une photo.', 'warn');
-      return;
-    }
-    var canvas = document.createElement('canvas');
-    var w = Math.min(720, vid.videoWidth);
-    var h = Math.round(w * (vid.videoHeight / vid.videoWidth));
-    canvas.width = w;
-    canvas.height = h;
-    var ctx = canvas.getContext('2d');
-    if (ui.snapFacing === 'user') {
-      ctx.translate(w, 0);
-      ctx.scale(-1, 1);
-    }
-    ctx.drawImage(vid, 0, 0, w, h);
     editorState.active = true;
-    editorState.mediaType = 'image';
-    editorState.mediaUrl = canvas.toDataURL('image/jpeg', 0.86);
+    editorState.mediaType = mediaType || 'image';
+    editorState.mediaUrl = String(mediaUrl);
     editorState.filter = 'none';
     editorState.caption = '';
     editorState.stickers = [];
     editorState.drawMode = false;
-    stopCamera();
+    ui.snapCamLoading = false;
     ui.snapCamActive = false;
+    ui.snapCamError = '';
     bridge.renderApp();
   }
 
-  function toggleVideoRecord(ui, bridge) {
-    if (!liveStream) {
-      bridge.showToast('Active d’abord la caméra.', 'warn');
-      return;
+  function triggerWebFileInput(inputId, ui) {
+    if (typeof document === 'undefined') return false;
+    var inp = document.getElementById(inputId);
+    if (!inp) return false;
+    if (inputId === 'snap-camera-file-inp') {
+      inp.setAttribute('capture', ui.snapFacing === 'environment' ? 'environment' : 'user');
     }
-    if (mediaRecorder && mediaRecorder.state === 'recording') {
-      mediaRecorder.stop();
-      return;
-    }
-    if (typeof MediaRecorder === 'undefined') {
-      bridge.showToast('Enregistrement vidéo non supporté sur cette WebView.', 'warn');
-      return;
-    }
-    recChunks = [];
-    recSeconds = 0;
-    try {
-      mediaRecorder = new MediaRecorder(liveStream);
-    } catch (e) {
-      bridge.showToast('Impossible de démarrer la capture vidéo.', 'warn');
-      return;
-    }
-    mediaRecorder.ondataavailable = function (ev) { if (ev.data && ev.data.size > 0) recChunks.push(ev.data); };
-    mediaRecorder.onstop = function () {
-      if (recTimer) { clearInterval(recTimer); recTimer = null; }
-      ui.snapRecording = false;
-      var blob = new Blob(recChunks, { type: 'video/webm' });
-      var url = URL.createObjectURL(blob);
-      editorState.active = true;
-      editorState.mediaType = 'video';
-      editorState.mediaUrl = url;
-      editorState.filter = 'none';
-      editorState.caption = '';
-      editorState.stickers = [];
-      stopCamera();
-      ui.snapCamActive = false;
+    inp.value = '';
+    inp.click();
+    return true;
+  }
+
+  function isCancelError(err) {
+    var msg = String((err && err.message) || err || '').toLowerCase();
+    return msg.indexOf('cancel') !== -1 || msg.indexOf('no image picked') !== -1;
+  }
+
+  function handleCameraPluginError(err, ui, bridge) {
+    ui.snapCamLoading = false;
+    ui.snapCamActive = false;
+    if (isCancelError(err)) {
+      ui.snapCamError = '';
       bridge.renderApp();
-    };
-    mediaRecorder.start();
-    ui.snapRecording = true;
-    recTimer = setInterval(function () {
-      recSeconds += 1;
-      var badge = typeof document !== 'undefined' ? document.getElementById('snap-rec-time') : null;
-      if (badge) badge.textContent = '● ' + recSeconds + 's';
-      if (recSeconds >= 15 && mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
-    }, 1000);
+      return;
+    }
+    var msg = String((err && err.message) || '');
+    var lower = msg.toLowerCase();
+    if (lower.indexOf('permission') !== -1 || lower.indexOf('denied') !== -1) {
+      ui.snapCamError = 'Permission caméra ou galerie refusée. Autorise l’accès dans les réglages Android.';
+    } else {
+      ui.snapCamError = 'Impossible d’accéder à l’appareil photo ou à la galerie' + (msg ? ' (' + msg + ').' : '.');
+    }
     bridge.renderApp();
   }
 
-  function toggleTorch(bridge) {
-    if (!liveStream) return;
-    var track = liveStream.getVideoTracks()[0];
-    if (!track || typeof track.getCapabilities !== 'function') {
-      bridge.showToast('Flash non disponible sur ce capteur.', 'warn');
+  function pickWithCapacitorCamera(source, ui, bridge) {
+    var cam = getNativeCamera();
+    if (!cam) {
+      // Classic web browser fallback only
+      var fallbackId = source === CameraSource.Photos ? 'snap-gallery-inp' : 'snap-camera-file-inp';
+      if (!triggerWebFileInput(fallbackId, ui)) {
+        ui.snapCamError = 'Sélection de photo indisponible sur ce navigateur.';
+        bridge.renderApp();
+      }
       return;
     }
-    var caps = track.getCapabilities();
-    if (!caps || !caps.torch) {
-      bridge.showToast('Flash non supporté sur cette caméra.', 'warn');
-      return;
+
+    ui.snapCamLoading = true;
+    ui.snapCamError = '';
+    bridge.renderApp();
+
+    var opts = {
+      quality: 80,
+      allowEditing: false,
+      resultType: CameraResultType.DataUrl,
+      source: source,
+      correctOrientation: true,
+      width: 720,
+    };
+    if (source === CameraSource.Camera) {
+      opts.direction = (ui.snapFacing === 'environment') ? CameraDirection.Rear : CameraDirection.Front;
     }
-    var settings = track.getSettings ? track.getSettings() : {};
-    track.applyConstraints({ advanced: [{ torch: !settings.torch }] }).catch(function () {
-      bridge.showToast('Impossible d’activer le flash.', 'warn');
+
+    cam.getPhoto(opts).then(function (photo) {
+      var dataUrl = photo && photo.dataUrl ? photo.dataUrl : '';
+      if (!dataUrl && photo && photo.base64String) {
+        dataUrl = 'data:image/' + (photo.format || 'jpeg') + ';base64,' + photo.base64String;
+      }
+      openMediaInEditor(dataUrl, 'image', ui, bridge);
+    }).catch(function (err) {
+      handleCameraPluginError(err, ui, bridge);
     });
   }
 
@@ -312,18 +275,15 @@
         '<div class="snap-pane">',
         '  <div class="snap-profile-hero"><div class="snap-prof-av">' + esc((state.artist.stageName || 'A').slice(0, 2).toUpperCase()) + '</div><h2>' + esc(state.artist.stageName || 'Artiste') + ' ✓</h2><p>@' + esc((state.artist.stageName || 'artiste').toLowerCase().replace(/[^a-z0-9]/g, '')) + ' · Espace Artiste</p></div>',
         '  <div class="snap-prof-stats"><div><strong class="mono">' + bridge.formatCompactNumber(state.artist.fans || 0) + '</strong><span>Abonnés</span></div><div><strong class="mono">' + snap.friends.length + '</strong><span>Amis</span></div><div><strong class="mono">' + myStories.length + '</strong><span>Stories 24h</span></div></div>',
-        '  <div class="snap-note">Confidentialité : la caméra et le micro ne sont activés que lorsque tu appuies sur « Activer caméra ». Aucune image n’est envoyée sans ton clic de publication.</div>',
+        '  <div class="snap-note">Confidentialité : la caméra et la galerie ne sont ouvertes que lorsque tu appuies sur un bouton. Aucune image n’est envoyée sans ton clic de publication.</div>',
         '</div>',
       ].join('');
     } else {
-      // REAL CAMERA-FIRST SCREEN
-      var active = !!ui.snapCamActive && !!liveStream;
+      // NATIVE @capacitor/camera SCREEN (with classic web input[type=file] fallback)
       body = [
         '<div class="snap-cam-screen">',
-        (active ? '<video id="snap-live-video" class="snap-live-video ' + (ui.snapFacing === 'user' ? 'mirror' : '') + '" autoplay muted playsinline></video>' : '<div class="snap-cam-idle"><div class="snap-cam-glyph">◎</div><h2>Caméra Snap Starz</h2><p>Appuie ci-dessous pour activer la vraie caméra Android (avant / arrière, photo & vidéo) ou importe depuis ta galerie.</p><button type="button" class="snap-activate-btn" data-action="snap-cam-start" data-facing="' + esc(ui.snapFacing || 'user') + '">' + (ui.snapCamLoading ? 'Activation…' : 'Activer la caméra') + '</button></div>'),
+        '  <div class="snap-cam-idle"><div class="snap-cam-glyph">◎</div><h2>Caméra Snap Starz</h2><p>Appuie ci-dessous pour ouvrir la caméra native (avant / arrière) ou importer une photo depuis ta galerie.</p><button type="button" class="snap-activate-btn" data-action="snap-cam-start" data-facing="' + esc(ui.snapFacing || 'user') + '">' + (ui.snapCamLoading ? 'Ouverture…' : 'Prendre une photo') + '</button></div>',
         (ui.snapCamError ? '<div class="snap-cam-err">' + esc(ui.snapCamError) + '</div>' : ''),
-        (active ? '<div class="snap-privacy-pill">● CAMÉRA ACTIVE</div>' : ''),
-        (ui.snapRecording ? '<div class="snap-rec-pill" id="snap-rec-time">● 0s</div>' : ''),
         '  <div class="snap-cam-top-bar">',
         '    <button type="button" class="snap-round" data-action="snap-tab" data-tab="profile" aria-label="Profil">👤</button>',
         '    <div class="snap-cam-top-right">',
@@ -332,9 +292,11 @@
         '    </div>',
         '  </div>',
         '  <div class="snap-cam-bottom-bar">',
-        '    <label class="snap-gallery-btn" aria-label="Galerie">▦<input type="file" id="snap-gallery-inp" accept="image/*,video/*" hidden /></label>',
-        '    <button type="button" class="snap-shutter-ring ' + (ui.snapRecording ? 'rec' : '') + '" data-action="snap-capture-photo" aria-label="Prendre photo"></button>',
-        '    <button type="button" class="snap-vid-btn ' + (ui.snapRecording ? 'rec' : '') + '" data-action="snap-capture-video" aria-label="Vidéo">' + (ui.snapRecording ? '■' : '●') + '</button>',
+        '    <button type="button" class="snap-gallery-btn" data-action="snap-open-gallery" aria-label="Galerie">▦</button>',
+        '    <input type="file" id="snap-gallery-inp" accept="image/*,video/*" hidden />',
+        '    <input type="file" id="snap-camera-file-inp" accept="image/*" capture="' + (ui.snapFacing === 'environment' ? 'environment' : 'user') + '" hidden />',
+        '    <button type="button" class="snap-shutter-ring" data-action="snap-capture-photo" aria-label="Prendre photo"></button>',
+        '    <button type="button" class="snap-vid-btn" data-action="snap-capture-video" aria-label="Vidéo">●</button>',
         '  </div>',
         '</div>',
       ].join('');
@@ -388,17 +350,29 @@
       bridge.renderApp();
       return true;
     }
-    if (action === 'snap-cam-start') { startCamera(target.getAttribute('data-facing') || ui.snapFacing || 'user', ui, bridge, false); return true; }
+    if (action === 'snap-cam-start' || action === 'snap-capture-photo') {
+      pickWithCapacitorCamera(CameraSource.Camera, ui, bridge);
+      return true;
+    }
+    if (action === 'snap-open-gallery') {
+      pickWithCapacitorCamera(CameraSource.Photos, ui, bridge);
+      return true;
+    }
     if (action === 'snap-cam-flip') {
       var next = (ui.snapFacing === 'environment') ? 'user' : 'environment';
       ui.snapFacing = next;
-      if (liveStream) startCamera(next, ui, bridge, false);
-      else bridge.renderApp();
+      bridge.showToast(next === 'environment' ? 'Caméra arrière sélectionnée.' : 'Caméra avant sélectionnée.', 'ok');
+      bridge.renderApp();
       return true;
     }
-    if (action === 'snap-cam-torch') { toggleTorch(bridge); return true; }
-    if (action === 'snap-capture-photo') { capturePhoto(ui, bridge); return true; }
-    if (action === 'snap-capture-video') { toggleVideoRecord(ui, bridge); return true; }
+    if (action === 'snap-cam-torch') {
+      bridge.showToast('Le flash se règle directement dans l’appareil photo natif.', 'warn');
+      return true;
+    }
+    if (action === 'snap-capture-video') {
+      bridge.showToast('Utilise la caméra photo ou importe une vidéo depuis la galerie.', 'warn');
+      return true;
+    }
     if (action === 'snap-ed-cancel') { editorState.active = false; editorState.mediaUrl = ''; bridge.renderApp(); return true; }
     if (action === 'snap-ed-flt') { editorState.filter = target.getAttribute('data-f') || 'none'; bridge.renderApp(); return true; }
     if (action === 'snap-ed-stk') { editorState.stickers.push(target.getAttribute('data-s') || '✨'); bridge.renderApp(); return true; }
@@ -465,21 +439,13 @@
   }
 
   function handleChange(el, bridge, state, ui) {
-    if (el && el.id === 'snap-gallery-inp' && el.files && el.files[0]) {
+    if (el && (el.id === 'snap-gallery-inp' || el.id === 'snap-camera-file-inp') && el.files && el.files[0]) {
       var file = el.files[0];
       var isVid = (file.type || '').indexOf('video') === 0;
       if (typeof FileReader !== 'undefined') {
         var r = new FileReader();
         r.onload = function (ev) {
-          editorState.active = true;
-          editorState.mediaType = isVid ? 'video' : 'image';
-          editorState.mediaUrl = String((ev.target && ev.target.result) || '');
-          editorState.filter = 'none';
-          editorState.stickers = [];
-          editorState.caption = '';
-          stopCamera();
-          ui.snapCamActive = false;
-          bridge.renderApp();
+          openMediaInEditor(String((ev.target && ev.target.result) || ''), isVid ? 'video' : 'image', ui, bridge);
         };
         r.readAsDataURL(file);
       }

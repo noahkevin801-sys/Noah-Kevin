@@ -27,7 +27,7 @@ jobs:
       - name: Install dependencies & Build Web App
         run: |
           npm install
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/haptics@6 @capacitor/share@6 @capacitor/status-bar@6
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/camera@6 @capacitor/haptics@6 @capacitor/share@6 @capacitor/status-bar@6
           npm run build || true
 
       - name: Prepare Web Assets & Configure Android
