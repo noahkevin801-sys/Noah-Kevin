@@ -27,7 +27,7 @@ jobs:
       - name: Install dependencies & Build Web App
         run: |
           npm install
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/haptics@6 @capacitor/share@6 @capacitor/status-bar@6
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/haptics@6 @capacitor/share@6 @capacitor/camera@6
           npm run build || true
 
       - name: Prepare Web Assets & Configure Android
@@ -39,12 +39,13 @@ jobs:
             cp -r build www
           else
             mkdir -p www
-            rsync -av --exclude='www' --exclude='android' --exclude='node_modules' --exclude='.git' --exclude='.github' --exclude='*.zip' ./ www/
+            rsync -av --exclude='www' --exclude='android' --exclude='node_modules' --exclude='.git' --exclude='.github' . www/
           fi
 
           rm -f capacitor.config.json capacitor.config.ts
           npx cap init "All Starz" "com.allstarz.game" --web-dir="www"
           npx cap add android
+          sed -i 's/<application/<uses-permission android:name="android.permission.CAMERA" \/>\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" \/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" \/>\n    <application/' android/app/src/main/AndroidManifest.xml
           npx cap sync android
 
           # Auto-incrementation automatique du versionCode et versionName
@@ -60,7 +61,7 @@ jobs:
               <style name="AppTheme" parent="Theme.AppCompat.NoActionBar">
                   <item name="colorPrimary">#050508</item>
                   <item name="colorPrimaryDark">#050508</item>
-                  <item name="colorAccent">#8B5CF6</item>
+                  <item name="colorAccent">#BB86FC</item>
                   <item name="android:statusBarColor">#050508</item>
                   <item name="android:navigationBarColor">#050508</item>
                   <item name="android:windowLightStatusBar">false</item>
@@ -85,7 +86,6 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           echo "$KEYSTORE_BASE64" | base64 -d > release-key.jks
-
           chmod +x gradlew
           ./gradlew assembleRelease \
             -Pandroid.injected.signing.store.file=$(pwd)/release-key.jks \
@@ -98,3 +98,4 @@ jobs:
         with:
           name: All-Starz-Release-v${{ github.run_number }}
           path: android/app/build/outputs/apk/release/app-release.apk
+
