@@ -5548,6 +5548,15 @@
       labels: '<rect width="64" height="64" rx="18" fill="#1e1b4b"/><circle cx="32" cy="32" r="16" stroke="#a78bfa" stroke-width="3.5"/><circle cx="32" cy="32" r="6" fill="#38bdf8"/><circle cx="32" cy="32" r="2.2" fill="#090d16"/>',
       finances: '<rect width="64" height="64" rx="18" fill="#064e3b"/><path d="M16 42L26 31L34 37L48 21" stroke="#34d399" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="39 21 48 21 48 30" stroke="#34d399" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
       awards: '<rect width="64" height="64" rx="18" fill="#451a03"/><path d="M22 18H42V29C42 34.5 37.5 39 32 39C26.5 39 22 34.5 22 29V18Z" fill="#fbbf24"/><path d="M22 22H16V27C16 30 18.5 32 22 32M42 22H48V27C48 30 45.5 32 42 32" stroke="#f59e0b" stroke-width="3" stroke-linecap="round"/><rect x="29" y="39" width="6" height="7" fill="#fbbf24"/><rect x="23" y="45" width="18" height="4" rx="2" fill="#f59e0b"/>',
+      allcharts: '<rect width="64" height="64" rx="18" fill="#111111"/><rect x="15" y="34" width="9" height="16" rx="2" fill="#ffffff"/><rect x="27.5" y="22" width="9" height="28" rx="2" fill="#e11d48"/><rect x="40" y="14" width="9" height="36" rx="2" fill="#ffffff"/>',
+      alldeals: '<rect width="64" height="64" rx="18" fill="#0f172a"/><rect x="14" y="22" width="36" height="24" rx="5" stroke="#38bdf8" stroke-width="3.5"/><path d="M25 22V18C25 16 26.5 15 28 15H36C37.5 15 39 16 39 18V22" stroke="#38bdf8" stroke-width="3.2"/><path d="M14 33H50" stroke="#34d399" stroke-width="3"/>',
+      allawards: '<rect width="64" height="64" rx="18" fill="#1c1508"/><path d="M18 42L14 22L25 30L32 16L39 30L50 22L46 42H18Z" fill="#fbbf24"/><rect x="18" y="45" width="28" height="4" rx="2" fill="#f59e0b"/>',
+      allindustry: '<rect width="64" height="64" rx="18" fill="#0a66c2"/><rect x="18" y="26" width="6" height="20" rx="1.5" fill="#fff"/><circle cx="21" cy="19" r="3.5" fill="#fff"/><path d="M30 26H35.5V29C37 27 39.5 25.5 42.5 25.5C47 25.5 49 28.5 49 33.5V46H43V35C43 32.5 41.8 31 39.6 31C37.4 31 36 32.5 36 35V46H30V26Z" fill="#fff"/>',
+      starzbrands: '<rect width="64" height="64" rx="18" fill="#0b0b0c"/><path d="M32 14L48 32L32 50L16 32L32 14Z" stroke="#e5c07b" stroke-width="3.2"/><circle cx="32" cy="32" r="5" fill="#e5c07b"/>',
+      allforbes: '<rect width="64" height="64" rx="18" fill="#faf8f5"/><text x="32" y="42" text-anchor="middle" fill="#111111" font-family="Georgia, serif" font-size="34" font-weight="900">F</text>',
+      igoogle: '<rect width="64" height="64" rx="18" fill="#ffffff"/><circle cx="28" cy="28" r="12" stroke="#4285f4" stroke-width="4.5"/><path d="M37 37L48 48" stroke="#ea4335" stroke-width="4.8" stroke-linecap="round"/><circle cx="28" cy="28" r="4" fill="#fbbc05"/>',
+      snapstarz: '<rect width="64" height="64" rx="18" fill="#fffc00"/><path d="M34 12L18 35H31L29 52L46 28H33L34 12Z" fill="#09090b"/>',
+      allgpt: '<rect width="64" height="64" rx="18" fill="#0f1115"/><circle cx="32" cy="32" r="16" stroke="#10a37f" stroke-width="3.5"/><path d="M32 20L35.5 28.5L44 32L35.5 35.5L32 44L28.5 35.5L20 32L28.5 28.5L32 20Z" fill="#10a37f"/>',
     };
     return `<svg width="${px}" height="${px}" viewBox="0 0 64 64" fill="none" style="flex-shrink:0" aria-hidden="true">${defs[appId] || defs.alltify}</svg>`;
   }
@@ -9395,6 +9404,12 @@
       tpro.vocalHealth = clamp(tpro.vocalHealth + 4, 0, 100);
       tpro.tourFatigue = clamp(tpro.tourFatigue - 6, 0, 100);
     }
+    if (window.StarzStudioEngine) {
+      window.StarzStudioEngine.tickStudioDay(state);
+    }
+    if (window.StarzEmpireEngine) {
+      window.StarzEmpireEngine.tickEmpireDay(state);
+    }
 
     const rivalRelease = simulateIndustryCompetition(state, false);
 
@@ -9578,6 +9593,12 @@
       tproW.vocalHealth = clamp(tproW.vocalHealth + 14, 0, 100);
       tproW.tourFatigue = clamp(tproW.tourFatigue - 20, 0, 100);
       tproW.crewMorale = clamp(tproW.crewMorale + 6, 0, 100);
+    }
+    if (window.StarzStudioEngine) {
+      window.StarzStudioEngine.tickStudioDay(state);
+    }
+    if (window.StarzEmpireEngine) {
+      window.StarzEmpireEngine.tickEmpireWeek(state);
     }
 
     const ev = maybeTriggerRandomEvent(state);
@@ -11022,6 +11043,12 @@
     }
 
     ensureAllTicketState(parsed);
+    if (window.StarzStudioEngine) {
+      window.StarzStudioEngine.ensureStudioState(parsed);
+    }
+    if (window.StarzEmpireEngine) {
+      window.StarzEmpireEngine.ensureEmpireState(parsed);
+    }
 
     if (prevVersion < SAVE_VERSION) {
       parsed.migratedFromVersion = prevVersion;
@@ -12922,107 +12949,14 @@
   }
 
   function renderMusic() {
-    const a = gameState.artist;
-    const sub = ['single', 'albums', 'deluxe'].includes(ui.musicSub) ? ui.musicSub : 'single';
-    const plusOptions = [
-      { ws: 'studio', icon: 'mic', title: 'Écrire un titre', sub: 'Studio d’écriture · 7 étapes' },
-      { ws: 'single', icon: 'music', title: 'Créer un Single', sub: '1 à 3 titres finalisés' },
-      { ws: 'album', icon: 'disc', title: 'Créer un Album', sub: '7 à 20 titres · Format majeur' },
-      { ws: 'ep', icon: 'disc', title: 'Créer un EP', sub: '4 à 6 titres cohérents' },
-      { ws: 'mixtape', icon: 'music', title: 'Créer une Mixtape', sub: '6 à 12 titres libres' },
-      { ws: 'deluxe', icon: 'sparkles', title: 'Créer une Deluxe', sub: '2 à 6 bonus sur un album' },
-    ];
-
+    if (window.StarzStudioUI && window.StarzStudioEngine && window.StarzStudioData && gameState) {
+      return window.StarzStudioUI.render(getStudioBridge(), gameState, ui);
+    }
     return `
       <div class="page-stack">
-        <div class="dash-top-row">
-          <div class="glass date-capsule">${escapeHtml(formatGameDate(a.dayOffset))}</div>
-          <span class="text-xs mono text-muted">Énergie ${a.energy}/${a.maxEnergy}</span>
+        <div class="empty-center-box">
+          <div class="text-muted font-extrabold" style="font-size:18px">Chargement du Studio…</div>
         </div>
-
-        <div class="search-action-row">
-          <div class="search-pill-box">
-            <input id="music-search-inp" class="search-pill-input" type="search" value="${escapeHtml(ui.musicSearch)}" placeholder="Recherche" aria-label="Rechercher dans ta discographie" />
-          </div>
-          <div class="music-plus-wrap">
-            <button type="button" class="square-plus-btn btn-interactive ${ui.musicPlusMenuOpen ? 'is-open' : ''}" data-action="music-toggle-plus-menu" aria-expanded="${ui.musicPlusMenuOpen ? 'true' : 'false'}" aria-haspopup="menu" aria-label="Options de création musicale">
-              ${svgIcon('plus', 22)}
-            </button>
-            ${ui.musicPlusMenuOpen ? `
-              <div class="music-plus-menu" role="menu" aria-label="Création musicale">
-                ${plusOptions.map((opt) => `
-                  <button type="button" role="menuitem" class="music-plus-item btn-interactive" data-action="open-composer-workspace" data-workspace="${opt.ws}">
-                    <span class="music-plus-item-icon">${svgIcon(opt.icon, 16)}</span>
-                    <div class="min-w-0">
-                      <div class="music-plus-item-title">${opt.title}</div>
-                      <div class="music-plus-item-sub">${opt.sub}</div>
-                    </div>
-                  </button>
-                `).join('')}
-              </div>
-            ` : ''}
-          </div>
-        </div>
-
-        <div class="glass seg-bar-centered" role="tablist" aria-label="Catégories musicales">
-          ${[
-            { id: 'single', label: 'Single' },
-            { id: 'albums', label: 'Albums' },
-            { id: 'deluxe', label: 'Deluxe' },
-          ].map((t) => `
-            <button type="button" role="tab" aria-selected="${sub === t.id ? 'true' : 'false'}" class="seg-tab-underlined btn-interactive ${sub === t.id ? 'active' : ''}" data-action="music-sub" data-sub="${t.id}">
-              <span>${t.label}</span>
-              ${sub === t.id ? '<span class="seg-underline" aria-hidden="true"></span>' : ''}
-            </button>
-          `).join('')}
-        </div>
-
-        <div id="music-list-area">
-          ${renderMusicListHtml()}
-        </div>
-
-        <section class="glass three-stage-card card-pad stack-sm">
-          <div class="flex-between flex-wrap" style="gap:8px">
-            <div>
-              <div class="text-xs font-extrabold text-sky">VITRINE STUDIO 3D INTERACTIVE</div>
-              <h2 style="font-size:17px;font-weight:800">Matériel & Vinyle du Studio</h2>
-            </div>
-            ${window.StarzAnimations ? window.StarzAnimations.renderAudioVisualizerHtml({ bars: 18, accent: '#a78bfa' }) : ''}
-          </div>
-          ${(() => {
-            const gearList = [
-              { id: 'headphones', label: 'Casque', hint: 'Casque Studio 3D' },
-              { id: 'microphone', label: 'Micro', hint: 'Micro Condensateur 3D' },
-              { id: 'speaker', label: 'Enceinte', hint: 'Moniteur Studio 3D' },
-              { id: 'studio_console', label: 'Console', hint: 'Console MPC 3D' },
-              { id: 'vinyl_album', label: 'Vinyle', hint: 'Vinyle Relief 3D' },
-              { id: 'smartphone', label: 'Mobile', hint: 'All Starz Hub 3D' },
-            ];
-            const activeKind = gearList.some((g) => g.id === ui.studio3dKind) ? ui.studio3dKind : 'headphones';
-            const activeObj = gearList.find((g) => g.id === activeKind) || gearList[0];
-            const latestSong = (gameState.songs || []).slice().reverse().find((s) => s.released) || getActiveSongDraft(gameState);
-            return `
-              <div class="quick-chip-row">
-                ${gearList.map((g) => `
-                  <button type="button" class="quick-chip-btn btn-interactive ${activeKind === g.id ? 'active' : ''}" data-action="studio-3d-kind" data-kind="${g.id}">${g.label}</button>
-                `).join('')}
-              </div>
-              ${renderThreeViewportHtml({
-                type: 'object',
-                kind: activeKind,
-                priority: 7,
-                hint: activeObj.hint + ' · Glisser',
-                config: {
-                  title: latestSong && latestSong.title ? latestSong.title : 'Session Studio',
-                  artist: a.stageName,
-                  toneIdx: latestSong && latestSong.toneIdx ? Number(latestSong.toneIdx) : 0,
-                  coverUrl: latestSong && latestSong.coverUrl ? latestSong.coverUrl : '',
-                  accentColor: '#8b5cf6',
-                },
-              })}
-            `;
-          })()}
-        </section>
       </div>
     `;
   }
@@ -19787,6 +19721,33 @@
     `;
   }
 
+  function getStudioBridge() {
+    return {
+      escapeHtml,
+      formatCurrency,
+      formatFullNumber,
+      formatCompactNumber,
+      getGenreLabel,
+      getProjectFormatLabel,
+      getCertificationLabel,
+      getLifecycleLabel,
+      getEligiblePlaylistsForSong,
+      CERT_TIERS,
+      PROMO_CAMPAIGNS,
+      CLIP_OPTIONS,
+      svgIcon,
+      addFinanceEntry,
+      releaseProjectFromVault,
+      PROJECT_FORMAT_RULES,
+      GENRES,
+      SONG_MOODS,
+      FEATURING_ARTISTS,
+      commit,
+      renderApp,
+      showToast,
+    };
+  }
+
   function getTourBridge() {
     return {
       escapeHtml,
@@ -23178,16 +23139,25 @@
     { id: 'allx', name: 'AllX', cat: 'social' },
     { id: 'alltok', name: 'AllTok', cat: 'social' },
     { id: 'alltub', name: 'AllTub', cat: 'social' },
+    { id: 'snapstarz', name: 'Snap Starz', cat: 'social' },
     { id: 'allwhats', name: 'AllWhats', cat: 'social' },
     { id: 'allcord', name: 'AllCord', cat: 'social' },
     { id: 'alltify', name: 'Alltify', cat: 'music' },
     { id: 'allcloud', name: 'AllCloud', cat: 'music' },
     { id: 'allradio', name: 'AllRadio', cat: 'music' },
+    { id: 'allcharts', name: 'AllCharts', cat: 'music' },
     { id: 'allzam', name: 'AllZam', cat: 'music' },
     { id: 'tours', name: 'All Ticket', cat: 'career' },
     { id: 'allbank', name: 'AllBank', cat: 'career' },
     { id: 'allshop', name: 'AllShop', cat: 'career' },
     { id: 'labels', name: 'Labels', cat: 'career' },
+    { id: 'alldeals', name: 'AllDeals', cat: 'career' },
+    { id: 'starzbrands', name: 'Starz Brands', cat: 'career' },
+    { id: 'allforbes', name: 'All Forbes', cat: 'career' },
+    { id: 'allindustry', name: 'AllIndustry', cat: 'career' },
+    { id: 'allawards', name: 'AllAwards', cat: 'career' },
+    { id: 'igoogle', name: 'iGoogle', cat: 'career' },
+    { id: 'allgpt', name: 'All GPT', cat: 'career' },
     { id: 'allpress', name: 'AllPress', cat: 'extra' },
     { id: 'allgle', name: 'Allgle', cat: 'extra' },
     { id: 'allpedia', name: 'AllPedia', cat: 'extra' },
@@ -23256,6 +23226,8 @@
       'allcloud', 'alltok', 'allpress', 'allgle', 'allpedia',
       'allwhats', 'allzam', 'allgenius', 'alltwitch', 'allcord',
       'allmaps', 'allbank', 'alltickets', 'allnotes', 'allshop',
+      'allcharts', 'alldeals', 'allradio', 'allawards',
+      'allindustry', 'starzbrands', 'allforbes', 'igoogle', 'snapstarz', 'allgpt',
     ];
 
     if (sub === 'home' || (!validUtilitySubs.includes(sub) && !validImmersiveSubs.includes(sub))) {
@@ -23302,6 +23274,9 @@
     if (sub === 'allbank') return renderAllBankApp();
     if (sub === 'allnotes') return renderAllNotesApp();
     if (sub === 'allshop') return renderAllShopApp();
+    if (window.StarzAppsA && window.StarzAppsA.IDS.includes(sub)) return window.StarzAppsA.render(sub, getStudioBridge(), gameState, ui);
+    if (window.StarzAppsB && window.StarzAppsB.IDS.includes(sub)) return window.StarzAppsB.render(sub, getStudioBridge(), gameState, ui);
+    if (window.StarzAppsSnap && window.StarzAppsSnap.IDS.includes(sub)) return window.StarzAppsSnap.render(sub, getStudioBridge(), gameState, ui);
 
     const utilityTitles = {
       tours: 'All Ticket',
@@ -25271,12 +25246,14 @@
     ];
 
     let bodyHtml = '';
-    const isFullComposer = ui.tab === 'music' && !!ui.activeComposer;
+    const isFullComposer = ui.tab === 'music' && ui.activeComposer === 'studio';
     if (ui.tab === 'accueil') bodyHtml = renderAccueil();
     else if (ui.tab === 'music') {
       if (ui.activeComposer === 'studio') bodyHtml = renderStudioWorkspace();
-      else if (ui.activeComposer) bodyHtml = renderProjectWorkspace(ui.activeComposer);
-      else bodyHtml = renderMusic();
+      else {
+        if (ui.activeComposer) ui.activeComposer = null;
+        bodyHtml = renderMusic();
+      }
     }
     else if (ui.tab === 'charts') bodyHtml = renderCharts();
     else if (ui.tab === 'apps') bodyHtml = renderApps();
@@ -25290,6 +25267,8 @@
       'allcloud', 'alltok', 'allpress', 'allgle', 'allpedia',
       'allwhats', 'allzam', 'allgenius', 'alltwitch', 'allcord',
       'allmaps', 'allbank', 'alltickets', 'allnotes', 'allshop',
+      'allcharts', 'alldeals', 'allradio', 'allawards',
+      'allindustry', 'starzbrands', 'allforbes', 'igoogle', 'snapstarz', 'allgpt',
     ].includes(ui.activeApp);
 
     if (isImmersiveApp) {
@@ -25499,6 +25478,21 @@
     if (window.StarzAllTicketUI && gameState && window.StarzAllTicketUI.handleAction(action, target, getTourBridge(), gameState, ui)) {
       return;
     }
+    if (window.StarzStudioUI && gameState && window.StarzStudioUI.handleAction(action, target, getStudioBridge(), gameState, ui)) {
+      return;
+    }
+    if (window.StarzEmpireStudioUI && gameState && window.StarzEmpireStudioUI.handleAction(action, target, getStudioBridge(), gameState, ui)) {
+      return;
+    }
+    if (window.StarzAppsA && gameState && window.StarzAppsA.handleAction(action, target, getStudioBridge(), gameState, ui)) {
+      return;
+    }
+    if (window.StarzAppsB && gameState && window.StarzAppsB.handleAction(action, target, getStudioBridge(), gameState, ui)) {
+      return;
+    }
+    if (window.StarzAppsSnap && gameState && window.StarzAppsSnap.handleAction(action, target, getStudioBridge(), gameState, ui)) {
+      return;
+    }
 
     const resetUiOverlays = () => {
       ui.showNotifModal = false;
@@ -25540,6 +25534,7 @@
     // Navigation & Global
     else if (action === 'nav-tab') {
       const nextTab = target.getAttribute('data-tab') || 'accueil';
+      if (window.StarzAppsSnap && ui.activeApp === 'snapstarz') window.StarzAppsSnap.stopCamera();
       resetUiOverlays();
       ui.musicPlusMenuOpen = false;
       ui.activeApp = 'home';
@@ -25852,27 +25847,34 @@
         commit(false);
       }
     }
-    // Music actions & Full Workspaces
+    // Music actions & Unified Studio Routing (Atelier paroles preserved)
     else if (action === 'music-sub') {
-      ui.musicSub = target.getAttribute('data-sub') || 'single';
+      const subTarget = target.getAttribute('data-sub') || 'single';
+      ui.activeApp = 'home';
+      ui.tab = 'music';
+      ui.activeComposer = null;
+      ui.spTab = 'catalog';
+      ui.spCatFilter = subTarget === 'albums' ? 'albums' : (subTarget === 'deluxe' ? 'deluxe' : 'singles');
       renderApp();
     } else if (action === 'open-composer-workspace') {
       const ws = target.getAttribute('data-workspace') || 'studio';
       const draftId = target.getAttribute('data-draft');
-      const pDraftId = target.getAttribute('data-pdraft');
       resetUiOverlays();
       ui.musicPlusMenuOpen = false;
       ui.activeApp = 'home';
       ui.tab = 'music';
-      ui.activeComposer = ws;
       ui.justNavigated = true;
       if (ws === 'studio') {
+        ui.activeComposer = 'studio';
         if (draftId) ui.activeSongDraftId = draftId;
         ui.studioSection = 'accueil';
       } else {
-        if (pDraftId) ui.activeProjectDraftId = pDraftId;
-        ui.projectSection = 'infos';
-        getOrCreateProjectDraft(gameState, ws);
+        ui.activeComposer = null;
+        ui.spTab = 'productions';
+        ui.spShowNewModal = true;
+        ui.spActiveProdId = null;
+        ui.spNewFormat = ['single', 'ep', 'mixtape', 'album', 'deluxe'].includes(ws) ? ws : 'single';
+        ui.spNewTitlePrefill = '';
       }
       renderApp();
     } else if (action === 'close-composer-workspace') {
@@ -25881,7 +25883,6 @@
       commit(false);
     } else if (action === 'music-open-studio-tab') {
       ui.tab = 'music';
-      ui.musicSub = 'single';
       ui.activeComposer = 'studio';
       ui.studioSection = 'accueil';
       ui.justNavigated = true;
@@ -25890,23 +25891,30 @@
       const ctab = target.getAttribute('data-ctab') || 'studio';
       ui.musicPlusMenuOpen = false;
       ui.tab = 'music';
-      ui.activeComposer = ctab === 'studio' ? 'studio' : ctab === 'deluxe' ? 'deluxe' : 'album';
-      ui.studioSection = 'accueil';
-      ui.projectSection = 'infos';
+      if (ctab === 'studio') {
+        ui.activeComposer = 'studio';
+        ui.studioSection = 'accueil';
+      } else {
+        ui.activeComposer = null;
+        ui.spTab = 'productions';
+        ui.spShowNewModal = true;
+        ui.spActiveProdId = null;
+        ui.spNewFormat = ctab === 'deluxe' ? 'deluxe' : 'album';
+      }
       ui.justNavigated = true;
       renderApp();
     } else if (action === 'music-open-deluxe-for') {
       const albId = target.getAttribute('data-id') || '';
       const alb = gameState.projects.find((p) => p.id === albId);
       ui.tab = 'music';
-      ui.activeComposer = 'deluxe';
-      ui.projParentAlbum = albId;
-      const d = getOrCreateProjectDraft(gameState, 'deluxe');
-      d.parentAlbumId = albId;
-      if (alb && !d.title) d.title = alb.title + ' (Deluxe)';
-      ui.projectSection = 'infos';
+      ui.activeComposer = null;
+      ui.spTab = 'productions';
+      ui.spShowNewModal = true;
+      ui.spActiveProdId = null;
+      ui.spNewFormat = 'deluxe';
+      ui.spNewParentAlbumId = albId;
+      ui.spNewTitlePrefill = alb ? alb.title + ' (Deluxe)' : '';
       ui.justNavigated = true;
-      saveGame();
       renderApp();
     } else if (action === 'studio-sec') {
       ui.studioSection = target.getAttribute('data-sec') || 'accueil';
@@ -26204,6 +26212,7 @@
     // Apps & Socials
     else if (action === 'open-app') {
       const nextApp = target.getAttribute('data-app') || 'home';
+      if (window.StarzAppsSnap && ui.activeApp === 'snapstarz' && nextApp !== 'snapstarz') window.StarzAppsSnap.stopCamera();
       resetUiOverlays();
       ui.musicPlusMenuOpen = false;
       ui.activeComposer = null;
@@ -26241,6 +26250,7 @@
       }
     } else if (action === 'exit-immersive-app') {
       StarzAudioEngine.pause();
+      if (window.StarzAppsSnap) window.StarzAppsSnap.stopCamera();
       ui.alltifyPlaying = false;
       resetUiOverlays();
       ui.musicPlusMenuOpen = false;
@@ -28724,6 +28734,26 @@
       e.preventDefault();
       return;
     }
+    if (window.StarzStudioUI && gameState && window.StarzStudioUI.handleSubmit(form, getStudioBridge(), gameState, ui)) {
+      e.preventDefault();
+      return;
+    }
+    if (window.StarzEmpireStudioUI && gameState && window.StarzEmpireStudioUI.handleSubmit(form, getStudioBridge(), gameState, ui)) {
+      e.preventDefault();
+      return;
+    }
+    if (window.StarzAppsA && gameState && window.StarzAppsA.handleSubmit(form, getStudioBridge(), gameState, ui)) {
+      e.preventDefault();
+      return;
+    }
+    if (window.StarzAppsB && gameState && window.StarzAppsB.handleSubmit(form, getStudioBridge(), gameState, ui)) {
+      e.preventDefault();
+      return;
+    }
+    if (window.StarzAppsSnap && gameState && window.StarzAppsSnap.handleSubmit(form, getStudioBridge(), gameState, ui)) {
+      e.preventDefault();
+      return;
+    }
     if (form.id === 'onboarding-form') {
       e.preventDefault();
       const nameInp = document.getElementById('onb-name-input');
@@ -29751,6 +29781,18 @@
     if (window.StarzAllTicketUI && gameState && window.StarzAllTicketUI.handleChange(el, getTourBridge(), gameState, ui)) {
       return;
     }
+    if (window.StarzStudioUI && gameState && window.StarzStudioUI.handleChange(el, getStudioBridge(), gameState, ui)) {
+      return;
+    }
+    if (window.StarzAppsA && gameState && window.StarzAppsA.handleChange(el, getStudioBridge(), gameState, ui)) {
+      return;
+    }
+    if (window.StarzAppsB && gameState && window.StarzAppsB.handleChange(el, getStudioBridge(), gameState, ui)) {
+      return;
+    }
+    if (window.StarzAppsSnap && gameState && window.StarzAppsSnap.handleChange(el, getStudioBridge(), gameState, ui)) {
+      return;
+    }
     if (el.id === 'charts-genre-sel') { ui.chartsFilterGenre = el.value; renderApp(); }
     else if (el.id === 'song-genre-sel') { ui.songGenre = el.value; updateStudioQualityPreview(); }
     else if (el.id === 'song-mood-sel') { ui.songMood = el.value; }
@@ -30047,6 +30089,12 @@
   document.addEventListener('input', (e) => {
     const el = e.target;
     if (window.StarzAllTicketUI && gameState && window.StarzAllTicketUI.handleInput(el, ui, renderApp)) {
+      return;
+    }
+    if (window.StarzStudioUI && gameState && window.StarzStudioUI.handleInput(el, gameState, ui, renderApp, saveGame)) {
+      return;
+    }
+    if (window.StarzAppsA && gameState && window.StarzAppsA.handleInput(el, gameState, ui, renderApp)) {
       return;
     }
     if (el.id === 'charts-search-inp') {
