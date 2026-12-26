@@ -50,6 +50,9 @@
   const WORLD_CHAT_KEY = 'all_starz_world_chat_v1';
   const STAGE_HERO_IMG = 'assets/images/stage_arena_hero_1795252245672.jpg';
   const STUDIO_COVER_IMG = 'assets/images/cover_studio_vinyl_1795252245185.jpg';
+  const FESTIVAL_STAGE_IMG = 'assets/images/venue_festival_stage_1798219119510.jpg';
+  const ALBUM_MIDNIGHT_IMG = 'assets/images/cover_album_midnight_1798219118674.jpg';
+  const ALBUM_SOLAR_IMG = 'assets/images/cover_album_solar_1798219118971.jpg';
   const BASE_DATE_MS = new Date(2026, 9, 30, 12, 0, 0).getTime();
 
   /* ==========================================================================
@@ -59,6 +62,9 @@
     { id: 'pop', label: 'Lumière Studio', url: 'assets/images/artist_portrait_pop_1795252244416.jpg' },
     { id: 'urban', label: 'Ombre & Ambre', url: 'assets/images/artist_portrait_urban_1795252245054.jpg' },
     { id: 'electro', label: 'Prisme Verre', url: 'assets/images/artist_portrait_electro_1795252245354.jpg' },
+    { id: 'soul', label: 'Soul Dorée', url: 'assets/images/avatar_producer_soul_1798219115710.jpg' },
+    { id: 'rap', label: 'Booth Nocturne', url: 'assets/images/avatar_rapper_studio_1798219117199.jpg' },
+    { id: 'indie', label: 'Néon Urbain', url: 'assets/images/avatar_singer_indie_1798219116273.jpg' },
   ];
 
   const GENRES = [
@@ -941,11 +947,14 @@
   const CHAT_CONTACTS = [
     { id: 'room_global', name: 'Salon Global Artistes', role: 'Salon Multijoueur Global', handle: '#general', greeting: 'Bienvenue dans le salon multijoueur ! Discute en direct avec les artistes connectés.' },
     { id: 'room_collab', name: 'Studio & Featurings', role: 'Collabs & Featurings', handle: '#collabs', greeting: 'Propose un featuring, partage une maquette AllCloud ou organise une date de tournée.' },
-    { id: 'contact_manager', name: 'Claire Delacroix', role: 'Conseillère Carrière', handle: '@claire_mgmt', greeting: 'Salut ! Envoie-moi un message quand tu prépares ton prochain projet.' },
-    { id: 'contact_kaelen', name: 'Kaelen', role: 'Artiste Rap · Top 5 Global', handle: '@kaelen_93', greeting: 'Bien joué pour tes débuts. Envoie tes extraits quand tu es prêt pour un feat.' },
-    { id: 'contact_naya', name: 'Naya', role: 'Artiste R&B', handle: '@nayamusic', greeting: 'On suit tes sorties de près sur AllGram et AllTub.' },
-    { id: 'contact_starfeed', name: 'Rédaction StarFeed', role: 'Média Musical', handle: '@starfeed_fr', greeting: 'Fais-nous signe dès que tu sors un nouveau clip sur AllTub.' },
-    { id: 'contact_fanclub', name: 'Club Premiers Fans', role: 'Communauté', handle: '@fans_officiel', greeting: 'On attend tous ta prochaine date de concert avec impatience !' },
+    { id: 'contact_manager', name: 'Claire Delacroix', role: 'Manager · Conseillère Carrière', handle: '@claire_mgmt', city: 'Paris', greeting: 'Salut Carter. Envoie-moi un point quand tu veux caler la stratégie, un contrat ou le timing de ta prochaine sortie.' },
+    { id: 'contact_gabriel', name: 'Gabriel Vance', role: 'Producteur Exécutif & A&R', handle: '@gabrielvance', city: 'Toronto', greeting: 'Salut Carter. Quand tu cherches une direction sonore solide ou une vraie session d’écriture, tu sais où me trouver.' },
+    { id: 'contact_kaelen', name: 'Kaelen', role: 'Artiste Rap · Top 5 Global', handle: '@kaelen_93', city: 'Paris', greeting: 'Bien vu pour ton lancement. Je garde un œil sur ce que tu sors — envoie du concret quand tu vises un vrai morceau.' },
+    { id: 'contact_naya', name: 'Naya', role: 'Artiste R&B & Songwriter', handle: '@nayamusic', city: 'Montréal', greeting: 'Hey Carter ! Je suis tes sorties de près sur AllGram. Passe quand tu veux parler sons, visuels ou simplement prendre des nouvelles.' },
+    { id: 'contact_milo', name: 'Milo Vance', role: 'Producteur Électro & Sound Designer', handle: '@milovance', city: 'Berlin', greeting: 'Yo Carter. Si tu veux tester des textures plus nocturnes ou bosser un arrangement propre, laisse-moi un mot.' },
+    { id: 'contact_label_dir', name: 'Marc-Antoine Laurent', role: 'Directeur A&R · Horizon Records', handle: '@malaurent_label', city: 'Paris', greeting: 'Bonjour Carter. Pour toute discussion liée au développement artistique, aux budgets ou à une distribution label, je reste joignable ici.' },
+    { id: 'contact_starfeed', name: 'Rédaction StarFeed', role: 'Média Musical & Interviews', handle: '@starfeed_fr', city: 'Paris', greeting: 'Salut Carter ! Préviens la rédaction dès qu’il y a une sortie, un clip ou une annonce d’envergure à couvrir.' },
+    { id: 'contact_fanclub', name: 'Club Premiers Fans', role: 'Communauté Officielle', handle: '@fans_officiel', city: 'Lyon', greeting: 'Salut Carter ! On suit chaque étape de ton parcours ici. Dis-nous vite quand tu prépares une nouveauté ou une date.' },
   ];
 
   const RADIO_STATIONS = [
@@ -1177,21 +1186,27 @@
       },
       syncPlayer(state) {
         if (!state || !state.artist || !state.playerId) return;
-        const released = (state.songs || []).filter((s) => s.released).sort((a, b) => b.weeklyStreams - a.weeklyStreams);
+        const ST = window.StarzStats;
+        const safeNum = (v, cap) => ST ? ST.sanitizeInt(v, cap, 0) : Math.max(0, Math.round(Number(v) || 0));
+        const maxW = ST ? ST.MAX_SONG_WEEKLY_STREAMS : 65000000;
+        const maxT = ST ? ST.MAX_SONG_TOTAL_STREAMS : 15000000000;
+        const maxAT = ST ? ST.MAX_ARTIST_TOTAL_STREAMS : 200000000000;
+        const maxF = ST ? ST.MAX_ARTIST_FANS : 2500000000;
+        const released = (state.songs || []).filter((s) => s.released).sort((a, b) => safeNum(b.weeklyStreams, maxW) - safeNum(a.weeklyStreams, maxW));
         const snapshot = {
           playerId: state.playerId,
           stageName: state.artist.stageName,
           genre: state.artist.genre,
           avatarUrl: state.artist.avatarUrl,
           bio: state.artist.bio || '',
-          monthlyListeners: state.artist.monthlyListeners || 0,
-          fans: state.artist.fans || 0,
-          totalStreams: state.artist.totalStreams || 0,
-          fame: state.artist.fame || 0,
-          reputation: state.artist.reputation || 50,
-          concertsPlayed: state.artist.concertsPlayed || 0,
-          topSong: released[0] ? { id: released[0].id, title: released[0].title, genre: released[0].genre, weeklyStreams: released[0].weeklyStreams, totalStreams: released[0].totalStreams } : null,
-          songs: released.slice(0, 3).map((s) => ({ id: s.id, title: s.title, genre: s.genre, weeklyStreams: s.weeklyStreams, totalStreams: s.totalStreams })),
+          monthlyListeners: safeNum(state.artist.monthlyListeners, maxF),
+          fans: safeNum(state.artist.fans, maxF),
+          totalStreams: safeNum(state.artist.totalStreams, maxAT),
+          fame: clamp(safeNum(state.artist.fame, 100), 0, 100),
+          reputation: clamp(safeNum(state.artist.reputation, 100), 0, 100),
+          concertsPlayed: safeNum(state.artist.concertsPlayed, 10000),
+          topSong: released[0] ? { id: released[0].id, title: released[0].title, genre: released[0].genre, weeklyStreams: safeNum(released[0].weeklyStreams, maxW), totalStreams: safeNum(released[0].totalStreams, maxT) } : null,
+          songs: released.slice(0, 3).map((s) => ({ id: s.id, title: s.title, genre: s.genre, weeklyStreams: safeNum(s.weeklyStreams, maxW), totalStreams: safeNum(s.totalStreams, maxT) })),
           updatedAt: Date.now(),
         };
         lastArtistPayload = snapshot;
@@ -1867,6 +1882,14 @@
       lastSyncSig = sig;
       lastSyncTs = now;
 
+      const ST = window.StarzStats;
+      const safeInt = (v, cap) => ST ? ST.sanitizeInt(v, cap, 0) : Math.max(0, Math.round(Number(v) || 0));
+      const maxW = ST ? ST.MAX_SONG_WEEKLY_STREAMS : 65000000;
+      const maxT = ST ? ST.MAX_SONG_TOTAL_STREAMS : 15000000000;
+      const maxAT = ST ? ST.MAX_ARTIST_TOTAL_STREAMS : 200000000000;
+      const maxP = ST ? ST.MAX_PROJECT_TOTAL_STREAMS : 50000000000;
+      const maxF = ST ? ST.MAX_ARTIST_FANS : 2500000000;
+
       const payload = {
         playerId: sanitizeRtdbId(state.playerId),
         stageName: a.stageName || 'Artiste',
@@ -1874,34 +1897,34 @@
         genreName: genreObj ? genreObj.name : (a.genre || 'Pop'),
         avatarUrl: a.avatarUrl || ARTIST_AVATARS[0].url,
         bio: a.bio || '',
-        fans: Math.round(a.fans || 0),
-        totalSales,
-        totalStreams: Math.round(a.totalStreams || 0),
-        monthlyListeners: Math.round(a.monthlyListeners || 0),
-        spotifyFollowers,
+        fans: safeInt(a.fans, maxF),
+        totalSales: safeInt(totalSales, maxP),
+        totalStreams: safeInt(a.totalStreams, maxAT),
+        monthlyListeners: safeInt(a.monthlyListeners, maxF),
+        spotifyFollowers: safeInt(spotifyFollowers, maxF),
         cash: Math.round(a.cash || 0),
-        fame: Math.round(a.fame || 0),
-        popularity: Math.round(a.popularity !== undefined ? a.popularity : (a.fame || 0)),
-        concertsPlayed: Math.round(a.concertsPlayed || 0),
-        tourAttendance,
-        bestWeekStreams,
+        fame: clamp(safeInt(a.fame, 100), 0, 100),
+        popularity: clamp(safeInt(a.popularity !== undefined ? a.popularity : (a.fame || 0), 100), 0, 100),
+        concertsPlayed: safeInt(a.concertsPlayed, 10000),
+        tourAttendance: safeInt(tourAttendance, maxF),
+        bestWeekStreams: safeInt(bestWeekStreams, maxW),
         beefWins,
         playerLabelId: a.playerLabelId || null,
         ownedLabelId: a.ownedLabelId || null,
         uiStyle: currentUiStyle === 'dark_premium' ? 'dark_premium' : 'liquid_glass',
-        topSong: released[0] ? { id: released[0].id, title: released[0].title, genre: released[0].genre, explicit: !!released[0].explicit, weeklyStreams: released[0].weeklyStreams, totalStreams: released[0].totalStreams } : null,
+        topSong: released[0] ? { id: released[0].id, title: released[0].title, genre: released[0].genre, explicit: !!released[0].explicit, weeklyStreams: safeInt(released[0].weeklyStreams, maxW), totalStreams: safeInt(released[0].totalStreams, maxT) } : null,
         songs: released.slice(0, 16).map((s, idx) => ({
           id: s.id,
           title: s.title,
           genre: s.genre,
           explicit: !!s.explicit,
           featuringArtist: s.featuringArtist || '',
-          weeklyStreams: Math.round(s.weeklyStreams || 0),
-          totalStreams: Math.round(s.totalStreams || 0),
+          weeklyStreams: safeInt(s.weeklyStreams, maxW),
+          totalStreams: safeInt(s.totalStreams, maxT),
           durationSec: Math.round(s.durationSec || 192),
           toneIdx: s.toneIdx !== undefined ? s.toneIdx : idx % 6,
           coverUrl: s.coverUrl && String(s.coverUrl).length < 24000 ? s.coverUrl : '',
-          tiktokUses: Math.max(0, Number(s.tiktokUses || 0)),
+          tiktokUses: safeInt(s.tiktokUses, 50000000),
           releaseWeek: s.releaseWeek || 1,
         })),
         releases: (state.projects || []).slice(0, 10).map((p, idx) => ({
@@ -1909,7 +1932,7 @@
           title: p.title,
           format: p.format || 'album',
           releaseWeek: p.releaseWeek || 1,
-          totalStreams: Math.round(p.totalStreams || 0),
+          totalStreams: safeInt(p.totalStreams, maxP),
           toneIdx: p.toneIdx !== undefined ? p.toneIdx : idx % 6,
           coverUrl: p.coverUrl && String(p.coverUrl).length < 24000 ? p.coverUrl : '',
           trackIds: Array.isArray(p.trackIds) ? p.trackIds.slice(0, 20) : [],
@@ -3424,14 +3447,14 @@
       { id: 'sp_tok_2', platform: 'alltok', authorId: 'r_naya', authorName: 'Naya', authorHandle: '@nayamusic', authorAvatar: ARTIST_AVATARS[0].url, verified: true, isPlayer: false, tag: '#StudioVibe', title: 'POV : 3h du mat en train de poser les chœurs', content: 'Quand le refrain de « Diamant Brut » prend vie en une prise. #Studio #RnB', toneIdx: 4, attachedSongTitle: 'Diamant Brut', videoDuration: '00:24', likes: 61800, liked: false, reposts: 8400, reposted: false, views: 589000, comments: [{ id: 'tc2', authorName: 'Inès K.', authorHandle: '@ines_allstarz', text: 'Cette voix sans aucun effet c’est incroyable.', createdAt: now - 4100000 }], createdAt: now - 5600000 },
       { id: 'sp_tok_3', platform: 'alltok', authorId: 'r_kaelen', authorName: 'Kaelen', authorHandle: '@kaelen_93', authorAvatar: ARTIST_AVATARS[1].url, verified: true, isPlayer: false, tag: '#LiveBercy', title: 'Entrée sur scène devant 18 000 personnes', content: 'Merci Paris pour l’énergie folle hier soir sur « Chronographe » ! #Tournée #Live', toneIdx: 0, attachedSongTitle: 'Chronographe', videoDuration: '00:31', likes: 92400, liked: false, reposts: 11200, reposted: false, views: 940000, comments: [], createdAt: now - 6900000 },
       { id: 'sp_tok_4', platform: 'alltok', authorId: 'r_yara', authorName: 'Yara', authorHandle: '@yara_wav', authorAvatar: ARTIST_AVATARS[1].url, verified: true, isPlayer: false, tag: '#SoundDesign', title: 'Comment j’ai créé le synthé de Studio 4', content: 'Un vieux clavier analogique + saturation à bande. #AllTok #Beatmaker', toneIdx: 5, attachedSongTitle: 'Studio 4', videoDuration: '00:16', likes: 28900, liked: false, reposts: 3150, reposted: false, views: 274000, comments: [], createdAt: now - 8400000 },
-      { id: 'sp_4', platform: 'allx', mediaType: 'photo', mediaAspect: '16:9', authorId: 'r_starfeed', authorName: 'StarFeed Média', authorHandle: '@starfeed_fr', authorAvatar: ARTIST_AVATARS[0].url, verified: true, isPlayer: false, tag: '#Tendances', hashtags: ['#Tendances', '#Top200'], content: 'Les sorties indépendantes progressent de +28% cette semaine dans le Top 200 Chartz. Le public plébiscite l’authenticité.', toneIdx: 3, mediaItems: [{ type: 'photo', src: STAGE_HERO_IMG, aspect: '16:9', label: 'Scène indépendante' }], likes: 3820, liked: false, reposts: 740, reposted: false, views: 54000, comments: [{ id: 'xc1', authorName: 'Samy_Off', authorHandle: '@samy_chartz', text: 'La nouvelle génération bouscule tout le classement cette saison.', createdAt: now - 1900000 }], createdAt: now - 2500000 },
-      { id: 'sp_x_fan1', platform: 'allx', mediaType: 'photo', mediaAspect: '1:1', authorId: 'fan_camille', authorName: 'Camille R.', authorHandle: '@camille_vinyl', authorAvatar: ARTIST_AVATARS[0].url, verified: false, isPlayer: false, tag: '#Alltify', hashtags: ['#Alltify', '#Vinyle'], content: 'Mon top de la semaine c’est du son en boucle jusqu’à 2h du mat. Qui sort un projet ce vendredi ?', toneIdx: 2, mediaItems: [{ type: 'photo', src: STUDIO_COVER_IMG, aspect: '1:1', label: 'Session vinyle' }, { type: 'photo', src: ARTIST_AVATARS[2].url, aspect: '1:1', label: 'Ambiance studio' }], likes: 418, liked: false, reposts: 52, reposted: false, views: 8900, comments: [], createdAt: now - 4200000 },
-      { id: 'sp_tub_s1', platform: 'alltub', isShort: true, videoCategory: 'Shorts', authorId: 'r_kaelen_vid', authorName: 'Kaelen', authorHandle: '@kaelen_93', authorAvatar: ARTIST_AVATARS[1].url, verified: true, isPlayer: false, tag: 'Nouveau', title: 'Kaelen — Backstage Paris Bercy · Avant-première', content: '30 secondes dans les loges juste avant de monter sur scène pour « Chronographe ».', toneIdx: 4, attachedSongTitle: 'Chronographe', videoDuration: '00:28', thumbnailUrl: ARTIST_AVATARS[1].url, likes: 38400, liked: false, reposts: 3100, reposted: false, views: 420000, comments: [], createdAt: now - 900000 },
+      { id: 'sp_4', platform: 'allx', mediaType: 'photo', mediaAspect: '16:9', authorId: 'r_starfeed', authorName: 'StarFeed Média', authorHandle: '@starfeed_fr', authorAvatar: ARTIST_AVATARS[3].url, verified: true, isPlayer: false, tag: '#Tendances', hashtags: ['#Tendances', '#Top200'], content: 'Les sorties indépendantes progressent de +28% cette semaine dans le Top 200 Chartz. Le public plébiscite l’authenticité.', toneIdx: 3, mediaItems: [{ type: 'photo', src: FESTIVAL_STAGE_IMG, aspect: '16:9', label: 'Scène festival' }], likes: 3820, liked: false, reposts: 740, reposted: false, views: 54000, comments: [{ id: 'xc1', authorName: 'Samy_Off', authorHandle: '@samy_chartz', text: 'La nouvelle génération bouscule tout le classement cette saison.', createdAt: now - 1900000 }], createdAt: now - 2500000 },
+      { id: 'sp_x_fan1', platform: 'allx', mediaType: 'photo', mediaAspect: '1:1', authorId: 'fan_camille', authorName: 'Camille R.', authorHandle: '@camille_vinyl', authorAvatar: ARTIST_AVATARS[5].url, verified: false, isPlayer: false, tag: '#Alltify', hashtags: ['#Alltify', '#Vinyle'], content: 'Mon top de la semaine c’est du son en boucle jusqu’à 2h du mat. Qui sort un projet ce vendredi ?', toneIdx: 2, mediaItems: [{ type: 'photo', src: ALBUM_MIDNIGHT_IMG, aspect: '1:1', label: 'Visuel album' }, { type: 'photo', src: ALBUM_SOLAR_IMG, aspect: '1:1', label: 'Édition solaire' }], likes: 418, liked: false, reposts: 52, reposted: false, views: 8900, comments: [], createdAt: now - 4200000 },
+      { id: 'sp_tub_s1', platform: 'alltub', isShort: true, videoCategory: 'Shorts', authorId: 'r_kaelen_vid', authorName: 'Kaelen', authorHandle: '@kaelen_93', authorAvatar: ARTIST_AVATARS[4].url, verified: true, isPlayer: false, tag: 'Nouveau', title: 'Kaelen — Backstage Paris Bercy · Avant-première', content: '30 secondes dans les loges juste avant de monter sur scène pour « Chronographe ».', toneIdx: 4, attachedSongTitle: 'Chronographe', videoDuration: '00:28', thumbnailUrl: ARTIST_AVATARS[4].url, likes: 38400, liked: false, reposts: 3100, reposted: false, views: 420000, comments: [], createdAt: now - 900000 },
       { id: 'sp_tub_s2', platform: 'alltub', isShort: true, videoCategory: 'Shorts', authorId: 'r_naya_short', authorName: 'Naya', authorHandle: '@nayamusic', authorAvatar: ARTIST_AVATARS[0].url, verified: true, isPlayer: false, tag: '#Shorts', title: 'Les secrets de prod sur Diamant Brut en studio !', content: 'Décomposition des chœurs R&B et de la ligne de basse en 40 secondes.', toneIdx: 1, attachedSongTitle: 'Diamant Brut', videoDuration: '00:41', thumbnailUrl: ARTIST_AVATARS[0].url, likes: 29500, liked: false, reposts: 1940, reposted: false, views: 318000, comments: [], createdAt: now - 2100000 },
-      { id: 'sp_tub_s3', platform: 'alltub', isShort: true, videoCategory: 'Shorts', authorId: 'r_soren_vid', authorName: 'Soren', authorHandle: '@soren_officiel', authorAvatar: ARTIST_AVATARS[2].url, verified: true, isPlayer: false, tag: '#Tournée', title: 'Chanter devant 18 000 fans ça fait quoi ? #AllStarz', content: 'Un frisson géant sur le refrain acoustique de « Soleil d’Hiver ».', toneIdx: 2, attachedSongTitle: 'Soleil d’Hiver', videoDuration: '00:34', thumbnailUrl: ARTIST_AVATARS[2].url, likes: 52100, liked: false, reposts: 4250, reposted: false, views: 690000, comments: [], createdAt: now - 3900000 },
-      { id: 'sp_tub_s4', platform: 'alltub', isShort: true, videoCategory: 'Shorts', authorId: 'r_yara_short', authorName: 'Yara', authorHandle: '@yara_wav', authorAvatar: ARTIST_AVATARS[1].url, verified: true, isPlayer: false, tag: '#Studio', title: 'Toutes les harmonies vocales de Studio 4 en 1 prise', content: 'Enregistré sans retouche à 3h du matin avant le mastering final.', toneIdx: 5, attachedSongTitle: 'Studio 4', videoDuration: '00:24', thumbnailUrl: STUDIO_COVER_IMG, likes: 19800, liked: false, reposts: 1420, reposted: false, views: 215000, comments: [], createdAt: now - 6200000 },
-      { id: 'sp_5', platform: 'alltub', isShort: false, videoCategory: 'Clip 4K', authorId: 'r_kaelen_vid', authorName: 'Kaelen', authorHandle: '@kaelen_93', authorAvatar: ARTIST_AVATARS[1].url, verified: true, isPlayer: false, tag: 'Clip 4K', title: 'Kaelen — Chronographe (Clip Officiel 4K)', content: 'Réalisation cinématographique tournée à Paris et Bruxelles.', toneIdx: 4, attachedSongTitle: 'Chronographe', videoDuration: '03:42', thumbnailUrl: STAGE_HERO_IMG, likes: 142000, liked: false, reposts: 12400, reposted: false, views: 1840000, comments: [], createdAt: now - 14000000 },
-      { id: 'sp_6', platform: 'alltub', isShort: false, videoCategory: 'Live', authorId: 'r_soren_vid', authorName: 'Soren', authorHandle: '@soren_officiel', authorAvatar: ARTIST_AVATARS[2].url, verified: true, isPlayer: false, tag: 'Live Session', title: 'Soren — Soleil d’Hiver (Live Session)', content: 'Session acoustique enregistrée en une prise.', toneIdx: 2, attachedSongTitle: 'Soleil d’Hiver', videoDuration: '04:08', thumbnailUrl: STUDIO_COVER_IMG, likes: 76400, liked: false, reposts: 5100, reposted: false, views: 920000, comments: [], createdAt: now - 18000000 },
+      { id: 'sp_tub_s3', platform: 'alltub', isShort: true, videoCategory: 'Shorts', authorId: 'r_soren_vid', authorName: 'Soren', authorHandle: '@soren_officiel', authorAvatar: ARTIST_AVATARS[3].url, verified: true, isPlayer: false, tag: '#Tournée', title: 'Chanter devant 18 000 fans ça fait quoi ? #AllStarz', content: 'Un frisson géant sur le refrain acoustique de « Soleil d’Hiver ».', toneIdx: 2, attachedSongTitle: 'Soleil d’Hiver', videoDuration: '00:34', thumbnailUrl: ARTIST_AVATARS[3].url, likes: 52100, liked: false, reposts: 4250, reposted: false, views: 690000, comments: [], createdAt: now - 3900000 },
+      { id: 'sp_tub_s4', platform: 'alltub', isShort: true, videoCategory: 'Shorts', authorId: 'r_yara_short', authorName: 'Yara', authorHandle: '@yara_wav', authorAvatar: ARTIST_AVATARS[5].url, verified: true, isPlayer: false, tag: '#Studio', title: 'Toutes les harmonies vocales de Studio 4 en 1 prise', content: 'Enregistré sans retouche à 3h du matin avant le mastering final.', toneIdx: 5, attachedSongTitle: 'Studio 4', videoDuration: '00:24', thumbnailUrl: ALBUM_SOLAR_IMG, likes: 19800, liked: false, reposts: 1420, reposted: false, views: 215000, comments: [], createdAt: now - 6200000 },
+      { id: 'sp_5', platform: 'alltub', isShort: false, videoCategory: 'Clip 4K', authorId: 'r_kaelen_vid', authorName: 'Kaelen', authorHandle: '@kaelen_93', authorAvatar: ARTIST_AVATARS[4].url, verified: true, isPlayer: false, tag: 'Clip 4K', title: 'Kaelen — Chronographe (Clip Officiel 4K)', content: 'Réalisation cinématographique tournée à Paris et Bruxelles.', toneIdx: 4, attachedSongTitle: 'Chronographe', videoDuration: '03:42', thumbnailUrl: FESTIVAL_STAGE_IMG, likes: 142000, liked: false, reposts: 12400, reposted: false, views: 1840000, comments: [], createdAt: now - 14000000 },
+      { id: 'sp_6', platform: 'alltub', isShort: false, videoCategory: 'Live', authorId: 'r_soren_vid', authorName: 'Soren', authorHandle: '@soren_officiel', authorAvatar: ARTIST_AVATARS[3].url, verified: true, isPlayer: false, tag: 'Live Session', title: 'Soren — Soleil d’Hiver (Live Session)', content: 'Session acoustique enregistrée en une prise.', toneIdx: 2, attachedSongTitle: 'Soleil d’Hiver', videoDuration: '04:08', thumbnailUrl: ALBUM_MIDNIGHT_IMG, likes: 76400, liked: false, reposts: 5100, reposted: false, views: 920000, comments: [], createdAt: now - 18000000 },
       { id: 'sp_7', platform: 'allcloud', authorId: 'r_yara', authorName: 'Yara', authorHandle: '@yara_wav', authorAvatar: ARTIST_AVATARS[1].url, verified: true, isPlayer: false, tag: '#ElectroDemo', title: 'Studio 4 (Maquette 03h du matin)', content: 'Extrait brut non masterisé enregistré au casque. Donnez vos avis à 0:42 !', toneIdx: 1, videoDuration: '02:18', likes: 2490, liked: false, reposts: 310, reposted: false, views: 19500, comments: [{ id: 'cc1', authorName: 'Soren', authorHandle: '@soren_officiel', text: '0:42 · La montée du synthé est dingue.', createdAt: now - 4000000 }], createdAt: now - 9200000 },
       { id: 'sp_cld_2', platform: 'allcloud', authorId: 'r_kaelen', authorName: 'Kaelen', authorHandle: '@kaelen_93', authorAvatar: ARTIST_AVATARS[1].url, verified: true, isPlayer: false, tag: '#Freestyle', title: '93 Minuit (Freestyle Unreleased)', content: 'Enregistré en une prise entre deux dates de tournée.', toneIdx: 0, videoDuration: '01:54', likes: 8940, liked: false, reposts: 1120, reposted: false, views: 67200, comments: [], createdAt: now - 10400000 },
       { id: 'sp_cld_3', platform: 'allcloud', authorId: 'r_naya', authorName: 'Naya', authorHandle: '@nayamusic', authorAvatar: ARTIST_AVATARS[0].url, verified: true, isPlayer: false, tag: '#AcousticMix', title: 'Diamant Brut (Piano & Voix Tape)', content: 'Version intimiste avant le mix final de l’album.', toneIdx: 3, videoDuration: '02:46', likes: 5610, liked: false, reposts: 640, reposted: false, views: 41800, comments: [], createdAt: now - 11800000 },
@@ -3741,14 +3764,15 @@
   const MEDIA_CURATED_PRESETS = [
     { id: 'studio_night', label: 'Session Studio', src: STUDIO_COVER_IMG, themeId: 'studio_bts', toneIdx: 0, aspect: '4:5' },
     { id: 'arena_live', label: 'Live Arena', src: STAGE_HERO_IMG, themeId: 'concert_live', toneIdx: 4, aspect: '16:9' },
+    { id: 'festival_live', label: 'Festival Main Stage', src: FESTIVAL_STAGE_IMG, themeId: 'concert_live', toneIdx: 3, aspect: '16:9' },
+    { id: 'cover_midnight', label: 'Chrome Minuit', src: ALBUM_MIDNIGHT_IMG, themeId: 'music_discovery', toneIdx: 0, aspect: '1:1' },
+    { id: 'cover_solar', label: 'Prisme Solaire', src: ALBUM_SOLAR_IMG, themeId: 'travel_hotel', toneIdx: 2, aspect: '1:1' },
     { id: 'portrait_pop', label: 'Portrait Nuit', src: ARTIST_AVATARS[0].url, themeId: 'selfie_portrait', toneIdx: 1, aspect: '4:5' },
     { id: 'portrait_urban', label: 'Ambiance Ambre', src: ARTIST_AVATARS[1].url, themeId: 'fashion_beauty', toneIdx: 2, aspect: '1:1' },
     { id: 'portrait_electro', label: 'Prisme Néon', src: ARTIST_AVATARS[2].url, themeId: 'music_discovery', toneIdx: 3, aspect: '4:5' },
-    { id: 'sunset_coast', label: 'Horizon Doré', src: null, themeId: 'travel_hotel', toneIdx: 2, aspect: '4:3' },
-    { id: 'urban_neon', label: 'Nuit Urbaine', src: null, themeId: 'landscape_art', toneIdx: 0, aspect: '4:5' },
-    { id: 'vinyl_session', label: 'Console Mix', src: null, themeId: 'studio_bts', toneIdx: 5, aspect: '1:1' },
-    { id: 'backstage_pass', label: 'Loges & Coulisses', src: null, themeId: 'interview_doc', toneIdx: 3, aspect: '16:9' },
-    { id: 'coffee_day', label: 'Pause Café', src: null, themeId: 'food_coffee', toneIdx: 4, aspect: '4:5' },
+    { id: 'portrait_soul', label: 'Studio Soul', src: ARTIST_AVATARS[3].url, themeId: 'studio_bts', toneIdx: 5, aspect: '1:1' },
+    { id: 'portrait_rap', label: 'Booth Vocal', src: ARTIST_AVATARS[4].url, themeId: 'interview_doc', toneIdx: 0, aspect: '1:1' },
+    { id: 'portrait_indie', label: 'Néon Nocturne', src: ARTIST_AVATARS[5].url, themeId: 'landscape_art', toneIdx: 4, aspect: '1:1' },
   ];
 
   const MEDIA_LOCATION_PRESETS = [
@@ -5132,17 +5156,34 @@
   }
 
   function getDmRelationshipInfo(state, threadId, contact) {
+    if (window.StarzChatEngine && typeof window.StarzChatEngine.ensureCharacterMemory === 'function' && contact && !contact.isLivePlayer && !String(threadId || '').startsWith('room_')) {
+      const mem = window.StarzChatEngine.ensureCharacterMemory(state, contact || threadId);
+      if (mem && mem.relationship) {
+        return {
+          tier: mem.relationship.stage,
+          affinity: Math.round(mem.relationship.score),
+          flirtOpen: Boolean(mem.relationship.flirtOpen),
+          trust: Math.round(mem.relationship.trust || 0),
+          respect: Math.round(mem.relationship.respect || 0),
+        };
+      }
+    }
     const ss = ensureSocialState(state);
     const rel = ss && ss.dmMeta && ss.dmMeta.relations ? ss.dmMeta.relations[threadId] : null;
     if (rel) return rel;
-    if (contact && contact.id === 'contact_manager') return { tier: 'Contact Pro', affinity: 75, flirtOpen: false };
-    if (contact && contact.id === 'contact_kaelen') return { tier: 'Contact Pro', affinity: 45, flirtOpen: false };
-    if (contact && contact.id === 'contact_naya') return { tier: 'Ami', affinity: 55, flirtOpen: false };
-    return { tier: 'Inconnu', affinity: 20, flirtOpen: false };
+    if (contact && contact.id === 'contact_manager') return { tier: 'Collaboration régulière', affinity: 76, flirtOpen: false };
+    if (contact && contact.id === 'contact_gabriel') return { tier: 'Relation cordiale', affinity: 58, flirtOpen: false };
+    if (contact && contact.id === 'contact_kaelen') return { tier: 'Connaissance professionnelle', affinity: 46, flirtOpen: false };
+    if (contact && contact.id === 'contact_naya') return { tier: 'Amitié', affinity: 68, flirtOpen: false };
+    return { tier: 'Connaissance professionnelle', affinity: 28, flirtOpen: false };
   }
 
   function generateContextualDmReply(state, contact, playerMessage) {
     if (!state || !contact) return null;
+    if (window.StarzChatEngine && typeof window.StarzChatEngine.buildContextualReply === 'function') {
+      const built = window.StarzChatEngine.buildContextualReply(state, contact, playerMessage, { ts: Date.now() });
+      return built && built.text ? built.text : null;
+    }
     const ss = ensureSocialState(state);
     const lower = String(playerMessage || '').toLowerCase();
     const rel = getDmRelationshipInfo(state, contact.id, contact);
@@ -5226,6 +5267,9 @@
   }
 
   function formatCurrency(amount) {
+    if (window.StarzI18n && typeof window.StarzI18n.formatCurrency === 'function') {
+      return window.StarzI18n.formatCurrency(amount);
+    }
     return new Intl.NumberFormat('fr-FR', {
       style: 'currency',
       currency: 'EUR',
@@ -5234,20 +5278,42 @@
   }
 
   function formatCompactNumber(num) {
-    const n = Math.round(num || 0);
-    if (n >= 1000000000) return (n / 1000000000).toFixed(2).replace('.', ',') + ' Md';
-    if (n >= 1000000) return (n / 1000000).toFixed(2).replace('.', ',') + ' M';
-    if (n >= 10000) return (n / 1000).toFixed(1).replace('.', ',') + ' k';
-    return new Intl.NumberFormat('fr-FR').format(n);
+    if (window.StarzStats && typeof window.StarzStats.formatCompact === 'function') {
+      return window.StarzStats.formatCompact(num);
+    }
+    const n = Number(num);
+    if (!Number.isFinite(n)) return '0';
+    const sign = n < 0 ? '-' : '';
+    const abs = Math.abs(n);
+    const fmt = (val, suf) => {
+      const r = Math.round(val * 100) / 100;
+      return sign + r.toFixed(2).replace('.', ',').replace(/,?0+$/, '') + ' ' + suf;
+    };
+    if (abs >= 1e12) return fmt(abs / 1e12, 'Bn');
+    if (abs >= 1e9) return fmt(abs / 1e9, 'Md');
+    if (abs >= 1e6) return fmt(abs / 1e6, 'M');
+    if (abs >= 1e3) return fmt(abs / 1e3, 'K');
+    return sign + String(Math.round(abs));
   }
 
   function formatFullNumber(num) {
+    if (window.StarzI18n && typeof window.StarzI18n.formatNumber === 'function') {
+      return window.StarzI18n.formatNumber(num);
+    }
     return new Intl.NumberFormat('fr-FR').format(Math.round(num || 0));
+  }
+
+  function getActiveLocaleTag() {
+    if (window.StarzI18n && typeof window.StarzI18n.getLanguageMeta === 'function') {
+      const m = window.StarzI18n.getLanguageMeta(window.StarzI18n.getLang());
+      if (m && m.bcp47) return m.bcp47;
+    }
+    return 'fr-FR';
   }
 
   function formatGameDate(dayOffset) {
     const d = new Date(BASE_DATE_MS + (dayOffset || 0) * 86400000);
-    const formatted = new Intl.DateTimeFormat('fr-FR', {
+    const formatted = new Intl.DateTimeFormat(getActiveLocaleTag(), {
       weekday: 'long',
       day: 'numeric',
       month: 'long',
@@ -5258,9 +5324,10 @@
 
   function formatAccueilDateLines(dayOffset) {
     const d = new Date(BASE_DATE_MS + (dayOffset || 0) * 86400000);
-    const wd = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' }).format(d);
-    const dayNum = new Intl.DateTimeFormat('fr-FR', { day: 'numeric' }).format(d);
-    const monthYear = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' }).format(d);
+    const loc = getActiveLocaleTag();
+    const wd = new Intl.DateTimeFormat(loc, { weekday: 'long' }).format(d);
+    const dayNum = new Intl.DateTimeFormat(loc, { day: 'numeric' }).format(d);
+    const monthYear = new Intl.DateTimeFormat(loc, { month: 'long', year: 'numeric' }).format(d);
     return {
       top: `${wd.charAt(0).toUpperCase() + wd.slice(1)} ${dayNum}`,
       bottom: monthYear,
@@ -5269,9 +5336,10 @@
 
   function formatAccueilDateSingle(dayOffset) {
     const d = new Date(BASE_DATE_MS + (dayOffset || 0) * 86400000);
-    const dayNum = new Intl.DateTimeFormat('fr-FR', { day: 'numeric' }).format(d);
-    const monthRaw = new Intl.DateTimeFormat('fr-FR', { month: 'long' }).format(d);
-    const yearNum = new Intl.DateTimeFormat('fr-FR', { year: 'numeric' }).format(d);
+    const loc = getActiveLocaleTag();
+    const dayNum = new Intl.DateTimeFormat(loc, { day: 'numeric' }).format(d);
+    const monthRaw = new Intl.DateTimeFormat(loc, { month: 'long' }).format(d);
+    const yearNum = new Intl.DateTimeFormat(loc, { year: 'numeric' }).format(d);
     const monthCap = monthRaw.charAt(0).toUpperCase() + monthRaw.slice(1);
     return `${dayNum} ${monthCap} ${yearNum}`;
   }
@@ -5293,7 +5361,7 @@
 
   function formatShortDate(dayOffset) {
     const d = new Date(BASE_DATE_MS + (dayOffset || 0) * 86400000);
-    return new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' }).format(d);
+    return new Intl.DateTimeFormat(getActiveLocaleTag(), { day: 'numeric', month: 'short' }).format(d);
   }
 
   function formatWeekLabel(weeksActive) {
@@ -5557,6 +5625,7 @@
       igoogle: '<rect width="64" height="64" rx="18" fill="#ffffff"/><circle cx="28" cy="28" r="12" stroke="#4285f4" stroke-width="4.5"/><path d="M37 37L48 48" stroke="#ea4335" stroke-width="4.8" stroke-linecap="round"/><circle cx="28" cy="28" r="4" fill="#fbbc05"/>',
       snapstarz: '<rect width="64" height="64" rx="18" fill="#fffc00"/><path d="M34 12L18 35H31L29 52L46 28H33L34 12Z" fill="#09090b"/>',
       allgpt: '<rect width="64" height="64" rx="18" fill="#0f1115"/><circle cx="32" cy="32" r="16" stroke="#10a37f" stroke-width="3.5"/><path d="M32 20L35.5 28.5L44 32L35.5 35.5L32 44L28.5 35.5L20 32L28.5 28.5L32 20Z" fill="#10a37f"/>',
+      allstage: '<rect width="64" height="64" rx="18" fill="#070d1c"/><path d="M12 44L22 20H42L52 44H12Z" stroke="#38bdf8" stroke-width="3" fill="#0f1b33"/><path d="M18 39H46" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/><path d="M24 20L32 32L40 20" stroke="#a855f7" stroke-width="2.6" stroke-linecap="round"/><circle cx="32" cy="14" r="3" fill="#38bdf8"/>',
     };
     return `<svg width="${px}" height="${px}" viewBox="0 0 64 64" fill="none" style="flex-shrink:0" aria-hidden="true">${defs[appId] || defs.alltify}</svg>`;
   }
@@ -5727,6 +5796,7 @@
         { id: 'n2', dateLabel: 'Lun 30 oct.', title: 'Kaelen domine le Top 50 avec « Chronographe »', detail: 'La barre des 130 000 écoutes hebdomadaires est franchie sur Chartz.', category: 'chart', deltaText: '#1 Global' },
       ],
       chatThreads: {},
+      chatMemory: {},
       finances: [{ id: 'fin_init', week: 1, label: 'Capital de départ (' + originDef.name + ')', category: 'event', amount: originDef.startingCash }],
       notifications: [{ id: 'notif_welcome', week: 1, title: 'Bienvenue dans ALL STARZ', message: 'Tu pars de zéro ! Ouvre Music pour écrire et enregistrer ton premier morceau.', category: 'music', targetTab: 'music', read: false }],
       claimedMissionIds: [],
@@ -5880,68 +5950,125 @@
     return relEntry;
   }
 
-  function recalculateCharts(state) {
-    const prevRanks = {};
-    state.charts.forEach((c) => { prevRanks[c.id] = c.rank; });
-
+  /* Advances NPC rival chart entries strictly ONCE per game week (guarded by lastRivalChartWeek) */
+  function stepRivalChartsWeekly(state, nextWeek) {
+    if (!state || !Array.isArray(state.charts)) return;
+    if (state.lastRivalChartWeek === nextWeek) return;
+    state.lastRivalChartWeek = nextWeek;
+    const ST = window.StarzStats;
+    const maxRivalW = ST ? ST.MAX_RIVAL_WEEKLY_STREAMS : 45000000;
+    const maxRivalT = ST ? ST.MAX_RIVAL_TOTAL_STREAMS : 8000000000;
+    const maxWoc = ST ? ST.MAX_WEEKS_ON_CHART : 260;
     const su = state.socialUniverse;
-    const rivalPool = state.charts
-      .filter((c) => !c.isPlayer && !c.isRemotePlayer)
-      .map((c) => {
-        const rMeta = RIVAL_ARTISTS.find((r) => r.name === c.artistName);
-        const st = rMeta && su && su.artistStates ? su.artistStates[rMeta.handle] : null;
-        const momBias = st ? ((st.momentum || 50) - 50) * 0.0018 : 0;
-        const drift = clamp(0.93 + Math.random() * 0.14 + momBias, 0.78, 1.18);
-        return Object.assign({}, c, {
-          previousRank: c.rank,
-          weeklyStreams: Math.max(2200, Math.round(c.weeklyStreams * drift)),
-          weeksOnChart: c.weeksOnChart + 1,
-        });
+
+    state.charts = state.charts.map((c) => {
+      if (!c || c.isPlayer || c.isRemotePlayer) return c;
+      const rMeta = RIVAL_ARTISTS.find((r) => r.name === c.artistName);
+      const st = rMeta && su && su.artistStates ? su.artistStates[rMeta.handle] : null;
+      const baseFame = st ? Number(st.fame || 50) : (rMeta ? Number(rMeta.fameLevel || 50) : 50);
+      const softCap = Math.min(maxRivalW, Math.max(85000, Math.round(baseFame * 4800 + 60000)));
+      const curW = ST ? ST.sanitizeInt(c.weeklyStreams, maxRivalW, 2500) : Math.max(2500, Math.round(Number(c.weeklyStreams) || 2500));
+      const age = Math.max(1, Math.round(Number(c.weeksOnChart) || 1));
+      const decayBias = curW > softCap * 0.85 ? -0.07 : (age > 24 ? -0.05 : -0.01);
+      const momBias = st ? ((Number(st.momentum || 50) - 50) * 0.0008) : 0;
+      const drift = clamp(0.95 + Math.random() * 0.1 + decayBias + momBias, 0.82, 1.07);
+      const nextWeekly = clamp(Math.round(curW * drift), 2200, maxRivalW);
+      return Object.assign({}, c, {
+        previousRank: c.rank,
+        weeklyStreams: nextWeekly,
+        weeksOnChart: Math.min(maxWoc, age + 1),
       });
+    });
+
+    if (Array.isArray(state.rivalCatalog)) {
+      state.rivalCatalog.forEach((rc) => {
+        if (!rc) return;
+        const rAge = Math.max(1, nextWeek - (Number(rc.releaseWeek) || nextWeek));
+        const curW = ST ? ST.sanitizeInt(rc.weeklyStreams, maxRivalW, 2500) : Math.max(2500, Math.round(Number(rc.weeklyStreams) || 2500));
+        const rcDecay = rAge <= 3 ? 0.98 : (rAge <= 10 ? 0.92 : 0.86);
+        rc.weeklyStreams = clamp(Math.round(curW * rcDecay * (0.94 + Math.random() * 0.12)), 1200, maxRivalW);
+        rc.totalStreams = clamp((ST ? ST.sanitizeInt(rc.totalStreams, maxRivalT, curW) : curW) + rc.weeklyStreams, rc.weeklyStreams, maxRivalT);
+      });
+    }
+  }
+
+  /* PURE & IDEMPOTENT: only computes rankings & positions from current weeklyStreams.
+     NEVER mutates rival streams or increments weeksOnChart! */
+  function recalculateCharts(state) {
+    if (!state || !state.artist) return state;
+    const ST = window.StarzStats;
+    const maxPlayerW = ST ? ST.MAX_SONG_WEEKLY_STREAMS : 65000000;
+    const maxRivalW = ST ? ST.MAX_RIVAL_WEEKLY_STREAMS : 45000000;
+    const maxWoc = ST ? ST.MAX_WEEKS_ON_CHART : 260;
+
+    const prevRanks = {};
+    (Array.isArray(state.charts) ? state.charts : []).forEach((c) => {
+      if (c && c.id) prevRanks[c.id] = c.rank;
+    });
+
+    const rivalMap = new Map();
+    (Array.isArray(state.charts) ? state.charts : []).forEach((c) => {
+      if (!c || c.isPlayer || c.isRemotePlayer || !c.id) return;
+      if (rivalMap.has(c.id)) return;
+      const weekly = ST ? ST.sanitizeInt(c.weeklyStreams, maxRivalW, 2200) : Math.max(2200, Math.round(Number(c.weeklyStreams) || 2200));
+      const woc = clamp(Math.round(Number(c.weeksOnChart) || 1), 1, maxWoc);
+      rivalMap.set(c.id, Object.assign({}, c, {
+        previousRank: c.previousRank !== undefined ? c.previousRank : (prevRanks[c.id] || null),
+        weeklyStreams: weekly,
+        weeksOnChart: woc,
+      }));
+    });
 
     // Merge active rivalCatalog releases not already in charts
-    const existingIds = new Set(rivalPool.map((c) => c.id));
     (state.rivalCatalog || []).forEach((rc) => {
-      if (!rc || rc.weeklyStreams < 2200 || existingIds.has(rc.id)) return;
-      rivalPool.push({
+      if (!rc || !rc.id || rivalMap.has(rc.id)) return;
+      const weekly = ST ? ST.sanitizeInt(rc.weeklyStreams, maxRivalW, 0) : Math.max(0, Math.round(Number(rc.weeklyStreams) || 0));
+      if (weekly < 2200) return;
+      rivalMap.set(rc.id, {
         id: rc.id,
         rank: 0,
         previousRank: prevRanks[rc.id] || null,
         title: rc.title,
         artistName: rc.artistName,
         genre: rc.genre || 'pop',
-        weeklyStreams: rc.weeklyStreams,
+        weeklyStreams: weekly,
         isPlayer: false,
-        weeksOnChart: Math.max(1, state.artist.weeksActive - (rc.releaseWeek || state.artist.weeksActive) + 1),
+        weeksOnChart: clamp(Math.max(1, (state.artist.weeksActive || 1) - (rc.releaseWeek || state.artist.weeksActive || 1) + 1), 1, maxWoc),
         toneIdx: rc.toneIdx || 0,
       });
     });
 
-    const remoteEntries = [];
-    LiveWorldSync.readArtists().forEach((ra) => {
+    const rivalPool = Array.from(rivalMap.values());
+
+    // Sanitize & deduplicate remote multiplayer entries
+    const remoteMap = new Map();
+    LiveWorldSync.readArtists().forEach((rawRa) => {
+      const ra = ST ? ST.sanitizeRemoteArtist(rawRa) : rawRa;
       if (!ra || ra.playerId === state.playerId || !Array.isArray(ra.songs)) return;
       ra.songs.forEach((rs, idx) => {
-        if ((rs.weeklyStreams || 0) < 2500) return;
+        if (!rs || (rs.weeklyStreams || 0) < 2500) return;
         const cid = 'remote_' + ra.playerId + '_' + rs.id;
-        remoteEntries.push({
+        if (remoteMap.has(cid)) return;
+        remoteMap.set(cid, {
           id: cid,
           rank: 0,
           previousRank: prevRanks[cid] || null,
           title: rs.title,
           artistName: ra.stageName,
           genre: rs.genre || ra.genre || 'pop',
-          weeklyStreams: rs.weeklyStreams,
+          weeklyStreams: clamp(Math.round(Number(rs.weeklyStreams) || 0), 0, maxPlayerW),
           isPlayer: false,
           isRemotePlayer: true,
           playerId: ra.playerId,
-          weeksOnChart: 1,
+          weeksOnChart: clamp(Math.max(1, (state.artist.weeksActive || 1) - (rs.releaseWeek || state.artist.weeksActive || 1) + 1), 1, maxWoc),
           toneIdx: (idx + 2) % 6,
         });
       });
     });
+    const remoteEntries = Array.from(remoteMap.values());
 
-    const playerEntries = state.songs
-      .filter((s) => s.released && s.weeklyStreams >= 1800)
+    const playerEntries = (state.songs || [])
+      .filter((s) => s && s.released && (ST ? ST.sanitizeInt(s.weeklyStreams, maxPlayerW, 0) : (s.weeklyStreams || 0)) >= 1800)
       .map((s) => ({
         id: s.id,
         rank: 0,
@@ -5949,9 +6076,9 @@
         title: s.featuringArtist ? s.title + ' (feat. ' + s.featuringArtist + ')' : s.title,
         artistName: state.artist.stageName,
         genre: s.genre,
-        weeklyStreams: s.weeklyStreams,
+        weeklyStreams: ST ? ST.sanitizeInt(s.weeklyStreams, maxPlayerW, 0) : Math.max(0, Math.round(Number(s.weeklyStreams) || 0)),
         isPlayer: true,
-        weeksOnChart: Math.max(1, state.artist.weeksActive - (s.releaseWeek || state.artist.weeksActive) + 1),
+        weeksOnChart: clamp(Math.max(1, (state.artist.weeksActive || 1) - (s.releaseWeek || state.artist.weeksActive || 1) + 1), 1, maxWoc),
         toneIdx: 0,
       }));
 
@@ -5965,9 +6092,10 @@
     const rankMap = {};
     combined.forEach((c) => { if (c.isPlayer) rankMap[c.id] = c.rank; });
 
-    state.songs = state.songs.map((s) => {
+    state.songs = (state.songs || []).map((s) => {
+      if (!s) return s;
       const newRank = rankMap[s.id] || null;
-      const peak = newRank !== null ? (s.peakChartPos !== null ? Math.min(s.peakChartPos, newRank) : newRank) : s.peakChartPos;
+      const peak = newRank !== null ? (s.peakChartPos !== null && s.peakChartPos !== undefined ? Math.min(s.peakChartPos, newRank) : newRank) : s.peakChartPos;
       return Object.assign({}, s, { currentChartPos: newRank, peakChartPos: peak });
     });
     state.charts = combined;
@@ -6016,8 +6144,12 @@
       },
     ];
 
-    LiveWorldSync.readArtists().forEach((ra) => {
-      if (!ra || ra.playerId === state.playerId) return;
+    const ST_LB = window.StarzStats;
+    const seenRemoteIds = new Set();
+    LiveWorldSync.readArtists().forEach((rawRa) => {
+      const ra = ST_LB ? ST_LB.sanitizeRemoteArtist(rawRa) : rawRa;
+      if (!ra || ra.playerId === state.playerId || seenRemoteIds.has(ra.playerId)) return;
+      seenRemoteIds.add(ra.playerId);
       const rtdbFollow = OnlineRTDB.getArtistFollowInfo(ra.playerId, state.playerId);
       list.push({
         id: ra.playerId,
@@ -6401,6 +6533,10 @@
       if (!isUnknown || Math.random() < 0.45) {
         triggerSpontaneousDm(state, { kind: 'release', force: !isUnknown });
       }
+      if (window.StarzChatEngine && typeof window.StarzChatEngine.notifyCareerEvent === 'function') {
+        const relType = song.format === 'album' ? 'release_album' : (song.format === 'ep' ? 'release_ep' : 'release_single');
+        window.StarzChatEngine.notifyCareerEvent(state, { type: relType, title: song.title, key: relType + '|' + song.id }, CHAT_CONTACTS);
+      }
     }
     return { ok: outcome.isSuccess, outcome, msg: `« ${song.title} » publié · ${outcome.label} (${formatCompactNumber(initialWeekly)} écoutes).` };
   }
@@ -6411,27 +6547,33 @@
     if (!song || !promo) return { ok: false, msg: 'Campagne impossible.' };
     if (state.artist.cash < promo.cost) return { ok: false, msg: 'Solde insuffisant.' };
 
-    const dim = Math.max(0.24, 1 - song.promoCount * 0.25);
+    const ST = window.StarzStats;
+    const dim = Math.max(0.2, 1 - (song.promoCount || 0) * 0.25);
     const qualityLift = song.quality >= 65 ? 1 : 0.65;
-    const effMul = 1 + (promo.streamMultiplier - 1) * dim * 0.55 * qualityLift;
-    const boostedWeekly = Math.round(song.weeklyStreams * effMul);
-    const extra = Math.max(80, boostedWeekly - song.weeklyStreams);
-    const popGain = song.quality >= 60 && song.promoCount < 2 ? Math.max(1, Math.round(promo.hypeGain * 0.18 * dim)) : 0;
+    const effMul = 1 + (promo.streamMultiplier - 1) * dim * 0.45 * qualityLift;
+    const res = ST
+      ? ST.applyBoundedWeeklyBoost(song, state.artist, effMul, 0)
+      : { boosted: Math.round(song.weeklyStreams * Math.min(1.5, effMul)), extra: Math.max(0, Math.round(song.weeklyStreams * Math.min(1.5, effMul)) - song.weeklyStreams) };
+    const boostedWeekly = res.boosted;
+    const extra = Math.max(80, res.extra);
+    const popGain = song.quality >= 60 && (song.promoCount || 0) < 2 ? Math.max(1, Math.round(promo.hypeGain * 0.18 * dim)) : 0;
 
     song.weeklyStreams = boostedWeekly;
     song.dailyStreams = Math.round(boostedWeekly / 7);
-    song.totalStreams += extra;
-    song.bestWeekStreams = Math.max(song.bestWeekStreams, boostedWeekly);
+    song.totalStreams = ST ? ST.sanitizeInt((song.totalStreams || 0) + extra, ST.MAX_SONG_TOTAL_STREAMS, 0) : ((song.totalStreams || 0) + extra);
+    song.monthlyStreams = ST ? ST.computeMonthlyStreams(song) : Math.max(song.monthlyStreams || 0, boostedWeekly);
+    song.bestWeekStreams = Math.max(song.bestWeekStreams || 0, boostedWeekly);
+    song.promoApplied = Array.isArray(song.promoApplied) ? song.promoApplied : [];
     song.promoApplied.push(promo.id);
-    song.promoCount += 1;
-    song.viralBoostWeeks = Math.max(song.viralBoostWeeks, 1);
+    song.promoCount = (song.promoCount || 0) + 1;
+    song.viralBoostWeeks = Math.max(song.viralBoostWeeks || 0, 1);
     song.certification = computeCertification(song.totalStreams);
     if (song.lifecyclePhase === 'declin' && song.quality >= 58) song.lifecyclePhase = 'redecouverte';
 
     state.artist.cash -= promo.cost;
     state.artist.totalExpenses += promo.cost;
     if (popGain > 0) applyPopularityDelta(state, popGain);
-    state.artist.totalStreams += extra;
+    state.artist.totalStreams = ST ? ST.sanitizeInt((state.artist.totalStreams || 0) + extra, ST.MAX_ARTIST_TOTAL_STREAMS, 0) : ((state.artist.totalStreams || 0) + extra);
     state.finances = addFinanceEntry(state.finances, { week: state.artist.weeksActive, label: `Promo ${promo.name} (« ${song.title} »)`, category: 'promo', amount: -promo.cost });
     recalculateCharts(state);
     return { ok: true, msg: `Promo diffusée (+${formatCompactNumber(extra)} écoutes${popGain === 0 ? ', visibilité accrue sans impact célébrité' : ''}).` };
@@ -6442,28 +6584,34 @@
     const promo = PROMO_CAMPAIGNS.find((p) => p.id === promoId) || PROMO_CAMPAIGNS[0];
     if (!proj || !promo) return { ok: false, msg: 'Campagne projet indisponible.' };
     if (state.artist.cash < promo.cost) return { ok: false, msg: 'Solde insuffisant (' + formatCurrency(promo.cost) + ' requis).' };
-    const tracks = state.songs.filter((s) => proj.trackIds.includes(s.id));
-    if (tracks.length === 0) return { ok: false, msg: 'Aucun morceau associé à ce projet.' };
+    const tracks = state.songs.filter((s) => proj.trackIds.includes(s.id) && s.released);
+    if (tracks.length === 0) return { ok: false, msg: 'Aucun morceau sorti associé à ce projet.' };
 
+    const ST = window.StarzStats;
     let totalExtra = 0;
     tracks.forEach((s) => {
-      const boosted = Math.round(Math.max(180, s.weeklyStreams) * (1 + (promo.streamMultiplier - 1) * 0.34));
-      const extra = Math.max(50, boosted - s.weeklyStreams);
-      s.weeklyStreams = boosted;
-      s.dailyStreams = Math.round(boosted / 7);
-      s.totalStreams += extra;
-      s.bestWeekStreams = Math.max(s.bestWeekStreams, boosted);
-      s.viralBoostWeeks = Math.max(s.viralBoostWeeks, 1);
+      const mul = 1 + (promo.streamMultiplier - 1) * 0.28;
+      const res = ST
+        ? ST.applyBoundedWeeklyBoost(s, state.artist, mul, 0)
+        : { boosted: Math.round(Math.max(180, s.weeklyStreams) * Math.min(1.4, mul)), extra: Math.max(0, Math.round(Math.max(180, s.weeklyStreams) * Math.min(1.4, mul)) - s.weeklyStreams) };
+      const extra = Math.max(50, res.extra);
+      s.weeklyStreams = res.boosted;
+      s.dailyStreams = Math.round(res.boosted / 7);
+      s.totalStreams = ST ? ST.sanitizeInt((s.totalStreams || 0) + extra, ST.MAX_SONG_TOTAL_STREAMS, 0) : ((s.totalStreams || 0) + extra);
+      s.monthlyStreams = ST ? ST.computeMonthlyStreams(s) : Math.max(s.monthlyStreams || 0, res.boosted);
+      s.bestWeekStreams = Math.max(s.bestWeekStreams || 0, res.boosted);
+      s.viralBoostWeeks = Math.max(s.viralBoostWeeks || 0, 1);
       s.certification = computeCertification(s.totalStreams);
       totalExtra += extra;
     });
 
-    proj.totalStreams += totalExtra;
+    proj.totalStreams = tracks.reduce((sum, t) => sum + (t.totalStreams || 0), 0);
+    proj.weeklyStreams = tracks.reduce((sum, t) => sum + (t.weeklyStreams || 0), 0);
     proj.certification = computeCertification(proj.totalStreams);
     state.artist.cash -= promo.cost;
     state.artist.totalExpenses += promo.cost;
     if ((proj.quality || 60) >= 65) applyPopularityDelta(state, 1);
-    state.artist.totalStreams += totalExtra;
+    state.artist.totalStreams = ST ? ST.sanitizeInt((state.artist.totalStreams || 0) + totalExtra, ST.MAX_ARTIST_TOTAL_STREAMS, 0) : ((state.artist.totalStreams || 0) + totalExtra);
     state.finances = addFinanceEntry(state.finances, { week: state.artist.weeksActive, label: `Promo projet « ${proj.title} »`, category: 'promo', amount: -promo.cost });
     recalculateCharts(state);
     return { ok: true, msg: `Campagne « ${proj.title} » lancée (+${formatCompactNumber(totalExtra)} écoutes).` };
@@ -6477,8 +6625,12 @@
     if (state.artist.cash < clip.cost) return { ok: false, msg: 'Budget insuffisant.' };
     if (state.artist.energy < clip.energyCost) return { ok: false, msg: 'Énergie insuffisante.' };
 
-    const boostedWeekly = Math.round(song.weeklyStreams * clip.streamMultiplier);
-    const extra = Math.max(250, boostedWeekly - song.weeklyStreams);
+    const ST = window.StarzStats;
+    const res = ST
+      ? ST.applyBoundedWeeklyBoost(song, state.artist, Math.min(1.65, clip.streamMultiplier), 0)
+      : { boosted: Math.round(song.weeklyStreams * Math.min(1.65, clip.streamMultiplier)), extra: Math.max(0, Math.round(song.weeklyStreams * Math.min(1.65, clip.streamMultiplier)) - song.weeklyStreams) };
+    const boostedWeekly = res.boosted;
+    const extra = Math.max(250, res.extra);
     const fansGained = Math.round(extra * 0.032);
     const views = Math.round(extra * 1.45 + 600);
 
@@ -6486,8 +6638,9 @@
     song.clipStyle = clip.name;
     song.weeklyStreams = boostedWeekly;
     song.dailyStreams = Math.round(boostedWeekly / 7);
-    song.totalStreams += extra;
-    song.bestWeekStreams = Math.max(song.bestWeekStreams, boostedWeekly);
+    song.totalStreams = ST ? ST.sanitizeInt((song.totalStreams || 0) + extra, ST.MAX_SONG_TOTAL_STREAMS, 0) : ((song.totalStreams || 0) + extra);
+    song.monthlyStreams = ST ? ST.computeMonthlyStreams(song) : Math.max(song.monthlyStreams || 0, boostedWeekly);
+    song.bestWeekStreams = Math.max(song.bestWeekStreams || 0, boostedWeekly);
     song.viralBoostWeeks = 2;
     song.certification = computeCertification(song.totalStreams);
     song.lifecyclePhase = song.lifecyclePhase === 'declin' ? 'redecouverte' : 'croissance';
@@ -9080,6 +9233,9 @@
           if (ssTour.aiPosts.length > 140) ssTour.aiPosts = ssTour.aiPosts.slice(0, 140);
         }
         if (Math.random() < 0.45) triggerSpontaneousDm(state, { kind: 'concert', force: false });
+        if (window.StarzChatEngine && typeof window.StarzChatEngine.notifyCareerEvent === 'function') {
+          window.StarzChatEngine.notifyCareerEvent(state, { type: 'concert_played', title: venue.city, key: 'concert|' + venue.id + '|' + state.artist.dayOffset }, CHAT_CONTACTS);
+        }
       }
     }
 
@@ -9273,16 +9429,26 @@
   ];
 
   function maybeTriggerRandomEvent(state) {
+    if (!state.eventSettings || typeof state.eventSettings !== 'object') {
+      state.eventSettings = { enabled: true, monthlyChance: 0.28 };
+    }
+    if (!state.eventSettings.enabled) return null;
+    const rawChance = Number(state.eventSettings.monthlyChance);
+    const monthlyChance = Number.isFinite(rawChance) ? Math.max(0, Math.min(0.6, rawChance)) : 0.28;
+    const curMonth = Math.floor(Math.max(1, Number(state.artist && state.artist.weeksActive) || 1) / 4);
+    if (state.lastMonthlyEventMonth === curMonth) return null;
     const weeksSince = state.artist.weeksActive - state.lastEventWeek;
     if (weeksSince < 2) return null;
-    const chance = weeksSince >= 4 ? 0.85 : weeksSince === 3 ? 0.55 : 0.35;
-    if (Math.random() > chance) return null;
+    // Per-week probability calibrated so a 4-week month yields ~monthlyChance (default 28%)
+    const weeklyChance = 1 - Math.pow(1 - monthlyChance, 0.25);
+    if (Math.random() > weeklyChance) return null;
 
     const eligible = EVENT_TEMPLATES.filter((t) => {
       const blockedUntil = state.cooldownEventTemplates[t.id] || 0;
       return state.artist.weeksActive >= blockedUntil && t.isEligible(state);
     });
     if (!eligible.length) return null;
+    state.lastMonthlyEventMonth = curMonth;
     const tpl = eligible[Math.floor(Math.random() * eligible.length)];
     return tpl.build(state);
   }
@@ -9350,18 +9516,24 @@
       return state;
     }
 
+    const ST = window.StarzStats;
     const label = LABEL_OFFERS.find((l) => l.id === state.artist.labelId) || LABEL_OFFERS[0];
     const fm = ensureFanManager(state);
     const loyalty = fm ? (fm.loyalty || 55) : 55;
     let dayStreams = 0;
     state.songs.forEach((s) => {
       if (!s.released) return;
-      const tiktokDayMul = 1 + Math.min(0.45, Number(s.tiktokVirality || 0) / 180);
-      const ds = Math.max(12, Math.round((s.weeklyStreams / 7) * tiktokDayMul * (0.88 + Math.random() * 0.24)));
+      const safeWeekly = ST ? ST.sanitizeInt(s.weeklyStreams, ST.MAX_SONG_WEEKLY_STREAMS, 75) : Math.max(75, Math.round(Number(s.weeklyStreams) || 75));
+      const tiktokDayMul = 1 + Math.min(0.25, Number(s.tiktokVirality || 0) / 360);
+      const rawDs = Math.max(12, Math.round((safeWeekly / 7) * tiktokDayMul * (0.9 + Math.random() * 0.2)));
+      const ds = ST ? ST.sanitizeInt(rawDs, ST.MAX_SONG_DAILY_STREAMS, 12) : rawDs;
       dayStreams += ds;
       s.dailyStreams = ds;
-      s.totalStreams += ds;
-      s.revenueEarned += ds * 0.0034 * label.royaltyRate;
+      /* Track intra-week accumulation so Day 7 reconciles cleanly without 13/7 double-counting */
+      s.currentWeekAccum = (Number(s.currentWeekAccum) || 0) + ds;
+      s.totalStreams = ST ? ST.sanitizeInt((s.totalStreams || 0) + ds, ST.MAX_SONG_TOTAL_STREAMS, 0) : ((s.totalStreams || 0) + ds);
+      s.monthlyStreams = ST ? Math.min(ST.MAX_SONG_MONTHLY_STREAMS, Math.max(ST.computeMonthlyStreams(s), s.currentWeekAccum)) : ((s.monthlyStreams || 0) + ds);
+      s.revenueEarned = (Number(s.revenueEarned) || 0) + ds * 0.0034 * label.royaltyRate;
       s.certification = computeCertification(s.totalStreams);
       if ((s.tiktokVirality || 0) > 0) s.tiktokVirality = Math.max(0, s.tiktokVirality - 2);
     });
@@ -9388,9 +9560,9 @@
     state.artist.totalRevenue += dayRev;
     state.artist.energy = clamp(state.artist.energy + 12, 0, state.artist.maxEnergy);
     state.artist.inspiration = clamp(toFiniteNum(state.artist.inspiration, 82) + 4, 0, 100);
-    state.artist.fans = Math.max(0, (state.artist.fans || 0) + rawFansDelta);
-    state.artist.monthlyListeners = Math.max(0, Math.round(state.artist.fans * 1.2 + dayStreams * 2.1));
-    state.artist.totalStreams += dayStreams;
+    state.artist.fans = ST ? ST.sanitizeInt(Math.max(0, (state.artist.fans || 0) + rawFansDelta), ST.MAX_ARTIST_FANS, 0) : Math.max(0, (state.artist.fans || 0) + rawFansDelta);
+    state.artist.monthlyListeners = ST ? ST.sanitizeInt(Math.round(state.artist.fans * 1.2 + dayStreams * 2.1), ST.MAX_ARTIST_FANS, 0) : Math.max(0, Math.round(state.artist.fans * 1.2 + dayStreams * 2.1));
+    state.artist.totalStreams = ST ? ST.sanitizeInt((state.artist.totalStreams || 0) + dayStreams, ST.MAX_ARTIST_TOTAL_STREAMS, 0) : ((state.artist.totalStreams || 0) + dayStreams);
 
     recordFanSnapshot(state, rawFansDelta, dayStreams > 0 ? 'Streams Alltify' : (rawFansDelta < 0 ? 'Érosion naturelle' : 'Journée calme'));
     const dueMsgs = processDueScheduledReleases(state);
@@ -9433,10 +9605,14 @@
     refreshTourPresales(state);
     recalculateCharts(state);
     evolveSocialUniverseStep(state, 1, false, Date.now());
+    if (window.StarzChatEngine && typeof window.StarzChatEngine.tickDailyInitiatives === 'function') {
+      window.StarzChatEngine.tickDailyInitiatives(state, CHAT_CONTACTS);
+    }
     return state;
   }
 
   function advanceSingleWeek(state) {
+    const ST = window.StarzStats;
     const nextWeek = state.artist.weeksActive + 1;
     const nextDay = state.artist.dayOffset + 7;
     const label = LABEL_OFFERS.find((l) => l.id === state.artist.labelId) || LABEL_OFFERS[0];
@@ -9447,49 +9623,59 @@
     const curPop = getArtistPopularity(state.artist);
 
     let weekStreamsTotal = 0;
+    let deltaStreamsTotal = 0;
     const newCerts = [];
 
     state.songs.forEach((song) => {
       if (!song.released) return;
-      const age = Math.max(0, nextWeek - (song.releaseWeek || nextWeek));
-      const outcomeBonus = song.releaseOutcome && song.releaseOutcome.includes('international')
-        ? 1.06
-        : song.releaseOutcome && song.releaseOutcome.includes('Échec')
-        ? 0.72
-        : 1.0;
-      const decayRate = (age <= 2 ? 1.01 : age <= 5 ? 0.9 : age <= 8 ? 0.8 : 0.7) * outcomeBonus;
-      const popLift = 1 + curPop / 520;
-      const viralMul = song.viralBoostWeeks > 0 ? 1.24 : 1.0;
-      const tiktokMul = 1 + Math.min(0.55, Number(song.tiktokVirality || 0) / 140);
       const playlists = getEligiblePlaylistsForSong(song, state);
-      const playlistMul = playlists.length > 0 ? Math.max.apply(null, playlists.map((p) => p.boost)) : 1.0;
+      const nextWeekly = ST
+        ? ST.computeNextSongWeek(song, state, curPop, playlists)
+        : Math.max(75, Math.min(65000000, Math.round((song.weeklyStreams || 75) * 0.92)));
 
-      const nextWeekly = Math.max(75, Math.round(song.weeklyStreams * decayRate * popLift * viralMul * tiktokMul * playlistMul * (0.92 + Math.random() * 0.16)));
+      /* Eliminate Day-7 double counting:
+         If days 1..6 already added currentWeekAccum to totalStreams, only add the remaining delta. */
+      const accum = Math.max(0, Math.round(Number(song.currentWeekAccum) || 0));
+      const effectiveWeekly = accum > 0 ? Math.max(nextWeekly, accum) : nextWeekly;
+      const addToTotal = accum > 0 ? Math.max(0, nextWeekly - accum) : nextWeekly;
       const prevCert = song.certification;
-      song.totalStreams += nextWeekly;
+
+      song.totalStreams = ST
+        ? ST.sanitizeInt((song.totalStreams || 0) + addToTotal, ST.MAX_SONG_TOTAL_STREAMS, 0)
+        : ((song.totalStreams || 0) + addToTotal);
       song.weeklyStreams = nextWeekly;
       song.dailyStreams = Math.round(nextWeekly / 7);
-      song.streamHistory = song.streamHistory.concat([nextWeekly]).slice(-12);
-      song.bestWeekStreams = Math.max(song.bestWeekStreams, nextWeekly);
-      song.revenueEarned += nextWeekly * 0.0034 * label.royaltyRate * (hasManager ? 1.1 : 1);
+      song.currentWeekAccum = 0;
+      const hist = Array.isArray(song.streamHistory) ? song.streamHistory : [];
+      song.streamHistory = hist.concat([effectiveWeekly]).slice(-12);
+      song.monthlyStreams = ST ? ST.computeMonthlyStreams(song) : song.streamHistory.slice(-4).reduce((acc, v) => acc + v, 0);
+      song.bestWeekStreams = Math.max(song.bestWeekStreams || 0, effectiveWeekly);
+      song.revenueEarned = (Number(song.revenueEarned) || 0) + addToTotal * 0.0034 * label.royaltyRate * (hasManager ? 1.1 : 1);
       song.certification = computeCertification(song.totalStreams);
-      song.viralBoostWeeks = Math.max(0, song.viralBoostWeeks - 1);
+      song.viralBoostWeeks = Math.max(0, (song.viralBoostWeeks || 0) - 1);
       if ((song.tiktokVirality || 0) > 0) song.tiktokVirality = Math.max(0, song.tiktokVirality - 8);
       if (song.certification !== 'none' && song.certification !== prevCert) {
         newCerts.push({ title: song.title, level: song.certification });
       }
+      const age = Math.max(0, nextWeek - (song.releaseWeek || nextWeek));
       if (song.viralBoostWeeks > 0 && age > 3) song.lifecyclePhase = 'redecouverte';
       else if (nextWeekly >= song.bestWeekStreams * 0.9) song.lifecyclePhase = 'pic';
       else if (age > 5) song.lifecyclePhase = 'declin';
       else song.lifecyclePhase = 'stabilisation';
 
-      weekStreamsTotal += nextWeekly;
+      weekStreamsTotal += effectiveWeekly;
+      deltaStreamsTotal += addToTotal;
     });
 
+    /* Advance NPC rival charts strictly ONCE per game week */
+    stepRivalChartsWeekly(state, nextWeek);
+    state.lastSimulatedWeek = nextWeek;
+
     state.projects.forEach((proj) => {
-      const tracks = state.songs.filter((s) => s.projectId === proj.id);
-      proj.totalStreams = tracks.reduce((s, t) => s + t.totalStreams, 0);
-      proj.revenueEarned = tracks.reduce((s, t) => s + t.revenueEarned, 0);
+      const tracks = state.songs.filter((s) => s.released && (s.projectId === proj.id || (Array.isArray(proj.trackIds) && proj.trackIds.includes(s.id))));
+      proj.totalStreams = tracks.reduce((s, t) => s + (t.totalStreams || 0), 0);
+      proj.weeklyStreams = tracks.reduce((s, t) => s + (t.weeklyStreams || 0), 0);
+      proj.revenueEarned = tracks.reduce((s, t) => s + (t.revenueEarned || 0), 0);
       proj.certification = computeCertification(proj.totalStreams);
     });
 
@@ -9500,7 +9686,7 @@
       }
     });
 
-    const streamingRevenueRaw = Math.round(weekStreamsTotal * 0.0034 * label.royaltyRate * (hasManager ? 1.1 : 1));
+    const streamingRevenueRaw = Math.round(deltaStreamsTotal * 0.0034 * label.royaltyRate * (hasManager ? 1.1 : 1));
     const weekSplit = streamingRevenueRaw >= 10 ? remitOnlineLabelRoyalty(state, streamingRevenueRaw, 'Streams hebdomadaires') : { cut: 0, netAmount: streamingRevenueRaw };
     const streamingRevenue = weekSplit.netAmount;
     let merchRevenue = 0;
@@ -9521,8 +9707,8 @@
     // Retention-weighted fan delta: can grow, stagnate, or shrink
     const weeksQuiet = Math.max(0, nextWeek - (state.artist.lastReleaseWeek || 0));
     const fanRetentionFactor = (loyalty - 45) / 100;
-    const rawFansDelta = weekStreamsTotal > 0
-      ? Math.round(weekStreamsTotal * (0.01 + Math.max(0, fanRetentionFactor) * 0.015) + curPop * 0.9 - (weeksQuiet > 4 ? (state.artist.fans || 0) * 0.015 : 0))
+    const rawFansDelta = deltaStreamsTotal > 0
+      ? Math.round(deltaStreamsTotal * (0.01 + Math.max(0, fanRetentionFactor) * 0.015) + curPop * 0.9 - (weeksQuiet > 4 ? (state.artist.fans || 0) * 0.015 : 0))
       : (state.artist.fans > 0 ? -Math.max(1, Math.round(state.artist.fans * 0.02)) : 0);
 
     // Popularity can rise via sustained hit momentum, stagnate, or decline due to inactivity
@@ -9545,9 +9731,9 @@
     state.artist.inspiration = clamp(toFiniteNum(state.artist.inspiration, 82) + 12, 0, 100);
     applyPopularityDelta(state, popWeeklyDelta);
     state.artist.fame = clamp((state.artist.fame || 0) + fameWeeklyDelta, 0, 100);
-    state.artist.fans = Math.max(0, (state.artist.fans || 0) + rawFansDelta);
-    state.artist.monthlyListeners = Math.max(0, Math.round(state.artist.fans * 1.25 + weekStreamsTotal * 0.35));
-    state.artist.totalStreams += weekStreamsTotal;
+    state.artist.fans = ST ? ST.sanitizeInt(Math.max(0, (state.artist.fans || 0) + rawFansDelta), ST.MAX_ARTIST_FANS, 0) : Math.max(0, (state.artist.fans || 0) + rawFansDelta);
+    state.artist.monthlyListeners = ST ? ST.sanitizeInt(Math.round(state.artist.fans * 1.25 + weekStreamsTotal * 0.35), ST.MAX_ARTIST_FANS, 0) : Math.max(0, Math.round(state.artist.fans * 1.25 + weekStreamsTotal * 0.35));
+    state.artist.totalStreams = ST ? ST.sanitizeInt((state.artist.totalStreams || 0) + deltaStreamsTotal, ST.MAX_ARTIST_TOTAL_STREAMS, 0) : ((state.artist.totalStreams || 0) + deltaStreamsTotal);
 
     if (streamingRevenue > 0) {
       state.finances = addFinanceEntry(state.finances, { week: nextWeek, label: `Revenus Alltify (${formatCompactNumber(weekStreamsTotal)} écoutes)`, category: 'streaming', amount: streamingRevenue });
@@ -9617,6 +9803,9 @@
     };
     refreshTourPresales(state);
     evolveSocialUniverseStep(state, 2, false, Date.now());
+    if (window.StarzChatEngine && typeof window.StarzChatEngine.tickDailyInitiatives === 'function') {
+      window.StarzChatEngine.tickDailyInitiatives(state, CHAT_CONTACTS);
+    }
     return state;
   }
 
@@ -10779,6 +10968,13 @@
 
     const parsed = Object.assign({}, unwrapped);
     const prevVersion = toFiniteNum(parsed.version, 0);
+    let preStatsBackupKey = null;
+    if (window.StarzStats && typeof window.StarzStats.detectAnomalies === 'function') {
+      const preIssues = window.StarzStats.detectAnomalies(unwrapped);
+      if (preIssues.length > 0) {
+        preStatsBackupKey = window.StarzStats.createBackupSnapshot(unwrapped, 'pre_migration:' + preIssues.length);
+      }
+    }
 
     if (!parsed.playerId || typeof parsed.playerId !== 'string') {
       parsed.playerId = LiveWorldSync.generatePlayerId();
@@ -10979,6 +11175,7 @@
     }
     if (!Array.isArray(parsed.streamNews)) parsed.streamNews = [];
     if (!parsed.chatThreads || typeof parsed.chatThreads !== 'object') parsed.chatThreads = {};
+    if (!parsed.chatMemory || typeof parsed.chatMemory !== 'object') parsed.chatMemory = {};
     if (!Array.isArray(parsed.finances)) parsed.finances = [];
     if (!Array.isArray(parsed.notifications)) parsed.notifications = [];
     if (!Array.isArray(parsed.claimedMissionIds)) parsed.claimedMissionIds = [];
@@ -11048,6 +11245,19 @@
     }
     if (window.StarzEmpireEngine) {
       window.StarzEmpireEngine.ensureEmpireState(parsed);
+    }
+    if (!parsed.eventSettings || typeof parsed.eventSettings !== 'object') {
+      parsed.eventSettings = { enabled: true, monthlyChance: 0.28 };
+    }
+    if (window.StarzSeasons && typeof window.StarzSeasons.ensureSeasonState === 'function') {
+      window.StarzSeasons.ensureSeasonState(parsed);
+    }
+
+    if (window.StarzStats && typeof window.StarzStats.auditAndRepairState === 'function') {
+      window.StarzStats.auditAndRepairState(parsed, { computeCertification, skipBackup: !!preStatsBackupKey });
+      if (preStatsBackupKey && parsed._statsMigrationReport && !parsed._statsMigrationReport.backupKey) {
+        parsed._statsMigrationReport.backupKey = preStatsBackupKey;
+      }
     }
 
     if (prevVersion < SAVE_VERSION) {
@@ -11152,6 +11362,9 @@
     if (fresh.length > 0) {
       markCertsSeen(fresh.map((f) => f.key));
       ui.revealCert = fresh[0];
+      if (window.StarzChatEngine && typeof window.StarzChatEngine.notifyCareerEvent === 'function') {
+        window.StarzChatEngine.notifyCareerEvent(gameState, { type: 'certification', title: fresh[0].title, key: 'cert|' + fresh[0].key }, CHAT_CONTACTS);
+      }
     }
   }
 
@@ -11493,7 +11706,7 @@
 
           <div class="accueil-cash-month-wrap">
             <button type="button" class="glass accueil-cash-card btn-interactive" data-action="quick-nav-app" data-app="allbank" title="Ouvrir AllBank & Finances">
-              <span class="accueil-cash-value mono">${escapeHtml(formatCurrency(a.cash))}</span>
+              <span class="accueil-cash-value mono" data-counter-key="artist.cash" data-counter-value="${Math.round(Number(a.cash || 0))}" data-counter-format="currency">${escapeHtml(formatCurrency(a.cash))}</span>
             </button>
             <button type="button" class="day-week-btn accueil-month-pill btn-interactive" data-action="advance-month" title="Avancer d'un mois">Mois</button>
           </div>
@@ -11548,17 +11761,17 @@
 
           <div class="accueil-kpi-stack">
             <button type="button" class="glass accueil-kpi-card btn-interactive" data-action="open-fan-modal" title="Gérer la fanbase (${formatFullNumber(a.fans)} fans)">
-              <span class="accueil-kpi-value mono">${escapeHtml(formatCompactNumber(a.fans))}</span>
+              <span class="accueil-kpi-value mono" data-counter-key="artist.fans" data-counter-value="${Math.round(Number(a.fans || 0))}" data-counter-format="compact">${escapeHtml(formatCompactNumber(a.fans))}</span>
               <span class="accueil-kpi-label">Fans</span>
             </button>
 
             <button type="button" class="glass accueil-kpi-card btn-interactive" data-action="quick-nav-app" data-app="alltify" title="Ouvrir Alltify (${formatFullNumber(a.monthlyListeners)} auditeurs)">
-              <span class="accueil-kpi-value mono">${escapeHtml(formatCompactNumber(a.monthlyListeners))}</span>
+              <span class="accueil-kpi-value mono" data-counter-key="artist.listeners" data-counter-value="${Math.round(Number(a.monthlyListeners || 0))}" data-counter-format="compact">${escapeHtml(formatCompactNumber(a.monthlyListeners))}</span>
               <span class="accueil-kpi-label">Auditeurs</span>
             </button>
 
             <button type="button" class="glass accueil-kpi-card btn-interactive" data-action="quick-nav-app" data-app="allgram" title="Ouvrir AllGram (${formatFullNumber(subCount)} abonnés)">
-              <span class="accueil-kpi-value mono">${escapeHtml(formatCompactNumber(subCount))}</span>
+              <span class="accueil-kpi-value mono" data-counter-key="artist.followers" data-counter-value="${Math.round(Number(subCount || 0))}" data-counter-format="compact">${escapeHtml(formatCompactNumber(subCount))}</span>
               <span class="accueil-kpi-label">${subCount > 1 ? 'Abonnés' : 'Abonné'}</span>
             </button>
           </div>
@@ -12127,10 +12340,16 @@
               <input id="sd-subgenre" class="input-field studio-draft-inp" data-field="subGenre" type="text" maxlength="36" value="${escapeHtml(draft.subGenre || '')}" placeholder="Ex : Electro-Pop nocturne, Cloud Rap" />
             </div>
             <div>
-              <label class="field-label" for="sd-lang">Langue</label>
-              <select id="sd-lang" class="select-field studio-draft-sel" data-field="language">
-                ${['Français', 'Anglais', 'Français / Anglais', 'Espagnol', 'Instrumentale'].map((l) => `<option value="${l}" ${draft.language === l ? 'selected' : ''}>${l}</option>`).join('')}
-              </select>
+              <label class="field-label" for="sd-dur-min">Durée (MM:SS)</label>
+              <div style="display:flex;gap:6px;align-items:center">
+                <select id="sd-dur-min" class="select-field studio-draft-sel mono" data-field="durationMin" aria-label="Minutes">
+                  ${[1,2,3,4,5,6,7,8,9,10].map((m) => `<option value="${m}" ${Math.floor((Number(draft.durationSec) || 195) / 60) === m ? 'selected' : ''}>${String(m).padStart(2, '0')} min</option>`).join('')}
+                </select>
+                <span class="mono" style="font-weight:700">:</span>
+                <select id="sd-dur-sec" class="select-field studio-draft-sel mono" data-field="durationSecPart" aria-label="Secondes">
+                  ${Array.from({ length: 60 }, (_, s) => `<option value="${s}" ${((Number(draft.durationSec) || 195) % 60) === s ? 'selected' : ''}>${String(s).padStart(2, '0')} s</option>`).join('')}
+                </select>
+              </div>
             </div>
             <div>
               <label class="field-label" for="sd-mood">Ambiance</label>
@@ -22890,7 +23109,7 @@
             </div>
             <div>
               <div class="text-xs" style="opacity:0.75">Solde disponible</div>
-              <div class="mono font-extrabold" style="font-size:28px">${formatCurrency(a.cash)}</div>
+              <div class="mono font-extrabold" style="font-size:28px" data-counter-key="artist.cash" data-counter-value="${Math.round(Number(a.cash || 0))}" data-counter-format="currency">${formatCurrency(a.cash)}</div>
             </div>
             <div class="flex-between">
               <span class="text-xs mono" style="opacity:0.8">•••• •••• •••• 8042 · ${escapeHtml(a.stageName.toUpperCase())}</span>
@@ -22901,7 +23120,7 @@
           <div class="glass-subtle card-pad flex-between flex-wrap">
             <div>
               <div class="text-xs font-extrabold text-sky">COFFRE ÉPARGNE TOURNÉE</div>
-              <div class="mono font-extrabold" style="font-size:18px">${formatCurrency(vault)}</div>
+              <div class="mono font-extrabold" style="font-size:18px" data-counter-key="artist.vault" data-counter-value="${Math.round(Number(vault || 0))}" data-counter-format="currency">${formatCurrency(vault)}</div>
             </div>
             <div class="flex-row">
               <button type="button" class="btn btn-sm btn-primary btn-interactive" data-action="allbank-vault-deposit">+500 € Coffre</button>
@@ -22973,7 +23192,7 @@
                   <div>
                     <div class="text-xs font-bold text-sky">${escapeHtml(formatShortDate(d.dayOffset))} · ${escapeHtml(d.city)}</div>
                     <div class="text-sm font-extrabold">${escapeHtml(d.venueName)}</div>
-                    <div class="text-xs mono text-muted">${formatFullNumber(d.ticketsSold || d.presoldTickets || 0)}/${formatFullNumber(d.capacity)} billets prévendus · ${d.ticketPrice} €</div>
+                    <div class="text-xs mono text-muted"><span data-counter-key="ticket.sold.${escapeHtml(d.id)}" data-counter-value="${Math.round(Number(d.ticketsSold || d.presoldTickets || 0))}" data-counter-format="full">${formatFullNumber(d.ticketsSold || d.presoldTickets || 0)}</span>/${formatFullNumber(d.capacity)} billets prévendus · ${d.ticketPrice} €</div>
                   </div>
                   <button type="button" class="btn btn-sm btn-emerald btn-interactive" data-action="tour-play-date" data-id="${d.id}">Jouer</button>
                 </div>
@@ -23147,6 +23366,7 @@
     { id: 'allradio', name: 'AllRadio', cat: 'music' },
     { id: 'allcharts', name: 'AllCharts', cat: 'music' },
     { id: 'allzam', name: 'AllZam', cat: 'music' },
+    { id: 'allstage', name: 'All Stage', cat: 'music' },
     { id: 'tours', name: 'All Ticket', cat: 'career' },
     { id: 'allbank', name: 'AllBank', cat: 'career' },
     { id: 'allshop', name: 'AllShop', cat: 'career' },
@@ -23227,7 +23447,7 @@
       'allwhats', 'allzam', 'allgenius', 'alltwitch', 'allcord',
       'allmaps', 'allbank', 'alltickets', 'allnotes', 'allshop',
       'allcharts', 'alldeals', 'allradio', 'allawards',
-      'allindustry', 'starzbrands', 'allforbes', 'igoogle', 'snapstarz', 'allgpt',
+      'allindustry', 'starzbrands', 'allforbes', 'igoogle', 'snapstarz', 'allgpt', 'allstage',
     ];
 
     if (sub === 'home' || (!validUtilitySubs.includes(sub) && !validImmersiveSubs.includes(sub))) {
@@ -23277,6 +23497,7 @@
     if (window.StarzAppsA && window.StarzAppsA.IDS.includes(sub)) return window.StarzAppsA.render(sub, getStudioBridge(), gameState, ui);
     if (window.StarzAppsB && window.StarzAppsB.IDS.includes(sub)) return window.StarzAppsB.render(sub, getStudioBridge(), gameState, ui);
     if (window.StarzAppsSnap && window.StarzAppsSnap.IDS.includes(sub)) return window.StarzAppsSnap.render(sub, getStudioBridge(), gameState, ui);
+    if (window.StarzStageUI && window.StarzStageUI.IDS.includes(sub)) return window.StarzStageUI.render(sub, getStudioBridge(), gameState, ui);
 
     const utilityTitles = {
       tours: 'All Ticket',
@@ -23863,6 +24084,12 @@
     const isSharedRoom = contact.id === 'room_global' || contact.id === 'room_collab' || contact.isLivePlayer;
     const relInfo = getDmRelationshipInfo(gameState, contact.id, contact);
     const isPending = contact.status === 'pending';
+    const chatEngine = window.StarzChatEngine;
+    const charMem = (!isSharedRoom && chatEngine) ? chatEngine.ensureCharacterMemory(gameState, contact) : null;
+    const charStatus = (!isSharedRoom && chatEngine) ? chatEngine.getCharacterStatus(gameState, contact) : '';
+    const hasPendingReply = Boolean(charMem && charMem.pendingReply);
+    const statusDotCls = charStatus === 'En studio' ? 'is-studio' : (charStatus === 'Occupé' ? 'is-busy' : '');
+    const quickChips = chatEngine ? chatEngine.getSmartSuggestions(gameState, contact, msgs) : ['Conseil carrière ?', 'Parler d’un feat', 'Bilan streams & charts'];
 
     return `
       <div class="page-stack">
@@ -23870,9 +24097,9 @@
           <button type="button" class="btn btn-sm btn-subtle btn-interactive" data-action="chat-back-inbox">${svgIcon('back', 15)} Chats</button>
           <button type="button" class="min-w-0 flex-1 btn-interactive" style="text-align:center" data-action="${contact.handle ? 'chat-view-profile' : 'chat-open-picker'}" data-handle="${escapeHtml(contact.handle || '')}" data-name="${escapeHtml(contact.name)}">
             <div class="text-sm font-extrabold truncate">${escapeHtml(contact.name)}</div>
-            <div class="flex-row" style="justify-content:center;gap:6px">
-              <span class="text-xs text-sky mono">${isSharedRoom ? 'Multijoueur Live · ' + LiveWorldSync.getOnlineCount() + ' en ligne' : escapeHtml(contact.handle || 'Messagerie Directe')}</span>
-              ${!isSharedRoom ? `<span class="dm-relation-pill">${escapeHtml(relInfo.tier)} · ${relInfo.affinity}%</span>` : ''}
+            <div class="flex-row" style="justify-content:center;gap:6px;flex-wrap:wrap">
+              <span class="text-xs text-sky mono">${isSharedRoom ? 'Multijoueur Live · ' + LiveWorldSync.getOnlineCount() + ' en ligne' : `<span class="chat-status-dot ${statusDotCls}"></span>${escapeHtml(charStatus || contact.handle || 'Messagerie Directe')}`}</span>
+              ${!isSharedRoom ? `<span class="dm-relation-pill">${escapeHtml(relInfo.tier)}</span>` : ''}
             </div>
           </button>
           <div class="flex-row" style="gap:4px;flex-shrink:0">
@@ -23896,13 +24123,20 @@
             ${msgs.map((m) => `
               <div class="chat-bubble ${m.sender === 'player' ? 'player' : 'contact'}">
                 ${m.senderName && m.sender !== 'player' && isSharedRoom ? `<div class="text-xs font-extrabold text-sky" style="margin-bottom:3px">${escapeHtml(m.senderName)}</div>` : ''}
-                <div>${escapeHtml(m.text)}</div>
+                <div data-user-content="true">${escapeHtml(m.text)}</div>
                 <div class="text-xs" style="opacity:0.7;margin-top:4px;font-size:10px">${escapeHtml(m.timeLabel)}</div>
               </div>
             `).join('')}
+            ${hasPendingReply ? `
+              <div class="chat-bubble contact is-typing" aria-label="En attente de réponse" data-no-i18n="true">
+                <span class="chat-typing-dot"></span>
+                <span class="chat-typing-dot"></span>
+                <span class="chat-typing-dot"></span>
+              </div>
+            ` : ''}
           </div>
-          <div class="quick-chip-row" aria-label="Messages rapides">
-            ${['Conseil carrière ?', 'Parler d’un feat', 'Bilan streams & charts'].map((q) => `
+          <div class="quick-chip-row" aria-label="Messages rapides" data-no-i18n="true">
+            ${quickChips.map((q) => `
               <button type="button" class="quick-chip-btn btn-interactive" data-action="chat-quick-send" data-text="${escapeHtml(q)}">${escapeHtml(q)}</button>
             `).join('')}
           </div>
@@ -24000,6 +24234,61 @@
     `;
   }
 
+  function renderLanguageSettingsSectionHtml() {
+    const i18n = window.StarzI18n;
+    if (!i18n) return '';
+    const langs = i18n.getLanguages();
+    const curCode = i18n.getLang();
+    const detectedCode = i18n.getDetectedLang();
+    const detectedMeta = i18n.getLanguageMeta(detectedCode);
+    const detectedLabel = detectedMeta ? detectedMeta.nativeName : detectedCode;
+    const isManual = i18n.isManual();
+    const sampleDate = i18n.formatDate(BASE_DATE_MS + ((gameState && gameState.artist && gameState.artist.dayOffset) || 0) * 86400000);
+    const sampleNumber = i18n.formatNumber(1245678);
+    const sampleCash = i18n.formatCurrency(248500);
+    const samplePct = i18n.formatPercent(0.842, 1);
+
+    return `
+      <section class="glass card-pad stack-md i18n-settings-card" data-no-i18n="true">
+        <div class="flex-between" style="flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="font-size:17px;font-weight:800">${escapeHtml(i18n.t('settings.langTitle'))}</h2>
+            <p class="text-xs text-muted" style="margin-top:4px;max-width:680px">${escapeHtml(i18n.t('settings.langSubtitle'))}</p>
+          </div>
+          ${isManual ? `
+            <button type="button" class="btn btn-sm btn-contrast btn-interactive" data-action="reset-language-auto">
+              ${escapeHtml(i18n.t('settings.langResetAuto'))}
+            </button>
+          ` : ''}
+        </div>
+        <div class="i18n-lang-grid">
+          ${langs.map((lg) => {
+            const active = lg.code === curCode;
+            return `
+              <button type="button" class="i18n-lang-btn btn-interactive ${active ? 'active' : ''}" data-action="select-language" data-lang="${escapeHtml(lg.code)}" aria-pressed="${active ? 'true' : 'false'}">
+                <span class="i18n-lang-main">
+                  <span class="i18n-lang-native">${escapeHtml(lg.nativeName)}</span>
+                  <span class="i18n-lang-code mono">${escapeHtml(lg.code.toUpperCase())}</span>
+                </span>
+                ${active ? `<span class="i18n-lang-badge">${escapeHtml(i18n.t('settings.langActive'))}</span>` : `<span class="i18n-lang-eng">${escapeHtml(lg.englishName)}</span>`}
+              </button>
+            `;
+          }).join('')}
+        </div>
+        <div class="glass-subtle card-pad-sm i18n-preview-box">
+          <div class="text-xs font-extrabold" style="margin-bottom:6px">${escapeHtml(i18n.t('settings.langPreview'))}</div>
+          <div class="i18n-preview-row mono">
+            <span>${escapeHtml(sampleDate)}</span>
+            <span>${escapeHtml(sampleNumber)}</span>
+            <span>${escapeHtml(sampleCash)}</span>
+            <span>${escapeHtml(samplePct)}</span>
+          </div>
+          <div class="text-xs text-muted" style="margin-top:6px">${escapeHtml(i18n.t('settings.langAutoNote', { detected: detectedLabel }))}</div>
+        </div>
+      </section>
+    `;
+  }
+
   function renderSettings() {
     const a = gameState.artist;
     const rank = getCareerRank(gameState);
@@ -24008,7 +24297,7 @@
       <div class="page-stack">
         <div class="dash-top-row">
           <div class="glass date-capsule">${escapeHtml(formatGameDate(a.dayOffset))}</div>
-          <span class="cash-pill mono">${formatCurrency(a.cash)}</span>
+          <span class="cash-pill mono" data-counter-key="artist.cash" data-counter-value="${Math.round(Number(a.cash || 0))}" data-counter-format="currency">${formatCurrency(a.cash)}</span>
         </div>
 
         <div class="section-header">
@@ -24023,8 +24312,8 @@
         <div class="glass card-pad-sm grid-4">
           <div class="glass-subtle card-pad-sm"><div class="kpi-label">Popularité</div><div class="kpi-value mono">${popVal}/100</div></div>
           <div class="glass-subtle card-pad-sm"><div class="kpi-label">Notoriété</div><div class="kpi-value mono">${Math.round(a.fame || 0)}/100</div></div>
-          <div class="glass-subtle card-pad-sm"><div class="kpi-label">Auditeurs / mois</div><div class="kpi-value mono text-sky">${formatCompactNumber(a.monthlyListeners)}</div></div>
-          <div class="glass-subtle card-pad-sm"><div class="kpi-label">Fans fidèles</div><div class="kpi-value mono text-emerald">${formatCompactNumber(a.fans)}</div></div>
+          <div class="glass-subtle card-pad-sm"><div class="kpi-label">Auditeurs / mois</div><div class="kpi-value mono text-sky" data-counter-key="artist.listeners" data-counter-value="${Math.round(Number(a.monthlyListeners || 0))}" data-counter-format="compact">${formatCompactNumber(a.monthlyListeners)}</div></div>
+          <div class="glass-subtle card-pad-sm"><div class="kpi-label">Fans fidèles</div><div class="kpi-value mono text-emerald" data-counter-key="artist.fans" data-counter-value="${Math.round(Number(a.fans || 0))}" data-counter-format="compact">${formatCompactNumber(a.fans)}</div></div>
         </div>
 
         ${renderPalmaresSection()}
@@ -24032,6 +24321,8 @@
         ${renderAvatar3dCustomizerHtml(a)}
 
         ${renderGraphicsSettingsSectionHtml()}
+
+        ${renderLanguageSettingsSectionHtml()}
 
         <div class="grid-12">
           <form id="profile-edit-form" class="glass card-pad col-span-7 stack-md">
@@ -25268,24 +25559,26 @@
       'allwhats', 'allzam', 'allgenius', 'alltwitch', 'allcord',
       'allmaps', 'allbank', 'alltickets', 'allnotes', 'allshop',
       'allcharts', 'alldeals', 'allradio', 'allawards',
-      'allindustry', 'starzbrands', 'allforbes', 'igoogle', 'snapstarz', 'allgpt',
+      'allindustry', 'starzbrands', 'allforbes', 'igoogle', 'snapstarz', 'allgpt', 'allstage',
     ].includes(ui.activeApp);
+
+    const viewKey = `${ui.tab}:${ui.activeApp || 'home'}:${ui.activeComposer || ''}`;
 
     if (isImmersiveApp) {
       shell.innerHTML = `
         <button type="button" class="immersive-exit-btn btn-interactive" data-action="exit-immersive-app" aria-label="Quitter l’application" title="Revenir au menu Apps">
           ${svgIcon('close', 18)}
         </button>
-        <main class="immersive-app-main ${isMobileImmersive ? 'is-mobile-app' : 'is-utility-app'} ${isAllTicket ? 'is-allticket-app' : ''} ${!isMobileImmersive && ui.justNavigated ? 'view-animate' : ''}">${bodyHtml}</main>
+        <main class="immersive-app-main ${isMobileImmersive ? 'is-mobile-app' : 'is-utility-app'} ${isAllTicket ? 'is-allticket-app' : ''}" data-view-key="${escapeHtml(viewKey)}">${bodyHtml}</main>
       `;
     } else if (isFullComposer) {
       shell.innerHTML = `
-        <main class="app-container is-composer-view ${ui.justNavigated ? 'view-animate' : ''}">${bodyHtml}</main>
+        <main class="app-container is-composer-view" data-view-key="${escapeHtml(viewKey)}">${bodyHtml}</main>
       `;
     } else {
       const liveBadges = getLiveNotificationBadges(gameState);
       shell.innerHTML = `
-        <main class="app-container ${ui.justNavigated ? 'view-animate' : ''}">${bodyHtml}</main>
+        <main class="app-container" data-view-key="${escapeHtml(viewKey)}">${bodyHtml}</main>
 
         ${ui.tab === 'chat' && ui.chatViewMode === 'inbox' ? `
           <button type="button" class="chat-fab-plus btn-interactive" data-action="chat-open-picker" aria-label="Nouveau chat">
@@ -25299,6 +25592,7 @@
             ${liveBadges.chat > 0 ? `<span class="dock-notif-badge mono">${liveBadges.chat > 9 ? '9+' : liveBadges.chat}</span>` : ''}
           </button>
           <div class="mobile-dock-5pill">
+            <span class="dock-active-pill" data-layout-id="activeDockPill" aria-hidden="true"></span>
             ${navTabs.map((t) => {
               const tabBadge = t.id === 'accueil' ? liveBadges.feat : (t.id === 'apps' ? liveBadges.totalApps : 0);
               return `
@@ -25331,8 +25625,22 @@
     if (whatsBox) whatsBox.scrollTop = whatsBox.scrollHeight;
     const cordBox = document.getElementById('allcord-scroll');
     if (cordBox) cordBox.scrollTop = cordBox.scrollHeight;
-    if (window.StarzAnimations) window.StarzAnimations.syncAfterRender(shell);
+    if (window.StarzAnimations) {
+      if (typeof window.StarzAnimations.setFormatters === 'function') {
+        window.StarzAnimations.setFormatters({
+          currency: formatCurrency,
+          compact: formatCompactNumber,
+          full: formatFullNumber,
+        });
+      }
+      window.StarzAnimations.syncAfterRender(shell, { didNavigate, viewKey });
+    }
     if (window.Starz3DStage) window.Starz3DStage.syncMounts();
+    if (window.StarzI18n && typeof window.StarzI18n.applyToDom === 'function') {
+      window.StarzI18n.applyToDom(shell);
+      const modalRootEl = document.getElementById('modal-root');
+      if (modalRootEl) window.StarzI18n.applyToDom(modalRootEl);
+    }
   }
 
   function renderApp() {
@@ -25397,7 +25705,15 @@
       }
     }
     const thread = ensureChatThread(cid);
-    const timeLabel = formatShortDate(gameState.artist.dayOffset);
+    const contact = findChatContact(cid);
+    const isSharedRoom = cid === 'room_global' || cid === 'room_collab' || String(cid).startsWith('room_') || (contact && contact.isLivePlayer);
+    const chatEngine = window.StarzChatEngine;
+    const nowClock = (!isSharedRoom && chatEngine) ? chatEngine.ensureCharacterMemory(gameState, contact) : null;
+    const pHour = nowClock && typeof nowClock.lastInteractionHour === 'number' ? nowClock.lastInteractionHour : 14;
+    const pMin = nowClock && typeof nowClock.lastInteractionMinute === 'number' ? nowClock.lastInteractionMinute : (new Date().getMinutes());
+    const timeLabel = (!isSharedRoom && chatEngine && typeof chatEngine.formatGameDateTime === 'function')
+      ? chatEngine.formatGameDateTime(gameState.artist.dayOffset, pHour, pMin)
+      : formatShortDate(gameState.artist.dayOffset);
     const playerMsg = {
       id: 'mp_' + Date.now() + '_' + Math.floor(Math.random() * 9999),
       sender: 'player',
@@ -25405,46 +25721,34 @@
       senderName: gameState.artist.stageName,
       text: clean,
       timeLabel,
+      gameDay: gameState.artist.dayOffset,
+      gameHour: pHour,
+      gameMinute: pMin,
       ts: Date.now(),
     };
     thread.push(playerMsg);
     LiveWorldSync.publishChatMessage(cid, playerMsg);
-    const contact = findChatContact(cid);
-    const isSharedRoom = cid === 'room_global' || cid === 'room_collab' || String(cid).startsWith('room_') || (contact && contact.isLivePlayer);
     if (isSharedRoom) {
       OnlineRTDB.sendRoomOrDmMessage(gameState, cid, playerMsg, contact && contact.isLivePlayer ? contact.playerId : '', contact ? contact.name : '');
     }
     gameState.artist.reputation = clamp(gameState.artist.reputation + 1, 0, 100);
-    commit(false);
 
     if (!isSharedRoom && contact) {
-      setTimeout(() => {
+      const deliverAndRefresh = () => {
         if (!gameState) return;
-        const replyText = generateContextualDmReply(gameState, contact, clean);
-        if (!replyText) return;
-        const targetThread = ensureChatThread(cid);
-        targetThread.push({
-          id: 'dm_r_' + Date.now() + '_' + Math.floor(Math.random() * 9999),
-          sender: 'contact',
-          senderName: contact.name,
-          text: replyText,
-          timeLabel: formatShortDate(gameState.artist.dayOffset),
-          ts: Date.now(),
-        });
-        if (targetThread.length > 80) gameState.chatThreads[cid] = targetThread.slice(-80);
-        const s2 = ensureSocialState(gameState);
-        const activeOnThread = (ui.tab === 'chat' && ui.chatViewMode === 'thread' && ui.chatContactId === cid)
-          || (ui.activeApp === 'allgram' && ui.allgramTab === 'direct' && ui.allgramDmThreadId === cid)
-          || (ui.activeApp === 'allx' && ui.allxNav === 'messages' && ui.allxDmThreadId === cid);
-        if (!activeOnThread && s2 && s2.dmMeta && s2.dmMeta.unreadById) {
-          s2.dmMeta.unreadById[cid] = (s2.dmMeta.unreadById[cid] || 0) + 1;
+        const activeCid = ui.tab === 'chat' && ui.chatViewMode === 'thread' ? ui.chatContactId
+          : (ui.activeApp === 'allgram' && ui.allgramTab === 'direct' ? ui.allgramDmThreadId
+          : (ui.activeApp === 'allx' && ui.allxNav === 'messages' ? ui.allxDmThreadId : ''));
+        if (chatEngine && typeof chatEngine.flushDuePendingReplies === 'function') {
+          const flushed = chatEngine.flushDuePendingReplies(gameState, activeCid);
+          if (!flushed.length) return;
         }
         saveGame();
         const activeEl = document.activeElement;
         const isTyping = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA');
         if (!isTyping) {
           renderApp();
-        } else if (activeOnThread) {
+        } else if (activeCid === cid) {
           const prevId = activeEl.id;
           const prevVal = activeEl.value;
           const prevPos = typeof activeEl.selectionStart === 'number' ? activeEl.selectionStart : prevVal.length;
@@ -25456,8 +25760,36 @@
             try { reEl.setSelectionRange(prevPos, prevPos); } catch (_) {}
           }
         }
-      }, 520);
+      };
+
+      if (chatEngine && typeof chatEngine.scheduleReply === 'function') {
+        const scheduled = chatEngine.scheduleReply(gameState, contact, clean, cid);
+        commit(false);
+        setTimeout(deliverAndRefresh, scheduled.delayMs + 40);
+      } else {
+        commit(false);
+        setTimeout(() => {
+          if (!gameState) return;
+          const replyText = generateContextualDmReply(gameState, contact, clean);
+          if (!replyText) return;
+          const targetThread = ensureChatThread(cid);
+          targetThread.push({
+            id: 'dm_r_' + Date.now() + '_' + Math.floor(Math.random() * 9999),
+            sender: 'contact',
+            senderName: contact.name,
+            text: replyText,
+            timeLabel: formatShortDate(gameState.artist.dayOffset),
+            ts: Date.now(),
+          });
+          if (targetThread.length > 100) gameState.chatThreads[cid] = targetThread.slice(-100);
+          saveGame();
+          renderApp();
+        }, 720);
+      }
+      return true;
     }
+
+    commit(false);
     return true;
   }
 
@@ -25491,6 +25823,9 @@
       return;
     }
     if (window.StarzAppsSnap && gameState && window.StarzAppsSnap.handleAction(action, target, getStudioBridge(), gameState, ui)) {
+      return;
+    }
+    if (window.StarzStageUI && gameState && window.StarzStageUI.handleAction(action, target, getStudioBridge(), gameState, ui)) {
       return;
     }
 
@@ -25533,34 +25868,54 @@
     }
     // Navigation & Global
     else if (action === 'nav-tab') {
-      const nextTab = target.getAttribute('data-tab') || 'accueil';
-      if (window.StarzAppsSnap && ui.activeApp === 'snapstarz') window.StarzAppsSnap.stopCamera();
-      resetUiOverlays();
-      ui.musicPlusMenuOpen = false;
-      ui.activeApp = 'home';
-      if (nextTab !== 'music' || ui.tab === 'music') {
-        ui.activeComposer = null;
+      const rawNextTab = target.getAttribute('data-tab') || 'accueil';
+      const nextTab = rawNextTab === 'online' ? 'accueil' : rawNextTab;
+      const nextViewKey = `${nextTab}:home:`;
+      const applyNavTab = () => {
+        if (window.StarzAppsSnap && ui.activeApp === 'snapstarz') window.StarzAppsSnap.stopCamera();
+        if (window.StarzStageUI && ui.activeApp === 'allstage') window.StarzStageUI.destroyEditor();
+        resetUiOverlays();
+        ui.musicPlusMenuOpen = false;
+        ui.activeApp = 'home';
+        if (nextTab !== 'music' || ui.tab === 'music') {
+          ui.activeComposer = null;
+        }
+        if (nextTab === 'chat' && ui.tab === 'chat' && ui.chatViewMode === 'thread') {
+          ui.chatViewMode = 'inbox';
+        }
+        if (nextTab === 'chat') markCategoryAlertsSeen(gameState, 'chat');
+        else if (nextTab === 'accueil') markCategoryAlertsSeen(gameState, 'feat');
+        ui.tab = nextTab;
+        ui.justNavigated = true;
+        renderApp();
+      };
+      const shellEl = document.getElementById('app-shell');
+      if (window.StarzAnimations && typeof window.StarzAnimations.transitionView === 'function' && (ui.tab !== nextTab || ui.activeApp !== 'home')) {
+        window.StarzAnimations.transitionView(shellEl, nextViewKey, applyNavTab);
+      } else {
+        applyNavTab();
       }
-      if (nextTab === 'chat' && ui.tab === 'chat' && ui.chatViewMode === 'thread') {
-        ui.chatViewMode = 'inbox';
-      }
-      if (nextTab === 'chat') markCategoryAlertsSeen(gameState, 'chat');
-      else if (nextTab === 'accueil') markCategoryAlertsSeen(gameState, 'feat');
-      ui.tab = nextTab === 'online' ? 'accueil' : nextTab;
-      ui.justNavigated = true;
-      renderApp();
     } else if (action === 'quick-nav-app') {
       const nextQuickApp = target.getAttribute('data-app') || 'home';
-      resetUiOverlays();
-      ui.musicPlusMenuOpen = false;
-      ui.activeComposer = null;
-      ui.tab = 'apps';
-      ui.activeApp = nextQuickApp;
-      if (nextQuickApp === 'labels') markCategoryAlertsSeen(gameState, 'labels');
-      else if (nextQuickApp === 'allgram' || nextQuickApp === 'allx') markCategoryAlertsSeen(gameState, 'beef');
-      else if (nextQuickApp === 'allwhats' || nextQuickApp === 'allcord') markCategoryAlertsSeen(gameState, 'chat');
-      ui.justNavigated = true;
-      renderApp();
+      const nextViewKey = `apps:${nextQuickApp}:`;
+      const applyQuickNav = () => {
+        resetUiOverlays();
+        ui.musicPlusMenuOpen = false;
+        ui.activeComposer = null;
+        ui.tab = 'apps';
+        ui.activeApp = nextQuickApp;
+        if (nextQuickApp === 'labels') markCategoryAlertsSeen(gameState, 'labels');
+        else if (nextQuickApp === 'allgram' || nextQuickApp === 'allx') markCategoryAlertsSeen(gameState, 'beef');
+        else if (nextQuickApp === 'allwhats' || nextQuickApp === 'allcord') markCategoryAlertsSeen(gameState, 'chat');
+        ui.justNavigated = true;
+        renderApp();
+      };
+      const shellEl = document.getElementById('app-shell');
+      if (window.StarzAnimations && typeof window.StarzAnimations.transitionView === 'function') {
+        window.StarzAnimations.transitionView(shellEl, nextViewKey, applyQuickNav);
+      } else {
+        applyQuickNav();
+      }
     } else if (action === 'toggle-theme') {
       applyTheme(!isDarkTheme());
       renderApp();
@@ -25585,6 +25940,32 @@
       const themeObj = COLOR_THEMES.find((t) => t.id === themeId);
       if (themeObj) showToast(`Thème « ${themeObj.name} » activé`, 'ok');
       renderApp();
+    } else if (action === 'select-language') {
+      const langCode = target.getAttribute('data-lang') || 'en';
+      if (window.StarzI18n && typeof window.StarzI18n.setLanguage === 'function') {
+        window.StarzI18n.setLanguage(langCode, true).then((appliedCode) => {
+          if (gameState) {
+            if (!gameState.settings || typeof gameState.settings !== 'object') gameState.settings = {};
+            gameState.settings.language = appliedCode;
+            saveGame();
+          }
+          const meta = window.StarzI18n.getLanguageMeta(appliedCode);
+          showToast(window.StarzI18n.t('settings.langChanged', { name: meta ? meta.nativeName : appliedCode }), 'ok');
+          renderApp();
+        });
+      }
+    } else if (action === 'reset-language-auto') {
+      if (window.StarzI18n && typeof window.StarzI18n.resetToAuto === 'function') {
+        window.StarzI18n.resetToAuto().then((appliedCode) => {
+          if (gameState && gameState.settings && typeof gameState.settings === 'object') {
+            delete gameState.settings.language;
+            saveGame();
+          }
+          const meta = window.StarzI18n.getLanguageMeta(appliedCode);
+          showToast(window.StarzI18n.t('settings.langChanged', { name: meta ? meta.nativeName : appliedCode }), 'ok');
+          renderApp();
+        });
+      }
     } else if (action === 'gfx-preset') {
       const preset = target.getAttribute('data-preset') || 'balanced';
       if (window.StarzGraphicsPrefs) window.StarzGraphicsPrefs.applyPreset(preset);
@@ -26211,31 +26592,42 @@
     }
     // Apps & Socials
     else if (action === 'open-app') {
-      const nextApp = target.getAttribute('data-app') || 'home';
-      if (window.StarzAppsSnap && ui.activeApp === 'snapstarz' && nextApp !== 'snapstarz') window.StarzAppsSnap.stopCamera();
-      resetUiOverlays();
-      ui.musicPlusMenuOpen = false;
-      ui.activeComposer = null;
-      ui.tab = 'apps';
-      ui.activeApp = nextApp === 'online' ? 'home' : nextApp;
-      if (ui.activeApp === 'alltickets') {
-        ui.allTicketAppMode = 'public';
-        ui.at31TicketSub = 'storefront';
-      } else if (ui.activeApp === 'tours') {
-        ui.allTicketAppMode = 'organizer';
+      const rawNextApp = target.getAttribute('data-app') || 'home';
+      const nextApp = rawNextApp === 'online' ? 'home' : rawNextApp;
+      const nextViewKey = `apps:${nextApp}:`;
+      const applyOpenApp = () => {
+        if (window.StarzAppsSnap && ui.activeApp === 'snapstarz' && nextApp !== 'snapstarz') window.StarzAppsSnap.stopCamera();
+        if (window.StarzStageUI && ui.activeApp === 'allstage' && nextApp !== 'allstage') window.StarzStageUI.destroyEditor();
+        resetUiOverlays();
+        ui.musicPlusMenuOpen = false;
+        ui.activeComposer = null;
+        ui.tab = 'apps';
+        ui.activeApp = nextApp;
+        if (ui.activeApp === 'alltickets') {
+          ui.allTicketAppMode = 'public';
+          ui.at31TicketSub = 'storefront';
+        } else if (ui.activeApp === 'tours') {
+          ui.allTicketAppMode = 'organizer';
+        }
+        if (ui.activeApp === 'labels') markCategoryAlertsSeen(gameState, 'labels');
+        else if (ui.activeApp === 'allgram' || ui.activeApp === 'allx') markCategoryAlertsSeen(gameState, 'beef');
+        else if (ui.activeApp === 'allwhats' || ui.activeApp === 'allcord') markCategoryAlertsSeen(gameState, 'chat');
+        if (ui.activeApp === 'alltok') {
+          ui.alltokPaused = false;
+          ui.alltokPauseFlash = '';
+        } else if (ui.activeApp !== 'alltify') {
+          StarzAudioEngine.pause();
+          ui.alltifyPlaying = false;
+        }
+        ui.justNavigated = true;
+        renderApp();
+      };
+      const shellEl = document.getElementById('app-shell');
+      if (window.StarzAnimations && typeof window.StarzAnimations.transitionView === 'function' && (ui.tab !== 'apps' || ui.activeApp !== nextApp)) {
+        window.StarzAnimations.transitionView(shellEl, nextViewKey, applyOpenApp);
+      } else {
+        applyOpenApp();
       }
-      if (ui.activeApp === 'labels') markCategoryAlertsSeen(gameState, 'labels');
-      else if (ui.activeApp === 'allgram' || ui.activeApp === 'allx') markCategoryAlertsSeen(gameState, 'beef');
-      else if (ui.activeApp === 'allwhats' || ui.activeApp === 'allcord') markCategoryAlertsSeen(gameState, 'chat');
-      if (ui.activeApp === 'alltok') {
-        ui.alltokPaused = false;
-        ui.alltokPauseFlash = '';
-      } else if (ui.activeApp !== 'alltify') {
-        StarzAudioEngine.pause();
-        ui.alltifyPlaying = false;
-      }
-      ui.justNavigated = true;
-      renderApp();
     } else if (action === 'online-feat-respond') {
       const fid = target.getAttribute('data-id');
       const status = target.getAttribute('data-status');
@@ -26249,16 +26641,25 @@
         renderApp();
       }
     } else if (action === 'exit-immersive-app') {
-      StarzAudioEngine.pause();
-      if (window.StarzAppsSnap) window.StarzAppsSnap.stopCamera();
-      ui.alltifyPlaying = false;
-      resetUiOverlays();
-      ui.musicPlusMenuOpen = false;
-      ui.activeComposer = null;
-      ui.tab = 'apps';
-      ui.activeApp = 'home';
-      ui.justNavigated = true;
-      renderApp();
+      const applyExitApp = () => {
+        StarzAudioEngine.pause();
+        if (window.StarzAppsSnap) window.StarzAppsSnap.stopCamera();
+        if (window.StarzStageUI) window.StarzStageUI.destroyEditor();
+        ui.alltifyPlaying = false;
+        resetUiOverlays();
+        ui.musicPlusMenuOpen = false;
+        ui.activeComposer = null;
+        ui.tab = 'apps';
+        ui.activeApp = 'home';
+        ui.justNavigated = true;
+        renderApp();
+      };
+      const shellEl = document.getElementById('app-shell');
+      if (window.StarzAnimations && typeof window.StarzAnimations.transitionView === 'function') {
+        window.StarzAnimations.transitionView(shellEl, 'apps:home:', applyExitApp);
+      } else {
+        applyExitApp();
+      }
     } else if (action === 'alltify-nav') {
       ui.alltifyNav = target.getAttribute('data-nav') || 'home';
       ui.alltifyViewArtist = null;
@@ -28754,6 +29155,10 @@
       e.preventDefault();
       return;
     }
+    if (window.StarzStageUI && gameState && window.StarzStageUI.handleSubmit(form, getStudioBridge(), gameState, ui)) {
+      e.preventDefault();
+      return;
+    }
     if (form.id === 'onboarding-form') {
       e.preventDefault();
       const nameInp = document.getElementById('onb-name-input');
@@ -29793,6 +30198,9 @@
     if (window.StarzAppsSnap && gameState && window.StarzAppsSnap.handleChange(el, getStudioBridge(), gameState, ui)) {
       return;
     }
+    if (window.StarzStageUI && gameState && window.StarzStageUI.handleChange(el, getStudioBridge(), gameState, ui)) {
+      return;
+    }
     if (el.id === 'charts-genre-sel') { ui.chartsFilterGenre = el.value; renderApp(); }
     else if (el.id === 'song-genre-sel') { ui.songGenre = el.value; updateStudioQualityPreview(); }
     else if (el.id === 'song-mood-sel') { ui.songMood = el.value; }
@@ -29916,7 +30324,14 @@
     } else if (el.classList && el.classList.contains('studio-draft-sel')) {
       const d = getActiveSongDraft(gameState);
       const field = el.getAttribute('data-field');
-      if (field) {
+      if (field === 'durationMin' || field === 'durationSecPart') {
+        const curSec = Math.max(60, Math.min(659, Math.round(Number(d.durationSec) || 195)));
+        const min = field === 'durationMin' ? Math.max(1, Math.min(10, Number(el.value) || 3)) : Math.floor(curSec / 60);
+        const sec = field === 'durationSecPart' ? Math.max(0, Math.min(59, Number(el.value) || 0)) : (curSec % 60);
+        d.durationSec = Math.max(60, Math.min(659, min * 60 + sec));
+        d.updatedAt = Date.now();
+        commit(false);
+      } else if (field) {
         d[field] = el.value;
         d.updatedAt = Date.now();
         commit(false);
@@ -30095,6 +30510,9 @@
       return;
     }
     if (window.StarzAppsA && gameState && window.StarzAppsA.handleInput(el, gameState, ui, renderApp)) {
+      return;
+    }
+    if (window.StarzStageUI && gameState && window.StarzStageUI.handleInput(el, ui, renderApp)) {
       return;
     }
     if (el.id === 'charts-search-inp') {
@@ -30568,11 +30986,27 @@
         if (gameState.artist) gameState.artist.uiStyle = curUi;
       }
     }
+    if (window.StarzI18n && typeof window.StarzI18n.init === 'function') {
+      const savedGameLang = gameState && gameState.settings && gameState.settings.language ? gameState.settings.language : null;
+      window.StarzI18n.init({
+        savedLanguage: savedGameLang,
+        onReady: () => {
+          const activeTag = document.activeElement ? document.activeElement.tagName : '';
+          if (activeTag !== 'INPUT' && activeTag !== 'TEXTAREA' && activeTag !== 'SELECT') {
+            renderApp();
+          }
+        },
+      });
+    }
     OnlineRTDB.init();
     if (gameState) {
       const offlineRes = simulateOfflineSocialUniverse(gameState, Date.now());
       recalculateCharts(gameState);
       if (offlineRes && offlineRes.simulated) saveGame();
+      if (window.StarzChatEngine && typeof window.StarzChatEngine.flushDuePendingReplies === 'function') {
+        const initFlushed = window.StarzChatEngine.flushDuePendingReplies(gameState, '');
+        if (initFlushed.length > 0) saveGame();
+      }
       LiveWorldSync.syncPlayer(gameState);
       OnlineRTDB.syncPlayer(gameState, true);
     }
@@ -30587,7 +31021,10 @@
       if (document.visibilityState === 'visible' && gameState) {
         const activeTag = document.activeElement ? document.activeElement.tagName : '';
         const res = simulateOfflineSocialUniverse(gameState, Date.now());
-        if (res && res.simulated) {
+        const flushedVis = (window.StarzChatEngine && typeof window.StarzChatEngine.flushDuePendingReplies === 'function')
+          ? window.StarzChatEngine.flushDuePendingReplies(gameState, ui.chatViewMode === 'thread' ? ui.chatContactId : '')
+          : [];
+        if ((res && res.simulated) || flushedVis.length > 0) {
           saveGame();
           if (activeTag !== 'INPUT' && activeTag !== 'TEXTAREA' && activeTag !== 'SELECT') {
             renderApp();
@@ -30597,7 +31034,12 @@
     });
     setInterval(() => {
       if (!gameState) return;
-      if (processCompletedBeefs(gameState)) {
+      const beefDone = processCompletedBeefs(gameState);
+      const flushedPoll = (window.StarzChatEngine && typeof window.StarzChatEngine.flushDuePendingReplies === 'function')
+        ? window.StarzChatEngine.flushDuePendingReplies(gameState, ui.chatViewMode === 'thread' ? ui.chatContactId : '')
+        : [];
+      if (flushedPoll.length > 0) saveGame();
+      if (beefDone || flushedPoll.length > 0) {
         const activeTag = document.activeElement ? document.activeElement.tagName : '';
         if (activeTag !== 'INPUT' && activeTag !== 'TEXTAREA' && activeTag !== 'SELECT') {
           renderApp();

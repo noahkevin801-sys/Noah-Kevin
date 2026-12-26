@@ -47,7 +47,7 @@
           '      <h3>Configurer la proposition</h3>',
           '      <label>Type de contrat<select name="contractType" class="sbrd-inp">' + AD().BRAND_CONTRACT_TYPES.map(function (ct) { return '<option value="' + esc(ct) + '">' + esc(ct) + '</option>'; }).join('') + '</select></label>',
           '      <label>Cachet demandé (€)<input name="amount" type="number" min="5000" step="500" class="sbrd-inp mono" value="' + b.budget + '" /></label>',
-          '      <label>Durée (semaines)<input name="durationWeeks" type="number" min="4" max="52" class="sbrd-inp mono" value="10" /></label>',
+          '      <label>Durée du contrat<select name="durationWeeks" class="sbrd-inp mono"><option value="26" selected>6 mois (26 semaines)</option><option value="52">12 mois (52 semaines)</option><option value="12">3 mois (12 semaines)</option></select></label>',
           '      <label>Territoires<input name="territories" class="sbrd-inp" value="France & Europe" /></label>',
           '      <label>Nombre de campagnes<input name="campaigns" type="number" min="1" max="6" class="sbrd-inp mono" value="2" /></label>',
           '      <label>Publications sociales engagées<input name="posts" type="number" min="1" max="12" class="sbrd-inp mono" value="3" /></label>',
@@ -73,22 +73,31 @@
         }).join('') + '</div>',
       ].join('');
     } else if (tab === 'campaigns') {
-      body = emp.brandDeals.length ? emp.brandDeals.map(function (d) {
-        return '<article class="sbrd-card"><div class="sbrd-row"><div><span class="sbrd-sector">CAMPAGNE ACTIVE</span><h3>' + esc(d.partner) + '</h3></div><strong class="mono sbrd-gold">' + bridge.formatCurrency(d.amount) + '</strong></div><div class="sbrd-title">' + esc(d.title) + '</div><p>' + esc(d.obligations || '') + '</p><div class="sbrd-kpis-3 mono"><div><small>ROI estimé</small><strong>' + (d.roi || 135) + '%</strong></div><div><small>Fin</small><strong>S' + (d.endWeek || 12) + '</strong></div><div><small>Statut</small><strong>' + esc(d.status || 'Actif') + '</strong></div></div></article>';
+      var histDeals = Array.isArray(emp.brandHistory) ? emp.brandHistory : [];
+      var activeHtml = emp.brandDeals.length ? emp.brandDeals.map(function (d) {
+        var durLbl = d.contractMonths ? (d.contractMonths + ' mois') : (d.durationWeeks ? (d.durationWeeks + ' sem.') : '6 mois');
+        return '<article class="sbrd-card"><div class="sbrd-row"><div><span class="sbrd-sector">CAMPAGNE ACTIVE · ' + esc(durLbl.toUpperCase()) + '</span><h3>' + esc(d.partner) + '</h3></div><strong class="mono sbrd-gold">' + bridge.formatCurrency(d.amount) + '</strong></div><div class="sbrd-title">' + esc(d.title) + '</div><p>' + esc(d.obligations || '') + '</p><div class="sbrd-kpis-3 mono"><div><small>ROI estimé</small><strong>' + (d.roi || 135) + '%</strong></div><div><small>Fin</small><strong>S' + (d.endWeek || 26) + '</strong></div><div><small>Statut</small><strong>' + esc(d.status || 'Actif') + '</strong></div></div><div class="sbrd-row" style="margin-top:8px;gap:8px"><button type="button" class="sbrd-btn" data-action="sbrd-renew" data-id="' + esc(d.id) + '">Renouveler</button><button type="button" class="sbrd-btn-sm" data-action="sbrd-terminate" data-id="' + esc(d.id) + '">Résilier</button></div></article>';
       }).join('') : '<div class="sbrd-empty">Aucune campagne active. Sélectionne une maison dans l’onglet Marques.</div>';
+      var pastHtml = histDeals.length ? '<div class="sbrd-section-lbl" style="margin-top:14px;font-size:11px;font-weight:800;letter-spacing:.08em;opacity:.7">PARTENARIATS TERMINÉS (' + histDeals.length + ')</div>' + histDeals.map(function (d) {
+        return '<article class="sbrd-card" style="opacity:.82"><div class="sbrd-row"><div><span class="sbrd-sector">TERMINÉ</span><h3>' + esc(d.partner) + '</h3></div><strong class="mono">' + bridge.formatCurrency(d.amount) + '</strong></div><div class="sbrd-meta mono">' + esc(d.title || '') + ' · Clôturé S' + (d.endedWeek || d.endWeek || 1) + '</div></article>';
+      }).join('') : '';
+      body = activeHtml + pastHtml;
     } else if (tab === 'portfolio') {
-      var names = emp.brandDeals.map(function (d) { return { name: d.partner, amt: d.amount, status: 'Actif' }; });
+      var histP = Array.isArray(emp.brandHistory) ? emp.brandHistory : [];
+      var names = emp.brandDeals.map(function (d) { return { name: d.partner, amt: d.amount, status: 'Actif' }; })
+        .concat(histP.map(function (d) { return { name: d.partner, amt: d.amount, status: 'Terminé' }; }));
       body = names.length ? '<div class="sbrd-grid">' + names.map(function (n) {
         return '<article class="sbrd-card"><h3>' + esc(n.name) + '</h3><div class="sbrd-meta mono">' + bridge.formatCurrency(n.amt) + ' · ' + n.status + '</div></article>';
       }).join('') + '</div>' : '<div class="sbrd-empty">Ton portefeuille de marques partenaires est encore vide.</div>';
     } else {
       var brandRev = emp.brandDeals.reduce(function (s, d) { return s + num(d.amount, 0); }, 0);
+      var avgRoi = emp.brandDeals.length ? Math.round(emp.brandDeals.reduce(function (s, d) { return s + num(d.roi, 125); }, 0) / emp.brandDeals.length) : 0;
       body = [
         '<div class="sbrd-hero"><span>VALEUR COMMERCIALE ESTIMÉE</span><strong class="mono">' + bridge.formatCurrency(commVal) + '</strong><p>Calculée selon ta notoriété, ta réputation, ton audience et l’historique de tes campagnes.</p></div>',
         '<div class="sbrd-kpis-3">',
         '  <div><span>Partenariats</span><strong class="mono">' + emp.brandDeals.length + '</strong></div>',
         '  <div><span>Revenus marques</span><strong class="mono sbrd-gold">' + bridge.formatCompactNumber(brandRev) + ' €</strong></div>',
-        '  <div><span>Maisons ouvertes</span><strong class="mono">' + AD().BRAND_CATALOG_V2.filter(function (b) { return fame >= b.minFame && rep >= b.minRep; }).length + '/' + AD().BRAND_CATALOG_V2.length + '</strong></div>',
+        '  <div><span>ROI moyen</span><strong class="mono">' + (avgRoi ? (avgRoi + '%') : '—') + '</strong></div>',
         '</div>',
         '<button type="button" class="sbrd-btn" data-action="sbrd-tab" data-tab="brands">Découvrir les 11 secteurs de marques →</button>',
       ].join('');
@@ -200,11 +209,12 @@
   function buildIndex(state) {
     var emp = E().ensureEmpireState(state);
     var out = [];
+    var fmtNum = function (v) { return global.StarzStats ? global.StarzStats.formatCompact(v) : String(Math.round(num(v, 0))); };
     // Artist
-    out.push({ cat: 'Artistes', title: state.artist.stageName || 'Artiste', sub: 'Profil principal · ' + (state.artist.genre || 'pop') + ' · ' + Math.round(num(state.artist.fans, 0)) + ' fans', app: 'alltify' });
+    out.push({ cat: 'Artistes', title: state.artist.stageName || 'Artiste', sub: 'Profil principal · ' + (state.artist.genre || 'pop') + ' · ' + fmtNum(state.artist.fans || 0) + ' fans', app: 'alltify' });
     // Songs & Albums
     (state.songs || []).forEach(function (s) {
-      out.push({ cat: 'Musique', title: s.title || 'Titre', sub: (s.released ? 'Sorti sur Alltify' : 'En studio') + ' · ' + (s.genre || '') + ' · ' + Math.round(num(s.totalStreams, 0)) + ' streams', app: 'alltify' });
+      out.push({ cat: 'Musique', title: s.title || 'Titre', sub: (s.released ? 'Sorti sur Alltify' : 'En studio') + ' · ' + (s.genre || '') + ' · ' + fmtNum(s.totalStreams || 0) + ' streams', app: 'alltify' });
     });
     (state.projects || []).forEach(function (p) {
       out.push({ cat: 'Albums', title: p.title || 'Album', sub: (p.format || 'Album') + ' · ' + (p.status || 'Catalogue'), app: 'allcharts' });
@@ -349,7 +359,8 @@
     var emp = E().ensureEmpireState(state);
     var songs = (state.songs || []).filter(function (s) { return s.released; });
     var lastSingle = songs[0];
-    base.lastSingle = lastSingle ? (lastSingle.title + ' (' + num(lastSingle.totalStreams, 0) + ' streams, Q' + num(lastSingle.quality, 60) + ')') : 'Aucun';
+    var fmtNum = function (v) { return global.StarzStats ? global.StarzStats.formatCompact(v) : String(Math.round(num(v, 0))); };
+    base.lastSingle = lastSingle ? (lastSingle.title + ' (' + fmtNum(lastSingle.totalStreams || 0) + ' streams, Q' + num(lastSingle.quality, 60) + ')') : 'Aucun';
     base.brandValue = computeBrandValue(state);
     base.totalRevenue = Math.round(num(state.artist.totalRevenue, 0));
     base.totalExpenses = Math.round(num(state.artist.totalExpenses, 0));
@@ -386,6 +397,7 @@
         module: chat.module || 'career',
         useContext: useCtx,
         question: q,
+        lang: (global.StarzI18n && typeof global.StarzI18n.getLang === 'function') ? global.StarzI18n.getLang() : 'en',
         history: chat.messages.slice(-12).map(function (m) { return { role: m.role, text: m.text }; }),
         context: useCtx ? buildRichGptContext(state) : {},
       }),
@@ -483,6 +495,12 @@
     if (action === 'sbrd-sector') { ui.sbrandSector = target.getAttribute('data-sec') || 'Tous'; bridge.renderApp(); return true; }
     if (action === 'sbrd-open-pitch') { ui.sbrandPitchId = target.getAttribute('data-id'); bridge.renderApp(); return true; }
     if (action === 'sbrd-close-pitch') { ui.sbrandPitchId = null; bridge.renderApp(); return true; }
+    if (action === 'sbrd-renew' || action === 'sbrd-terminate') {
+      var actRes = E().manageBrandDeal(state, target.getAttribute('data-id'), action === 'sbrd-renew' ? 'renew' : 'terminate', bridge);
+      bridge.showToast(actRes.message, actRes.ok ? 'ok' : 'warn');
+      bridge.commit(false);
+      return true;
+    }
 
     // All Forbes
     if (action === 'aforb-tab') { ui.aforbTab = target.getAttribute('data-tab') || 'home'; ui.aforbArticleId = null; bridge.renderApp(); return true; }
@@ -543,18 +561,22 @@
     if (form.id === 'sbrd-pitch-form') {
       var b = AD().BRAND_CATALOG_V2.find(function (x) { return x.id === form.getAttribute('data-id'); });
       if (b) {
+        var ct = String(fd.get('contractType') || 'Ambassadeur');
         var amt = Math.max(2000, num(fd.get('amount'), b.budget));
         var exc = !!fd.get('exclusive');
         if (exc) amt = Math.round(amt * 1.15);
-        var ct = String(fd.get('contractType') || 'Ambassadeur');
+        var durW = clamp(num(fd.get('durationWeeks'), 26), 4, 52);
+        var durMonths = durW >= 48 ? 12 : (durW >= 24 ? 6 : 3);
         var off = {
           id: uid('deal_sb'),
           kind: 'brand',
           brandId: b.id,
           partner: b.name,
-          title: ct + ' — ' + b.sector,
+          title: ct + ' — ' + b.sector + ' (' + durMonths + ' mois)',
           amount: amt,
-          durationWeeks: clamp(num(fd.get('durationWeeks'), 10), 4, 52),
+          durationWeeks: durW,
+          contractMonths: durMonths,
+          endWeek: week + durW,
           obligations: fd.get('campaigns') + ' campagne(s), ' + fd.get('posts') + ' post(s) · ' + String(fd.get('territories') || 'France'),
           status: 'pending',
           week: week,

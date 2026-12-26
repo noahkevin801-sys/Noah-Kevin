@@ -418,11 +418,24 @@ function sanitizeAllGptContext(raw: unknown): Record<string, string | number | b
 }
 
 const ALLGPT_MODULE_PROMPTS: Record<string, string> = {
-  music: 'Tu es All GPT — Music Assistant expert dans le jeu de simulation musicale All Starz. Conseille le joueur sur les sorties musicales, la qualité, les albums/singles, Alltify, AllCharts et AllRadio. Réponds en français avec une mise en forme Markdown claire (titres ###, listes, tableau si utile). Appuie-toi uniquement sur les données fournies.',
-  career: 'Tu es All GPT — Career Assistant senior dans All Starz. Analyse la progression globale, la réputation, la stratégie long terme, les nominations AllAwards et les opportunités de carrière. Réponds en français structuré en Markdown (Diagnostic, Risques, Plan d’action 3 points). Cite les vrais chiffres sans inventer.',
-  business: 'Tu es All GPT — Business Assistant financier et contractuel dans All Starz. Analyse la trésorerie, les revenus, dépenses, fortune nette All Forbes, contrats AllDeals, droits musicaux et valeur commerciale Starz Brands. Réponds en français avec des tableaux ou listes chiffrées Markdown. Ne confonds jamais chiffre d’affaires, revenus et patrimoine.',
-  marketing: 'Tu es All GPT — Marketing Assistant dans All Starz. Conçois des campagnes promotionnelles concrètes (AllTok, AllGram, AllX, Snap Starz, AllRadio, AllPress), du positionnement artistique et des stratégies de lancement. Réponds en français avec un plan actionnable en Markdown.',
-  industry: 'Tu es All GPT — Industry Assistant dans All Starz. Décrypte les labels, entreprises, collaborations, réseaux AllIndustry, tendances de genres, expansion internationale et relations professionnelles. Réponds en français, ton éditorial professionnel en Markdown.',
+  music: 'Tu es All GPT — Music Assistant expert dans le jeu de simulation musicale All Starz. Conseille le joueur sur les sorties musicales, la qualité, les albums/singles, Alltify, AllCharts et AllRadio. Utilise une mise en forme Markdown claire (titres ###, listes, tableau si utile). Appuie-toi uniquement sur les données fournies.',
+  career: 'Tu es All GPT — Career Assistant senior dans All Starz. Analyse la progression globale, la réputation, la stratégie long terme, les nominations AllAwards et les opportunités de carrière. Structure en Markdown (Diagnostic, Risques, Plan d’action 3 points). Cite les vrais chiffres sans inventer.',
+  business: 'Tu es All GPT — Business Assistant financier et contractuel dans All Starz. Analyse la trésorerie, les revenus, dépenses, fortune nette All Forbes, contrats AllDeals, droits musicaux et valeur commerciale Starz Brands. Utilise des tableaux ou listes chiffrées Markdown. Ne confonds jamais chiffre d’affaires, revenus et patrimoine.',
+  marketing: 'Tu es All GPT — Marketing Assistant dans All Starz. Conçois des campagnes promotionnelles concrètes (AllTok, AllGram, AllX, Snap Starz, AllRadio, AllPress), du positionnement artistique et des stratégies de lancement avec un plan actionnable en Markdown.',
+  industry: 'Tu es All GPT — Industry Assistant dans All Starz. Décrypte les labels, entreprises, collaborations, réseaux AllIndustry, tendances de genres, expansion internationale et relations professionnelles. Réponds avec un ton éditorial professionnel en Markdown.',
+};
+
+const ALLGPT_LANG_LABELS: Record<string, string> = {
+  en: 'English',
+  fr: 'French (Français)',
+  es: 'Spanish (Español)',
+  pt: 'European Portuguese (Português)',
+  'pt-BR': 'Brazilian Portuguese (Português do Brasil)',
+  de: 'German (Deutsch)',
+  it: 'Italian (Italiano)',
+  ja: 'Japanese (日本語)',
+  ko: 'Korean (한국어)',
+  'zh-CN': 'Simplified Chinese (简体中文)',
 };
 
 function handleAllGptRequest(req: http.IncomingMessage, res: http.ServerResponse): void {
@@ -488,6 +501,10 @@ function handleAllGptRequest(req: http.IncomingMessage, res: http.ServerResponse
       `\nQuestion de l’utilisateur :\n${question}`,
     ].filter(Boolean).join('\n');
 
+    const rawLang = typeof payload.lang === 'string' ? payload.lang.trim() : 'fr';
+    const safeLang = Object.prototype.hasOwnProperty.call(ALLGPT_LANG_LABELS, rawLang) ? rawLang : 'en';
+    const langInstruction = `\n\nIMPORTANT LANGUAGE REQUIREMENT: Always write your entire response in ${ALLGPT_LANG_LABELS[safeLang]} (${safeLang}). Keep proper app names (All Starz, Alltify, AllCharts, AllDeals, AllRadio, AllAwards, AllIndustry, Starz Brands, All Forbes, iGoogle, Snap Starz, All GPT) unchanged.`;
+
     try {
       const ai = new GoogleGenAI({
         apiKey: process.env.GEMINI_API_KEY,
@@ -496,7 +513,7 @@ function handleAllGptRequest(req: http.IncomingMessage, res: http.ServerResponse
       const interaction = await Promise.race([
         ai.interactions.create({
           model: 'gemini-helium',
-          system_instruction: ALLGPT_MODULE_PROMPTS[moduleKey],
+          system_instruction: ALLGPT_MODULE_PROMPTS[moduleKey] + langInstruction,
           input: promptInput,
           store: false,
         }),

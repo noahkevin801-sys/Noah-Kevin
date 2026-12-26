@@ -1,16 +1,17 @@
 {
   "name": "all-starz-vanilla",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.2.0",
   "scripts": {
     "dev": "node server.ts",
     "start": "node server.ts",
-    "build": "node --check script.js && node --check starz-animations.js && node --check starz-three-assets.js && node --check starz-three-avatars.js && node --check starz-three-stage.js && node --check starz-tour-data.js && node --check starz-tour-engine.js && node --check starz-allticket-ui.js && node --check starz-studio-data.js && node --check starz-studio-engine.js && node --check starz-studio-ui.js && node --check starz-empire-data.js && node --check starz-empire-engine.js && node --check starz-empire-studio-ui.js && node --check starz-apps-data.js && node --check starz-apps-a.js && node --check starz-apps-b.js && node --check starz-apps-snap.js && echo 'ALL STARZ Hybrid 3D Server ready'",
-    "lint": "node --check script.js && node --check starz-animations.js && node --check starz-three-assets.js && node --check starz-three-avatars.js && node --check starz-three-stage.js && node --check starz-tour-data.js && node --check starz-tour-engine.js && node --check starz-allticket-ui.js && node --check starz-studio-data.js && node --check starz-studio-engine.js && node --check starz-studio-ui.js && node --check starz-empire-data.js && node --check starz-empire-engine.js && node --check starz-empire-studio-ui.js && node --check starz-apps-data.js && node --check starz-apps-a.js && node --check starz-apps-b.js && node --check starz-apps-snap.js"
+    "build": "node --check starz-stats.js && node --check starz-seasons.js && node --check starz-i18n.js && node --check starz-chat-ai.js && node --check script.js && node --check starz-animations.js && node --check starz-three-assets.js && node --check starz-three-avatars.js && node --check starz-three-stage.js && node --check starz-stage-data.js && node --check starz-stage-engine.js && node --check starz-stage-editor3d.js && node --check starz-stage-ui.js && node --check starz-tour-data.js && node --check starz-tour-engine.js && node --check starz-allticket-ui.js && node --check starz-studio-data.js && node --check starz-studio-engine.js && node --check starz-studio-ui.js && node --check starz-empire-data.js && node --check starz-empire-engine.js && node --check starz-empire-studio-ui.js && node --check starz-apps-data.js && node --check starz-apps-a.js && node --check starz-apps-b.js && node --check starz-apps-snap.js && echo 'ALL STARZ Hybrid 3D Server ready'",
+    "lint": "node --check starz-stats.js && node --check starz-seasons.js && node --check starz-i18n.js && node --check starz-chat-ai.js && node --check script.js && node --check starz-animations.js && node --check starz-three-assets.js && node --check starz-three-avatars.js && node --check starz-three-stage.js && node --check starz-stage-data.js && node --check starz-stage-engine.js && node --check starz-stage-editor3d.js && node --check starz-stage-ui.js && node --check starz-tour-data.js && node --check starz-tour-engine.js && node --check starz-allticket-ui.js && node --check starz-studio-data.js && node --check starz-studio-engine.js && node --check starz-studio-ui.js && node --check starz-empire-data.js && node --check starz-empire-engine.js && node --check starz-empire-studio-ui.js && node --check starz-apps-data.js && node --check starz-apps-a.js && node --check starz-apps-b.js && node --check starz-apps-snap.js"
   },
   "dependencies": {
     "@google/genai": "^3.12.0",
     "@types/ws": "^8.18.2",
+    "motion": "^15.0.3",
     "three": "^0.187.0",
     "ws": "^8.23.0"
   }

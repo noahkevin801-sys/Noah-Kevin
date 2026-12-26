@@ -60,11 +60,14 @@
 
   function buildWeightedSingleChart(state, chartId) {
     var emp = ensureExtState(state);
+    var ST = global.StarzStats;
+    var maxPlayerW = ST ? ST.MAX_SONG_WEEKLY_STREAMS : 65000000;
+    var maxRivalW = ST ? ST.MAX_RIVAL_WEEKLY_STREAMS : 45000000;
     var week = Math.max(1, num(state.artist.weeksActive, 1));
     var items = [];
     releasedSongs(state).forEach(function (s) {
-      var streams = num(s.weeklyStreams, 0);
-      var radio = calcRadioBoostForSong(emp, s);
+      var streams = ST ? ST.sanitizeInt(s.weeklyStreams, maxPlayerW, 0) : Math.max(0, num(s.weeklyStreams, 0));
+      var radio = Math.max(0, calcRadioBoostForSong(emp, s));
       var sales = Math.round(streams * 0.045 + num(s.quality, 60) * 18);
       var viral = Math.round(num(s.tiktokVirality, 0) * 420 + (s.viralBoostWeeks > 0 ? 8500 : 0) + num(state.artist.fame, 10) * 120);
       var score = streams * 0.5 + radio * 0.25 + sales * 0.15 + viral * 0.1;
@@ -75,6 +78,7 @@
       else if (chartId === 'global200') score = score * (0.7 + num(emp.reputation6.internationale, 20) / 100);
       else if (chartId === 'emerging') score = (week - num(s.releaseWeek, week) <= 6) ? score * 1.35 : score * 0.35;
       var age = Math.max(1, week - num(s.releaseWeek, week) + 1);
+      var peakVal = s.peakChartPos !== null && s.peakChartPos !== undefined ? Math.max(1, Math.round(num(s.peakChartPos, 0))) : Math.max(1, Math.round(num(s.bestChartRank, 0)));
       items.push({
         id: 'p_' + s.id,
         title: s.title || 'Titre',
@@ -90,15 +94,15 @@
         weeks: age,
         isPlayer: true,
         isNew: age <= 1,
-        prevRank: Math.max(1, Math.round((s.lastChartRank || 0))),
-        peak: Math.max(1, Math.round(s.bestChartRank || 0)),
+        prevRank: Math.max(0, Math.round(num(s.currentChartPos || s.lastChartRank, 0))),
+        peak: peakVal,
         history: Array.isArray(s.chartHistory) ? s.chartHistory : [18, 12, 8, 5],
       });
     });
 
     (state.charts || []).slice(0, 32).forEach(function (c, i) {
-      if (c.isPlayer) return;
-      var streams = num(c.weeklyStreams, Math.max(4000, 115000 - i * 3100));
+      if (!c || c.isPlayer) return;
+      var streams = ST ? ST.sanitizeInt(c.weeklyStreams, maxRivalW, Math.max(4000, 115000 - i * 3100)) : Math.max(0, num(c.weeklyStreams, Math.max(4000, 115000 - i * 3100)));
       var radio = Math.round(streams * (0.28 + ((i * 7) % 15) / 40));
       var sales = Math.round(streams * 0.038);
       var viral = Math.round(streams * (0.14 + ((i * 11) % 20) / 50));
@@ -109,7 +113,8 @@
       else if (chartId === 'viral') score = viral;
       else if (chartId === 'global200') score = score * 0.96;
       else if (chartId === 'emerging') score = score * (i % 3 === 0 ? 1.1 : 0.48);
-      var prev = num(c.prevRank, i + 1 + ((i % 4) - 1));
+      var prev = num(c.previousRank || c.prevRank, i + 1 + ((i % 4) - 1));
+      var woc = clamp(Math.round(num(c.weeksOnChart || c.weeks, (i % 14) + 2)), 1, ST ? ST.MAX_WEEKS_ON_CHART : 260);
       items.push({
         id: 'r_' + i + '_' + (c.title || 't').slice(0, 6),
         title: c.title || 'Titre',
@@ -122,7 +127,7 @@
         sales: sales,
         viral: viral,
         quality: 74,
-        weeks: Math.max(1, num(c.weeks, (i % 14) + 2)),
+        weeks: woc,
         isPlayer: false,
         isNew: (i === 7 && week % 2 === 0),
         prevRank: Math.max(1, prev),
@@ -144,10 +149,14 @@
   }
 
   function buildAlbumChart(state, chartId) {
+    var ST = global.StarzStats;
+    var maxProj = ST ? ST.MAX_PROJECT_TOTAL_STREAMS : 50000000000;
+    var week = Math.max(1, num(state.artist.weeksActive, 1));
     var projects = (state.projects || []).filter(function (p) { return p && (p.released || p.status === 'released'); });
     var items = projects.map(function (p) {
-      var streams = num(p.totalStreams, num(p.weeklyStreams, 24000));
+      var streams = ST ? ST.sanitizeInt(p.totalStreams, maxProj, ST.sanitizeInt(p.weeklyStreams, maxProj, 0)) : Math.max(0, num(p.totalStreams, num(p.weeklyStreams, 24000)));
       var sales = Math.round(streams * 0.018);
+      var age = Math.max(1, week - num(p.releaseWeek, week) + 1);
       return {
         id: 'ap_' + p.id,
         title: p.title || 'Album',
@@ -157,7 +166,7 @@
         streams: streams,
         sales: sales,
         score: chartId === 'alb_sales' ? sales : streams,
-        weeks: 3,
+        weeks: age,
         isPlayer: true,
       };
     });

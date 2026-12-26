@@ -361,11 +361,597 @@
     }
   }
 
-  function syncAfterRender(rootEl) {
-    bindDepthTiltDelegation();
-    applyStaggerReveals(rootEl || document);
-    ensureVisualizersRunning();
+  /* ------------------------------------------------------------------------
+   * Motion Engine Integration (AnimatePresence-style transitions,
+   * activeDockPill FLIP indicator, smooth counters & whileTap scale 0.94)
+   * Uses official window.Motion.animate from local assets/vendor/motion/motion.js
+   * ------------------------------------------------------------------------ */
+  var VIEW_DURATION = 0.22;
+  var VIEW_EASE = [0.22, 1, 0.36, 1];
+  var PILL_DURATION = 0.28;
+  var COUNTER_DURATION = 0.52;
+  var TAP_SCALE = 0.94;
+
+  var navToken = 0;
+  var activeExitAnim = null;
+  var activeEnterAnim = null;
+  var activePillAnim = null;
+  var lastViewKey = '';
+  var lastDockPillState = null;
+  var counterMemory = {};
+  var activeCounterAnims = {};
+  var customFormatters = {
+    currency: null,
+    compact: null,
+    full: null,
+  };
+  var tapBound = false;
+  var activeTapTarget = null;
+  var activeTapAnim = null;
+
+  function prefersReducedMotion() {
+    try {
+      return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch (_) {
+      return false;
+    }
   }
+
+  function isMotionEnabled() {
+    if (!currentPrefs.animations) return false;
+    if (prefersReducedMotion()) return false;
+    return true;
+  }
+
+  function getMotionApi() {
+    if (typeof window !== 'undefined' && window.Motion && typeof window.Motion.animate === 'function') {
+      return window.Motion;
+    }
+    return null;
+  }
+
+  function safeStopAnim(anim) {
+    if (!anim) return;
+    try {
+      if (typeof anim.stop === 'function') anim.stop();
+      else if (typeof anim.cancel === 'function') anim.cancel();
+    } catch (_) {}
+  }
+
+  function runAnimate(target, keyframes, options) {
+    var M = getMotionApi();
+    if (M) {
+      return M.animate(target, keyframes, options);
+    }
+    // Lightweight Web Animations API fallback if vendor script fails to load
+    if (target && typeof target.animate === 'function' && !(typeof target === 'number')) {
+      try {
+        var waOpts = {
+          duration: Math.round(((options && options.duration) || VIEW_DURATION) * 1000),
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          fill: 'forwards',
+        };
+        var toFrame = {};
+        var fromFrame = {};
+        var transformFrom = '';
+        var transformTo = '';
+        if (keyframes.opacity !== undefined) {
+          if (Array.isArray(keyframes.opacity)) {
+            fromFrame.opacity = keyframes.opacity[0];
+            toFrame.opacity = keyframes.opacity[1];
+          } else {
+            toFrame.opacity = keyframes.opacity;
+          }
+        }
+        var sc = keyframes.scale;
+        var yy = keyframes.y;
+        var xx = keyframes.x;
+        var sx = keyframes.scaleX;
+        if (Array.isArray(xx)) {
+          transformFrom += ' translateX(' + xx[0] + 'px)';
+          transformTo += ' translateX(' + xx[1] + 'px)';
+        } else if (xx !== undefined) {
+          transformTo += ' translateX(' + xx + 'px)';
+        }
+        if (Array.isArray(yy)) {
+          transformFrom += ' translateY(' + yy[0] + 'px)';
+          transformTo += ' translateY(' + yy[1] + 'px)';
+        } else if (yy !== undefined) {
+          transformTo += ' translateY(' + yy + 'px)';
+        }
+        if (Array.isArray(sc)) {
+          transformFrom += ' scale(' + sc[0] + ')';
+          transformTo += ' scale(' + sc[1] + ')';
+        } else if (sc !== undefined) {
+          transformTo += ' scale(' + sc + ')';
+        }
+        if (Array.isArray(sx)) {
+          transformFrom += ' scaleX(' + sx[0] + ')';
+          transformTo += ' scaleX(' + sx[1] + ')';
+        } else if (sx !== undefined) {
+          transformTo += ' scaleX(' + sx + ')';
+        }
+        if (transformFrom) fromFrame.transform = transformFrom.trim();
+        if (transformTo) toFrame.transform = transformTo.trim();
+        var frames = Object.keys(fromFrame).length > 0 ? [fromFrame, toFrame] : [toFrame];
+        var anim = target.animate(frames, waOpts);
+        return {
+          finished: anim.finished || Promise.resolve(),
+          stop: function () {
+            try { anim.cancel(); } catch (_) {}
+          },
+        };
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  function clearInlineTransform(el) {
+    if (!el || !el.style) return;
+    el.style.transform = '';
+    el.style.opacity = '';
+    el.style.willChange = '';
+  }
+
+  function getActiveMainEl(shell) {
+    var root = shell || document.getElementById('app-shell');
+    if (!root) return null;
+    return root.querySelector('main.app-container, main.immersive-app-main');
+  }
+
+  function captureActiveDockPill(shell) {
+    try {
+      var root = shell || document.getElementById('app-shell');
+      if (!root) return;
+      var bar = root.querySelector('.mobile-dock-5pill');
+      if (!bar) return;
+      var activeBtn = bar.querySelector('.dock-5-btn.active');
+      if (!activeBtn) {
+        lastDockPillState = { tab: null, left: 0, width: 0, height: 0, visible: false };
+        return;
+      }
+      var barRect = bar.getBoundingClientRect();
+      var btnRect = activeBtn.getBoundingClientRect();
+      if (!barRect || !btnRect || btnRect.width <= 0) return;
+      var size = Math.min(50, Math.max(36, Math.round(Math.min(btnRect.width - 4, barRect.height - 10))));
+      var left = (btnRect.left - barRect.left) + (btnRect.width - size) * 0.5;
+      var top = (barRect.height - size) * 0.5;
+      lastDockPillState = {
+        tab: activeBtn.getAttribute('data-tab') || '',
+        left: left,
+        top: top,
+        width: size,
+        height: size,
+        visible: true,
+      };
+    } catch (_) {}
+  }
+
+  function transitionView(shell, nextKey, applyFn) {
+    var root = shell || document.getElementById('app-shell');
+    var cleanNext = String(nextKey || '');
+    navToken += 1;
+    var token = navToken;
+
+    captureActiveDockPill(root);
+    safeStopAnim(activeExitAnim);
+    activeExitAnim = null;
+
+    if (!isMotionEnabled() || !root) {
+      if (typeof applyFn === 'function') applyFn();
+      return;
+    }
+
+    var currentMain = getActiveMainEl(root);
+    if (!currentMain || (cleanNext && cleanNext === lastViewKey)) {
+      if (typeof applyFn === 'function') applyFn();
+      return;
+    }
+
+    // Immediate clean exit when leaving WebGL stage editor to avoid stale GPU layers
+    var leavingStage = String(lastViewKey || '').indexOf(':allstage') !== -1;
+    if (leavingStage) {
+      if (typeof applyFn === 'function') applyFn();
+      return;
+    }
+
+    safeStopAnim(activeEnterAnim);
+    activeEnterAnim = null;
+    currentMain.style.willChange = 'opacity, transform';
+
+    var finishedCalled = false;
+    var done = function () {
+      if (finishedCalled) return;
+      finishedCalled = true;
+      activeExitAnim = null;
+      if (token !== navToken) return;
+      if (typeof applyFn === 'function') applyFn();
+    };
+
+    try {
+      activeExitAnim = runAnimate(
+        currentMain,
+        { opacity: 0, scale: 0.96, y: 8 },
+        { duration: VIEW_DURATION, ease: VIEW_EASE }
+      );
+      if (activeExitAnim && activeExitAnim.finished && typeof activeExitAnim.finished.then === 'function') {
+        activeExitAnim.finished.then(done, done);
+      } else {
+        setTimeout(done, Math.round(VIEW_DURATION * 1000) + 16);
+      }
+      // Safety net so navigation can never stall in older Android WebViews
+      setTimeout(done, Math.round(VIEW_DURATION * 1000) + 70);
+    } catch (_) {
+      done();
+    }
+  }
+
+  function animateViewEnter(shell, viewKey, forceAnimate) {
+    var root = shell || document.getElementById('app-shell');
+    if (!root) return;
+    var mainEl = getActiveMainEl(root);
+    var nextKey = String(viewKey || (mainEl ? mainEl.getAttribute('data-view-key') : '') || '');
+    var keyChanged = nextKey && nextKey !== lastViewKey;
+    if (nextKey) lastViewKey = nextKey;
+
+    if (!mainEl) return;
+    if (!isMotionEnabled()) {
+      clearInlineTransform(mainEl);
+      return;
+    }
+    if (!forceAnimate && !keyChanged) return;
+
+    mainEl.setAttribute('data-motion-managed', '1');
+    mainEl.classList.remove('view-animate');
+    safeStopAnim(activeEnterAnim);
+    activeEnterAnim = null;
+    mainEl.style.willChange = 'opacity, transform';
+
+    var done = function () {
+      if (!mainEl || !mainEl.isConnected) return;
+      // Clear transform so position:fixed children and WebGL hit-testing remain exact
+      clearInlineTransform(mainEl);
+    };
+
+    try {
+      var anim = runAnimate(
+        mainEl,
+        { opacity: [0, 1], scale: [0.95, 1], y: [10, 0] },
+        { duration: VIEW_DURATION, ease: VIEW_EASE }
+      );
+      activeEnterAnim = anim;
+      if (anim && anim.finished && typeof anim.finished.then === 'function') {
+        anim.finished.then(function () {
+          if (activeEnterAnim === anim) activeEnterAnim = null;
+          done();
+        }, done);
+      } else {
+        setTimeout(done, Math.round(VIEW_DURATION * 1000) + 30);
+      }
+    } catch (_) {
+      done();
+    }
+  }
+
+  function syncDockPill(shell) {
+    var root = shell || document.getElementById('app-shell');
+    if (!root) return;
+    var bar = root.querySelector('.mobile-dock-5pill');
+    if (!bar) return;
+    var pill = bar.querySelector('.dock-active-pill[data-layout-id="activeDockPill"]');
+    if (!pill) {
+      pill = document.createElement('span');
+      pill.className = 'dock-active-pill';
+      pill.setAttribute('data-layout-id', 'activeDockPill');
+      pill.setAttribute('aria-hidden', 'true');
+      bar.insertBefore(pill, bar.firstChild);
+    }
+
+    var activeBtn = bar.querySelector('.dock-5-btn.active');
+    if (!activeBtn) {
+      bar.classList.remove('has-motion-pill');
+      safeStopAnim(activePillAnim);
+      activePillAnim = null;
+      pill.style.opacity = '0';
+      pill.style.pointerEvents = 'none';
+      lastDockPillState = { tab: null, left: 0, width: 0, height: 0, visible: false };
+      return;
+    }
+
+    bar.classList.add('has-motion-pill');
+    var barRect = bar.getBoundingClientRect();
+    var btnRect = activeBtn.getBoundingClientRect();
+    if (!barRect || !btnRect || btnRect.width <= 0) return;
+
+    var size = Math.min(50, Math.max(36, Math.round(Math.min(btnRect.width - 4, barRect.height - 10))));
+    var targetLeft = (btnRect.left - barRect.left) + (btnRect.width - size) * 0.5;
+    var targetTop = (barRect.height - size) * 0.5;
+    var activeTab = activeBtn.getAttribute('data-tab') || '';
+
+    pill.style.left = targetLeft.toFixed(1) + 'px';
+    pill.style.top = targetTop.toFixed(1) + 'px';
+    pill.style.width = size + 'px';
+    pill.style.height = size + 'px';
+    pill.style.opacity = '1';
+
+    var prev = lastDockPillState;
+    lastDockPillState = {
+      tab: activeTab,
+      left: targetLeft,
+      top: targetTop,
+      width: size,
+      height: size,
+      visible: true,
+    };
+
+    if (!isMotionEnabled() || !prev) {
+      pill.style.transform = '';
+      return;
+    }
+
+    safeStopAnim(activePillAnim);
+    activePillAnim = null;
+
+    if (prev.visible && prev.tab && prev.tab !== activeTab) {
+      var dx = prev.left - targetLeft;
+      var sx = prev.width > 0 ? clamp(prev.width / size, 0.85, 1.35) : 1;
+      pill.style.willChange = 'transform';
+      try {
+        activePillAnim = runAnimate(
+          pill,
+          { x: [dx, 0], scaleX: [sx, 1] },
+          { duration: PILL_DURATION, ease: VIEW_EASE }
+        );
+        if (activePillAnim && activePillAnim.finished && typeof activePillAnim.finished.then === 'function') {
+          activePillAnim.finished.then(function () {
+            pill.style.transform = '';
+            pill.style.willChange = '';
+          }, function () {
+            pill.style.transform = '';
+            pill.style.willChange = '';
+          });
+        }
+      } catch (_) {
+        pill.style.transform = '';
+      }
+    } else if (!prev.visible) {
+      try {
+        activePillAnim = runAnimate(
+          pill,
+          { opacity: [0, 1], scale: [0.78, 1] },
+          { duration: 0.2, ease: VIEW_EASE }
+        );
+      } catch (_) {}
+    } else {
+      pill.style.transform = '';
+    }
+  }
+
+  function setFormatters(fmts) {
+    if (!fmts || typeof fmts !== 'object') return;
+    if (typeof fmts.currency === 'function') customFormatters.currency = fmts.currency;
+    if (typeof fmts.compact === 'function') customFormatters.compact = fmts.compact;
+    if (typeof fmts.full === 'function') customFormatters.full = fmts.full;
+  }
+
+  function formatCounterValue(val, fmt) {
+    var num = Number(val);
+    if (!Number.isFinite(num)) return '0';
+    var rounded = Math.round(num);
+    if (fmt === 'currency') {
+      if (customFormatters.currency) return customFormatters.currency(rounded);
+      return rounded.toLocaleString('fr-FR') + ' €';
+    }
+    if (fmt === 'signed-currency') {
+      var prefix = rounded >= 0 ? '+' : '';
+      if (customFormatters.currency) return prefix + customFormatters.currency(rounded);
+      return prefix + rounded.toLocaleString('fr-FR') + ' €';
+    }
+    if (fmt === 'compact') {
+      if (customFormatters.compact) return customFormatters.compact(rounded);
+      return rounded.toLocaleString('fr-FR');
+    }
+    if (fmt === 'full') {
+      if (customFormatters.full) return customFormatters.full(rounded);
+      return rounded.toLocaleString('fr-FR');
+    }
+    return String(rounded);
+  }
+
+  function syncAnimatedCounters(rootEl) {
+    var scope = rootEl || document;
+    var nodes = scope.querySelectorAll('[data-counter-key][data-counter-value]');
+    if (!nodes || nodes.length === 0) return;
+
+    var motionOk = isMotionEnabled();
+    var M = getMotionApi();
+
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      var key = el.getAttribute('data-counter-key');
+      var rawTarget = Number(el.getAttribute('data-counter-value'));
+      var fmt = el.getAttribute('data-counter-format') || 'compact';
+      var suffix = el.getAttribute('data-counter-suffix') || '';
+      if (!key || !Number.isFinite(rawTarget)) continue;
+
+      var hasPrev = Object.prototype.hasOwnProperty.call(counterMemory, key);
+      var prev = hasPrev ? counterMemory[key] : rawTarget;
+      counterMemory[key] = rawTarget;
+
+      if (!motionOk || !hasPrev || prev === rawTarget || Math.abs(rawTarget - prev) < 0.5) {
+        el.textContent = formatCounterValue(rawTarget, fmt) + suffix;
+        continue;
+      }
+
+      if (activeCounterAnims[key]) {
+        safeStopAnim(activeCounterAnims[key]);
+        delete activeCounterAnims[key];
+      }
+
+      (function (targetEl, cKey, fromVal, toVal, cFmt, cSuffix) {
+        targetEl.classList.add('is-counter-updating');
+        var finish = function () {
+          if (activeCounterAnims[cKey]) delete activeCounterAnims[cKey];
+          if (targetEl && targetEl.isConnected) {
+            targetEl.textContent = formatCounterValue(toVal, cFmt) + cSuffix;
+            targetEl.classList.remove('is-counter-updating');
+          }
+        };
+
+        if (M && typeof M.animate === 'function') {
+          try {
+            var anim = M.animate(fromVal, toVal, {
+              duration: COUNTER_DURATION,
+              ease: VIEW_EASE,
+              onUpdate: function (latest) {
+                if (!targetEl || !targetEl.isConnected) return;
+                targetEl.textContent = formatCounterValue(latest, cFmt) + cSuffix;
+              },
+              onComplete: finish,
+            });
+            activeCounterAnims[cKey] = anim;
+            if (anim && anim.finished && typeof anim.finished.then === 'function') {
+              anim.finished.then(finish, finish);
+            }
+            return;
+          } catch (_) {}
+        }
+
+        // Smooth rAF fallback if vendor script is unavailable
+        var startTs = performance.now();
+        var durMs = Math.round(COUNTER_DURATION * 1000);
+        var rafId = 0;
+        var cancelled = false;
+        var step = function (now) {
+          if (cancelled || !targetEl || !targetEl.isConnected) {
+            finish();
+            return;
+          }
+          var t = clamp((now - startTs) / durMs, 0, 1);
+          // cubic-bezier(0.22, 1, 0.36, 1) approximation (quintic ease-out)
+          var eased = 1 - Math.pow(1 - t, 3);
+          var cur = fromVal + (toVal - fromVal) * eased;
+          targetEl.textContent = formatCounterValue(cur, cFmt) + cSuffix;
+          if (t < 1) {
+            rafId = requestAnimationFrame(step);
+          } else {
+            finish();
+          }
+        };
+        activeCounterAnims[cKey] = {
+          stop: function () {
+            cancelled = true;
+            if (rafId) cancelAnimationFrame(rafId);
+          },
+        };
+        rafId = requestAnimationFrame(step);
+      })(el, key, prev, rawTarget, fmt, suffix);
+    }
+  }
+
+  var TAP_SELECTOR = [
+    '.apps-tile-btn',
+    '.apps-circle-shortcut',
+    '.dock-5-btn',
+    '.dock-chat-circle',
+    '.btn-primary',
+    '.btn-emerald',
+    '.btn-contrast',
+    '.accueil-cash-card',
+    '.accueil-kpi-card',
+    '.day-week-btn',
+    '.square-plus-btn',
+    '.immersive-exit-btn',
+    '.btn-interactive',
+  ].join(', ');
+
+  function releaseActiveTap() {
+    if (!activeTapTarget) return;
+    var el = activeTapTarget;
+    activeTapTarget = null;
+    safeStopAnim(activeTapAnim);
+    activeTapAnim = null;
+    if (!el.isConnected) return;
+    if (!isMotionEnabled()) {
+      el.style.transform = '';
+      return;
+    }
+    try {
+      var anim = runAnimate(
+        el,
+        { scale: 1 },
+        { duration: 0.18, ease: VIEW_EASE }
+      );
+      if (anim && anim.finished && typeof anim.finished.then === 'function') {
+        anim.finished.then(function () {
+          if (el && el.isConnected && el !== activeTapTarget) {
+            el.style.transform = '';
+          }
+        }, function () {});
+      } else {
+        setTimeout(function () {
+          if (el && el.isConnected && el !== activeTapTarget) el.style.transform = '';
+        }, 200);
+      }
+    } catch (_) {
+      el.style.transform = '';
+    }
+  }
+
+  function bindTapFeedbackDelegation() {
+    if (tapBound) return;
+    tapBound = true;
+
+    document.addEventListener('pointerdown', function (e) {
+      if (!isMotionEnabled()) return;
+      if (e.button !== undefined && e.button !== 0) return;
+      var raw = e.target && e.target.nodeType === 3 ? e.target.parentElement : e.target;
+      if (!raw || typeof raw.closest !== 'function') return;
+      var trigger = raw.closest(TAP_SELECTOR);
+      if (!trigger) return;
+      if (trigger.disabled || trigger.getAttribute('aria-disabled') === 'true') return;
+      // Avoid scaling outer dock layout container — press the icon wrap smoothly instead
+      var animEl = trigger.classList.contains('dock-5-btn')
+        ? (trigger.querySelector('.dock-5-icon-wrap') || trigger)
+        : trigger;
+      if (activeTapTarget && activeTapTarget !== animEl) {
+        releaseActiveTap();
+      }
+      activeTapTarget = animEl;
+      safeStopAnim(activeTapAnim);
+      try {
+        activeTapAnim = runAnimate(
+          animEl,
+          { scale: TAP_SCALE },
+          { duration: 0.09, ease: VIEW_EASE }
+        );
+      } catch (_) {}
+    }, { passive: true });
+
+    document.addEventListener('pointerup', releaseActiveTap, { passive: true });
+    document.addEventListener('pointercancel', releaseActiveTap, { passive: true });
+    document.addEventListener('pointerleave', releaseActiveTap, true);
+    window.addEventListener('blur', releaseActiveTap, { passive: true });
+  }
+
+  function syncAfterRender(rootEl, opts) {
+    var scope = rootEl || document;
+    bindDepthTiltDelegation();
+    bindTapFeedbackDelegation();
+    applyStaggerReveals(scope);
+    ensureVisualizersRunning();
+    syncDockPill(scope);
+    syncAnimatedCounters(scope);
+    if (opts && (opts.didNavigate || opts.viewKey)) {
+      animateViewEnter(scope, opts.viewKey, !!opts.didNavigate);
+    }
+  }
+
+  // Re-align sliding dock pill cleanly on window resize / orientation change
+  window.addEventListener('resize', function () {
+    var shell = document.getElementById('app-shell');
+    if (shell) syncDockPill(shell);
+  }, { passive: true });
 
   window.StarzAnimations = {
     updateAudioBridge: updateAudioBridge,
@@ -373,6 +959,13 @@
     getAudioState: function () { return audioState; },
     spawnLikeBurst: spawnLikeBurst,
     syncAfterRender: syncAfterRender,
+    transitionView: transitionView,
+    animateViewEnter: animateViewEnter,
+    captureActiveDockPill: captureActiveDockPill,
+    syncDockPill: syncDockPill,
+    syncAnimatedCounters: syncAnimatedCounters,
+    setFormatters: setFormatters,
+    hasMotionLib: function () { return !!getMotionApi(); },
     renderAudioVisualizerHtml: function (opts) {
       var barsCount = (opts && opts.bars) || 18;
       var cls = (opts && opts.className) || '';

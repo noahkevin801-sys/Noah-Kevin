@@ -30,6 +30,7 @@
     { id: 'rep6', label: 'Réputation' },
     { id: 'revival', label: 'Revival' },
     { id: 'legacy', label: 'Héritage' },
+    { id: 'seasons', label: 'Saisons & Pass' },
   ];
 
   function bar(val, color) {
@@ -53,6 +54,7 @@
       '    <button type="button" class="emp-btn-primary" data-action="emp-open-hub" data-mode="studio" data-mod="genesis">Project Genesis (5 étapes)</button>',
       '    <button type="button" class="emp-btn" data-action="emp-open-hub" data-mode="studio" data-mod="dna">Laboratoires Studio (12)</button>',
       '    <button type="button" class="emp-btn" data-action="emp-open-hub" data-mode="mgmt" data-mod="exec">Dashboard Direction (10)</button>',
+      '    <button type="button" class="emp-btn" data-action="emp-open-hub" data-mode="mgmt" data-mod="seasons">Saison & Pass Gratuit (30 niv.)</button>',
       '  </div>',
       '</div>',
     ].join('');
@@ -369,10 +371,13 @@
   }
 
   function renderMgmtExec(bridge, state, emp) {
+    var esc = bridge.escapeHtml;
     var snap = E().getExecutiveSnapshot(state);
+    var fin = E().getFinancialReport(state);
+    var maxSrc = Math.max(1, fin.byCat.streaming, fin.byCat.tour, fin.byCat.brand, fin.byCat.rights, fin.byCat.studio, fin.byCat.marketing);
     return [
       '<div class="emp-card emp-stack">',
-      '  <div class="emp-card-head"><h3>Executive Dashboard</h3><span class="emp-meta">' + bridge.escapeHtml(snap.legacyTier) + '</span></div>',
+      '  <div class="emp-card-head"><h3>Financial Empire — Direction</h3><span class="emp-meta">' + esc(snap.legacyTier) + ' · Marge ' + fin.marginPct + '%</span></div>',
       '  <div class="emp-grid-3">',
       '    <div class="emp-kpi"><span>Trésorerie</span><strong class="mono">' + bridge.formatCurrency(snap.cash) + '</strong></div>',
       '    <div class="emp-kpi"><span>Valeur catalogue</span><strong class="mono">' + bridge.formatCurrency(snap.catalogValue) + '</strong></div>',
@@ -381,6 +386,25 @@
       '    <div class="emp-kpi"><span>Dépenses totales</span><strong class="mono">' + bridge.formatCurrency(snap.expenses) + '</strong></div>',
       '    <div class="emp-kpi"><span>Prévision S+1</span><strong class="mono">' + bridge.formatCurrency(snap.forecastNextWeek) + '</strong></div>',
       '  </div>',
+      '  <div class="emp-grid-3">',
+      '    <div class="emp-kpi"><span>Flux mensuel est.</span><strong class="mono">' + bridge.formatCurrency(fin.monthlyForecast) + '</strong></div>',
+      '    <div class="emp-kpi"><span>Flux annuel est.</span><strong class="mono">' + bridge.formatCurrency(fin.annualForecast) + '</strong></div>',
+      '    <div class="emp-kpi"><span>Royalties / sem.</span><strong class="mono">' + bridge.formatCurrency(fin.weeklyCatalogYield) + '</strong></div>',
+      '  </div>',
+      '  <div class="emp-list"><div class="emp-eyebrow">Répartition réelle des flux</div>',
+      '    <div><div class="emp-row-between"><span>Streaming</span><strong class="mono emp-ok">+' + bridge.formatCurrency(fin.byCat.streaming) + '</strong></div>' + bar((fin.byCat.streaming / maxSrc) * 100, '#10b981') + '</div>',
+      '    <div><div class="emp-row-between"><span>Tournées & Billetterie</span><strong class="mono emp-ok">+' + bridge.formatCurrency(fin.byCat.tour) + '</strong></div>' + bar((fin.byCat.tour / maxSrc) * 100, '#38bdf8') + '</div>',
+      '    <div><div class="emp-row-between"><span>Partenariats & Deals</span><strong class="mono emp-ok">+' + bridge.formatCurrency(fin.byCat.brand) + '</strong></div>' + bar((fin.byCat.brand / maxSrc) * 100, '#f59e0b') + '</div>',
+      '    <div><div class="emp-row-between"><span>Droits & Licences</span><strong class="mono emp-ok">+' + bridge.formatCurrency(fin.byCat.rights) + '</strong></div>' + bar((fin.byCat.rights / maxSrc) * 100, '#8b5cf6') + '</div>',
+      '    <div><div class="emp-row-between"><span>Studio & Production</span><strong class="mono emp-warn">-' + bridge.formatCurrency(fin.byCat.studio) + '</strong></div>' + bar((fin.byCat.studio / maxSrc) * 100, '#ef4444') + '</div>',
+      '    <div><div class="emp-row-between"><span>Marketing & Promo</span><strong class="mono emp-warn">-' + bridge.formatCurrency(fin.byCat.marketing) + '</strong></div>' + bar((fin.byCat.marketing / maxSrc) * 100, '#f472b6') + '</div>',
+      '  </div>',
+      (fin.songRevenues.length ? '<div class="emp-list"><div class="emp-eyebrow">Top revenus par morceau</div>' + fin.songRevenues.map(function (s) {
+        return '<div class="emp-list-row"><span><strong>' + esc(s.title) + '</strong> · ' + bridge.formatCompactNumber(s.totalStreams) + ' streams</span><span class="mono emp-ok">' + bridge.formatCurrency(s.revenue) + '</span></div>';
+      }).join('') + '</div>' : ''),
+      (fin.albumRevenues.length ? '<div class="emp-list"><div class="emp-eyebrow">Revenus par projet / album</div>' + fin.albumRevenues.map(function (p) {
+        return '<div class="emp-list-row"><span><strong>' + esc(p.title) + '</strong> (' + esc(p.type) + ')</span><span class="mono emp-ok">' + bridge.formatCurrency(p.revenue) + '</span></div>';
+      }).join('') + '</div>' : ''),
       '  <div class="emp-list"><div class="emp-eyebrow">Historique des performances hebdomadaires</div>' + emp.kpiHistory.slice(0, 6).map(function (k) {
         return '<div class="emp-list-row"><span>Semaine ' + k.week + ' · ' + bridge.formatCompactNumber(k.fans) + ' fans</span><span class="mono">Cash ' + bridge.formatCurrency(k.cash) + '</span></div>';
       }).join('') + '</div>',
@@ -388,26 +412,68 @@
     ].join('');
   }
 
-  function renderMgmtTimeline(bridge, emp) {
+  function renderMgmtTimeline(bridge, emp, ui) {
     var esc = bridge.escapeHtml;
+    var activeCat = (ui && ui.tlKind) || 'all';
+    var activeYear = (ui && ui.tlYear) || 'all';
+    var yearsMap = {};
+    emp.timeline.forEach(function (t) {
+      var y = 2026 + Math.floor(Math.max(0, (Number(t.week) || 1) - 1) / 52);
+      yearsMap[y] = true;
+    });
+    var years = Object.keys(yearsMap).sort();
+    var cats = [
+      { id: 'all', label: 'Tous' },
+      { id: 'release', label: 'Sorties' },
+      { id: 'deal', label: 'Contrats' },
+      { id: 'rights', label: 'Droits' },
+      { id: 'expansion', label: 'Global' },
+      { id: 'revival', label: 'Revival' },
+      { id: 'image', label: 'Image' },
+    ];
+    var filtered = emp.timeline.filter(function (t) {
+      var y = String(2026 + Math.floor(Math.max(0, (Number(t.week) || 1) - 1) / 52));
+      var okY = activeYear === 'all' || y === activeYear;
+      var okC = activeCat === 'all' || String(t.kind || '').toLowerCase() === activeCat;
+      return okY && okC;
+    });
     return [
       '<div class="emp-card emp-stack">',
-      '  <div class="emp-card-head"><h3>Career Timeline — Chronologie Interactive</h3><span class="emp-meta mono">' + emp.timeline.length + ' jalon(s)</span></div>',
-      '  <div class="emp-timeline">' + emp.timeline.slice(0, 25).map(function (t) {
-        return '<div class="emp-tl-row"><span class="emp-tl-week mono">S' + t.week + '</span><div><strong>' + esc(t.title) + '</strong><div class="emp-sub">' + esc(t.detail) + '</div></div><span class="emp-meta">' + esc(t.impact) + '</span></div>';
+      '  <div class="emp-card-head"><h3>Career Timeline — Chronologie Interactive</h3><span class="emp-meta mono">' + filtered.length + '/' + emp.timeline.length + ' jalon(s)</span></div>',
+      '  <div class="emp-row-wrap">' + cats.map(function (c) {
+        return '<button type="button" class="' + (activeCat === c.id ? 'emp-btn-primary' : 'emp-btn') + '" data-action="emp-tl-kind" data-kind="' + c.id + '">' + c.label + '</button>';
       }).join('') + '</div>',
+      (years.length > 1 ? '<div class="emp-row-wrap"><button type="button" class="' + (activeYear === 'all' ? 'emp-btn-primary' : 'emp-btn') + '" data-action="emp-tl-year" data-year="all">Toutes années</button>' + years.map(function (y) {
+        return '<button type="button" class="' + (activeYear === y ? 'emp-btn-primary' : 'emp-btn') + '" data-action="emp-tl-year" data-year="' + y + '">' + y + '</button>';
+      }).join('') + '</div>' : ''),
+      '  <div class="emp-timeline">' + (filtered.length ? filtered.slice(0, 40).map(function (t) {
+        var yr = 2026 + Math.floor(Math.max(0, (Number(t.week) || 1) - 1) / 52);
+        return '<div class="emp-tl-row"><span class="emp-tl-week mono">S' + t.week + '</span><div><strong>' + esc(t.title) + '</strong><div class="emp-sub">' + esc(t.detail) + ' · ' + yr + '</div></div><span class="emp-meta">' + esc(t.impact) + '</span></div>';
+      }).join('') : '<div class="emp-empty">Aucun événement pour ce filtre.</div>') + '</div>',
       '</div>',
     ].join('');
   }
 
-  function renderMgmtMarket(bridge, emp) {
+  function renderMgmtMarket(bridge, state, emp) {
     var esc = bridge.escapeHtml;
+    var intel = E().getMarketIntelligence(state);
     return [
       '<div class="emp-card emp-stack">',
-      '  <div class="emp-card-head"><h3>Market Intelligence — Tendances</h3><span class="emp-meta mono">Maj S' + emp.market.lastWeek + '</span></div>',
-      '  <div class="emp-list">' + emp.market.genres.map(function (g) {
+      '  <div class="emp-card-head"><h3>Music Industry Intelligence</h3><span class="emp-meta mono">Maj S' + emp.market.lastWeek + '</span></div>',
+      '  <div class="emp-grid-3">',
+      '    <div class="emp-kpi"><span>Genre dominant</span><strong>' + esc(intel.topGenre.name) + '</strong></div>',
+      '    <div class="emp-kpi"><span>Croissance est.</span><strong class="mono ' + (intel.growthForecastPct >= 0 ? 'emp-ok' : 'emp-warn') + '">' + (intel.growthForecastPct >= 0 ? '+' : '') + intel.growthForecastPct + '%</strong></div>',
+      '    <div class="emp-kpi"><span>Territoires actifs</span><strong class="mono">' + intel.unlockedTerritories + '/8</strong></div>',
+      '  </div>',
+      '  <div class="emp-list"><div class="emp-eyebrow">Tendances des genres</div>' + emp.market.genres.map(function (g) {
         return '<div class="emp-item"><div class="emp-flex-1"><div class="emp-row-between"><strong>' + esc(g.name) + '</strong><span class="mono ' + (g.trend >= 0 ? 'emp-ok' : 'emp-warn') + '">' + (g.trend >= 0 ? '+' : '') + g.trend + ' · ' + esc(g.status) + '</span></div>' + bar(g.share * 3, g.trend >= 2 ? '#10b981' : (g.trend < 0 ? '#ef4444' : '#38bdf8')) + '</div></div>';
       }).join('') + '</div>',
+      '  <div class="emp-list"><div class="emp-eyebrow">Recommandations stratégiques</div>' + intel.recommendations.map(function (r) {
+        return '<div class="emp-list-row"><span>' + esc(r) + '</span></div>';
+      }).join('') + '</div>',
+      (intel.rivals.length ? '<div class="emp-list"><div class="emp-eyebrow">Concurrence observée</div>' + intel.rivals.map(function (rv) {
+        return '<div class="emp-list-row"><span><strong>' + esc(rv.name || rv.stageName || 'Artiste') + '</strong> (' + esc(rv.genre || 'pop') + ')</span><span class="mono">' + bridge.formatCompactNumber(rv.monthlyListeners || rv.fans || 0) + ' aud.</span></div>';
+      }).join('') + '</div>' : ''),
       '</div>',
     ].join('');
   }
@@ -438,6 +504,8 @@
   function renderMgmtRights(bridge, state, emp) {
     var esc = bridge.escapeHtml;
     var val = E().computeCatalogValue(state);
+    var weeklyYield = emp.rights.acquiredCatalogs.reduce(function (s, c) { return s + (Number(c.weeklyYield) || 0); }, 0);
+    var hist = Array.isArray(emp.rights.history) ? emp.rights.history : [];
     return [
       '<div class="emp-card emp-stack">',
       '  <div class="emp-card-head"><h3>Music Rights Empire</h3><span class="emp-meta mono">' + bridge.formatCurrency(val) + '</span></div>',
@@ -446,13 +514,17 @@
       '    <div class="emp-kpi"><span>Édition détenue</span><strong class="mono">' + emp.rights.ownedPublishingPct + '%</strong></div>',
       '    <div class="emp-kpi"><span>Royalties cumulées</span><strong class="mono">' + bridge.formatCurrency(emp.rights.totalRoyaltiesEarned) + '</strong></div>',
       '  </div>',
+      '  <div class="emp-sub mono">Revenus récurrents catalogues acquis : ' + bridge.formatCurrency(weeklyYield) + '/sem · Projection annuelle : ' + bridge.formatCurrency(weeklyYield * 52) + '</div>',
       '  <div class="emp-row-wrap">',
       '    <button type="button" class="emp-btn-primary" data-action="emp-rights-buyback">Racheter 10% Masters (18 000 €)</button>',
       '    <button type="button" class="emp-btn" data-action="emp-rights-acquire">Acquérir un catalogue indé (26 000 €)</button>',
       '    <button type="button" class="emp-btn" data-action="emp-rights-license">Céder une licence sync</button>',
       '  </div>',
-      (emp.rights.acquiredCatalogs.length ? '<div class="emp-list"><div class="emp-eyebrow">Catalogues acquis</div>' + emp.rights.acquiredCatalogs.map(function (c) {
-        return '<div class="emp-list-row"><span><strong>' + esc(c.title) + '</strong></span><span class="mono emp-ok">+' + bridge.formatCurrency(c.weeklyYield) + '/sem</span></div>';
+      (emp.rights.acquiredCatalogs.length ? '<div class="emp-list"><div class="emp-eyebrow">Catalogues acquis (' + emp.rights.acquiredCatalogs.length + ')</div>' + emp.rights.acquiredCatalogs.map(function (c) {
+        return '<div class="emp-item"><div><strong>' + esc(c.title) + '</strong><div class="emp-sub mono">+' + bridge.formatCurrency(c.weeklyYield) + '/sem · Valeur ' + bridge.formatCurrency(c.value) + '</div></div><button type="button" class="emp-btn" data-action="emp-rights-sell-cat" data-id="' + esc(c.id) + '">Revendre</button></div>';
+      }).join('') + '</div>' : ''),
+      (hist.length ? '<div class="emp-list"><div class="emp-eyebrow">Historique des droits & licences</div>' + hist.slice(0, 8).map(function (h) {
+        return '<div class="emp-list-row"><span>S' + h.week + ' · ' + esc(h.label) + '</span><span class="mono ' + (h.amount >= 0 ? 'emp-ok' : 'emp-warn') + '">' + (h.amount >= 0 ? '+' : '') + bridge.formatCurrency(h.amount) + '</span></div>';
       }).join('') + '</div>' : ''),
       '</div>',
     ].join('');
@@ -482,9 +554,13 @@
 
   function renderMgmtPlanner(bridge, state, emp) {
     var esc = bridge.escapeHtml;
+    if (E().syncPlannerObjectives) E().syncPlannerObjectives(state);
+    var doneCount = emp.planner.filter(function (p) { return p && p.done; }).length;
+    var rate = emp.planner.length ? Math.round((doneCount / emp.planner.length) * 100) : 0;
     return [
       '<div class="emp-card emp-stack">',
-      '  <div class="emp-card-head"><h3>Career Strategy Planner</h3><span class="emp-meta mono">' + emp.planner.length + ' jalon(s)</span></div>',
+      '  <div class="emp-card-head"><h3>Career Strategy Planner</h3><span class="emp-meta mono">' + doneCount + '/' + emp.planner.length + ' (' + rate + '%)</span></div>',
+      bar(rate, '#10b981'),
       '  <form id="emp-planner-form" class="emp-stack">',
       '    <div class="emp-grid-3">',
       '      <input name="title" class="emp-inp" placeholder="Ex : Lead Single Europe" required />',
@@ -494,13 +570,14 @@
       '    <button type="submit" class="emp-btn-primary">Ajouter au calendrier stratégique</button>',
       '  </form>',
       '  <div class="emp-list">' + (emp.planner.length ? emp.planner.map(function (p) {
-        return '<div class="emp-list-row"><span><strong class="mono">S' + p.week + '</strong> · ' + esc(p.title) + ' (' + esc(p.kind) + ')' + (p.conflict ? ' <span class="emp-warn">[Conflit]</span>' : '') + '</span><span class="emp-meta">' + esc(p.priority) + '</span></div>';
+        return '<div class="emp-item"><div><strong class="mono">S' + p.week + '</strong> · ' + (p.done ? '<span class="emp-ok">✓ ' : '<span>') + esc(p.title) + '</span><div class="emp-sub">' + esc(p.kind) + ' · ' + esc(p.priority) + (p.conflict ? ' · <span class="emp-warn">[Conflit]</span>' : '') + (p.done && p.completedWeek ? ' · Atteint S' + p.completedWeek : ' · Suivi auto actif') + '</div></div><div class="emp-actions"><button type="button" class="emp-btn" data-action="emp-pln-toggle" data-id="' + esc(p.id) + '">' + (p.done ? 'Rouvrir' : 'Valider') + '</button><button type="button" class="emp-btn" data-action="emp-pln-del" data-id="' + esc(p.id) + '">Retirer</button></div></div>';
       }).join('') : '<div class="emp-empty">Aucun objectif programmé.</div>') + '</div>',
       '</div>',
     ].join('');
   }
 
-  function renderMgmtRep6(emp) {
+  function renderMgmtRep6(bridge, emp) {
+    var esc = bridge.escapeHtml;
     var axes = [
       { k: 'artistique', label: 'Artistique', c: '#a78bfa' },
       { k: 'commerciale', label: 'Commerciale', c: '#10b981' },
@@ -509,12 +586,26 @@
       { k: 'internationale', label: 'Internationale', c: '#f59e0b' },
       { k: 'entrepreneuriale', label: 'Entrepreneuriale', c: '#6366f1' },
     ];
+    var postures = (E().PUBLIC_POSTURES || []);
+    var curPosture = emp.publicPosture || 'accessible';
     return [
       '<div class="emp-card emp-stack">',
       '  <div class="emp-card-head"><h3>Industry Reputation — 6 Dimensions</h3></div>',
       '  <div class="emp-stack">' + axes.map(function (a) {
         var v = emp.reputation6[a.k] || 0;
         return '<div><div class="emp-row-between"><span>' + a.label + '</span><strong class="mono">' + v + '/100</strong></div>' + bar(v, a.c) + '</div>';
+      }).join('') + '</div>',
+      '  <div class="emp-eyebrow" style="margin-top:8px">Posture publique active</div>',
+      '  <div class="emp-grid-2">' + postures.map(function (p) {
+        var active = curPosture === p.id;
+        return [
+          '<div class="emp-mini-card emp-stack" style="' + (active ? 'border-color:#6366f1;' : '') + '">',
+          '  <div class="emp-row-between"><strong>' + esc(p.label) + '</strong>' + (active ? '<span class="emp-meta mono">Active</span>' : '') + '</div>',
+          '  <div class="emp-sub">' + esc(p.desc) + '</div>',
+          '  <div class="emp-meta">' + esc(p.effectLabel) + '</div>',
+          '  <button type="button" class="' + (active ? 'emp-btn' : 'emp-btn-primary') + '" data-action="emp-posture" data-id="' + esc(p.id) + '">' + (active ? 'Posture active' : 'Adopter cette posture') + '</button>',
+          '</div>',
+        ].join('');
       }).join('') + '</div>',
       '</div>',
     ].join('');
@@ -538,22 +629,38 @@
           '</div>',
         ].join('');
       }).join('') + '</div>' : '<div class="emp-empty">Sors au moins un titre pour lancer des rééditions.</div>'),
+      (emp.revivals.length ? '<div class="emp-list"><div class="emp-eyebrow">Comparaison Avant / Après relance</div>' + emp.revivals.slice(0, 8).map(function (rv) {
+        var beforeW = rv.beforeWeekly !== undefined ? bridge.formatCompactNumber(rv.beforeWeekly) : '—';
+        var afterW = rv.afterWeekly !== undefined ? bridge.formatCompactNumber(rv.afterWeekly) : '—';
+        return '<div class="emp-list-row"><span><strong>' + esc(rv.title) + '</strong> (' + esc(rv.kind) + ' · S' + rv.week + ') · Hebdo : ' + beforeW + ' → ' + afterW + '</span><span class="mono emp-ok">+' + bridge.formatCompactNumber(rv.addedStreams || 0) + ' · +' + bridge.formatCurrency(rv.revenue || 0) + '</span></div>';
+      }).join('') + '</div>' : ''),
       '</div>',
     ].join('');
   }
 
   function renderMgmtLegacy(bridge, state, emp) {
+    var esc = bridge.escapeHtml;
     var leg = emp.legacy;
+    var rep = E().getLegacyReport(state);
     return [
       '<div class="emp-card emp-stack">',
-      '  <div class="emp-card-head"><h3>Legacy Impact System</h3><span class="emp-meta">' + bridge.escapeHtml(leg.tier) + '</span></div>',
+      '  <div class="emp-card-head"><h3>Music Legacy & Hall of Fame</h3><span class="emp-meta">' + esc(leg.tier) + '</span></div>',
       '  <div class="emp-legacy-score"><strong class="mono">' + leg.score + '</strong><span>points d’héritage culturel</span></div>',
       bar(Math.min(100, leg.score / 6), '#fbbf24'),
       '  <div class="emp-grid-3">',
       '    <div class="emp-kpi"><span>Trophées</span><strong class="mono">' + emp.awardsExt.wins.length + '</strong></div>',
-      '    <div class="emp-kpi"><span>Influence label</span><strong class="mono">' + emp.influence.score + '/100</strong></div>',
-      '    <div class="emp-kpi"><span>Semaines actives</span><strong class="mono">' + state.artist.weeksActive + '</strong></div>',
+      '    <div class="emp-kpi"><span>Certifications</span><strong class="mono">' + rep.certifications + '</strong></div>',
+      '    <div class="emp-kpi"><span>Années actives</span><strong class="mono">' + rep.activeYears + '</strong></div>',
+      '    <div class="emp-kpi"><span>Record hebdo</span><strong class="mono">' + bridge.formatCompactNumber(rep.bestWeekStreams) + '</strong></div>',
+      '    <div class="emp-kpi"><span>Meilleure qualité</span><strong class="mono">' + rep.bestQuality + '/99</strong></div>',
+      '    <div class="emp-kpi"><span>Streams cumulés</span><strong class="mono">' + bridge.formatCompactNumber(rep.totalStreams) + '</strong></div>',
       '  </div>',
+      (rep.topSongs.length ? '<div class="emp-list"><div class="emp-eyebrow">Morceaux les plus influents</div>' + rep.topSongs.map(function (s, i) {
+        return '<div class="emp-list-row"><span><strong>#' + (i + 1) + ' ' + esc(s.title) + '</strong></span><span class="mono">' + bridge.formatCompactNumber(s.totalStreams || 0) + ' streams</span></div>';
+      }).join('') + '</div>' : ''),
+      (rep.iconicAlbums.length ? '<div class="emp-list"><div class="emp-eyebrow">Albums & Projets emblématiques</div>' + rep.iconicAlbums.map(function (p) {
+        return '<div class="emp-list-row"><span><strong>' + esc(p.title) + '</strong> (' + esc(p.type) + ' · S' + p.week + ')</span><span class="mono">' + bridge.formatCompactNumber(p.streams) + ' streams</span></div>';
+      }).join('') + '</div>' : ''),
       '</div>',
     ].join('');
   }
@@ -581,15 +688,16 @@
       else if (mod === 'archive') content = renderStudioArchive(bridge, emp);
     } else {
       if (mod === 'exec') content = renderMgmtExec(bridge, state, emp);
-      else if (mod === 'timeline') content = renderMgmtTimeline(bridge, emp);
-      else if (mod === 'market') content = renderMgmtMarket(bridge, emp);
+      else if (mod === 'timeline') content = renderMgmtTimeline(bridge, emp, ui);
+      else if (mod === 'market') content = renderMgmtMarket(bridge, state, emp);
       else if (mod === 'board') content = renderMgmtBoard(bridge, emp);
       else if (mod === 'rights') content = renderMgmtRights(bridge, state, emp);
       else if (mod === 'global') content = renderMgmtGlobal(bridge, emp);
       else if (mod === 'planner') content = renderMgmtPlanner(bridge, state, emp);
-      else if (mod === 'rep6') content = renderMgmtRep6(emp);
+      else if (mod === 'rep6') content = renderMgmtRep6(bridge, emp);
       else if (mod === 'revival') content = renderMgmtRevival(bridge, state, emp);
       else if (mod === 'legacy') content = renderMgmtLegacy(bridge, state, emp);
+      else if (mod === 'seasons') content = global.StarzSeasons ? global.StarzSeasons.renderSeasonPanel(bridge, state, ui) : '<div class="emp-empty">Module Saisons indisponible.</div>';
     }
 
     return [
@@ -612,6 +720,9 @@
   }
 
   function handleAction(action, target, bridge, state, ui) {
+    if (action && action.indexOf('sea-') === 0 && global.StarzSeasons && typeof global.StarzSeasons.handleAction === 'function') {
+      return global.StarzSeasons.handleAction(action, target, bridge, state, ui);
+    }
     if (!action || action.indexOf('emp-') !== 0) return false;
     var emp = E().ensureEmpireState(state);
     var res = null;
@@ -647,9 +758,15 @@
     else if (action === 'emp-rights-buyback') res = E().rightsAction(state, 'buyback_masters', {}, bridge);
     else if (action === 'emp-rights-acquire') res = E().rightsAction(state, 'acquire_catalog', { title: 'Catalogue Indie ' + (emp.rights.acquiredCatalogs.length + 1), price: 26000 }, bridge);
     else if (action === 'emp-rights-license') res = E().rightsAction(state, 'sell_license', { partner: 'Studio Ciné Europe' }, bridge);
+    else if (action === 'emp-rights-sell-cat') res = E().rightsAction(state, 'sell_acquired_catalog', { id: target.getAttribute('data-id') }, bridge);
     else if (action === 'emp-terr-unlock') res = E().expandTerritory(state, target.getAttribute('data-id'), 'unlock', bridge);
     else if (action === 'emp-terr-promo') res = E().expandTerritory(state, target.getAttribute('data-id'), 'promo', bridge);
     else if (action === 'emp-revival') res = E().launchCatalogRevival(state, target.getAttribute('data-song'), target.getAttribute('data-kind'), bridge);
+    else if (action === 'emp-posture') res = E().setPublicPosture(state, target.getAttribute('data-id'));
+    else if (action === 'emp-pln-toggle') res = E().togglePlannerItem(state, target.getAttribute('data-id'));
+    else if (action === 'emp-pln-del') res = E().removePlannerItem(state, target.getAttribute('data-id'));
+    else if (action === 'emp-tl-kind') { ui.tlKind = target.getAttribute('data-kind') || 'all'; bridge.renderApp(); return true; }
+    else if (action === 'emp-tl-year') { ui.tlYear = target.getAttribute('data-year') || 'all'; bridge.renderApp(); return true; }
 
     if (res) {
       bridge.showToast(res.message || 'Mis à jour.', res.ok ? 'ok' : 'warn');

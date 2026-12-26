@@ -164,6 +164,7 @@
     }
     if (!Array.isArray(emp.rights.acquiredCatalogs)) emp.rights.acquiredCatalogs = [];
     if (!Array.isArray(emp.rights.licenses)) emp.rights.licenses = [];
+    if (!Array.isArray(emp.rights.history)) emp.rights.history = [];
 
     // 18. Global Market Expansion
     if (!emp.territories || typeof emp.territories !== 'object') {
@@ -181,7 +182,11 @@
 
     // 19. Brand Partnerships & AllDeals
     if (!Array.isArray(emp.brandDeals)) emp.brandDeals = [];
+    if (!Array.isArray(emp.brandHistory)) emp.brandHistory = [];
     if (!Array.isArray(emp.dealOffers)) emp.dealOffers = buildInitialDealOffers(state, week);
+    if (!emp.publicPosture || ['accessible', 'discret', 'mysterieux', 'provocateur'].indexOf(emp.publicPosture) === -1) {
+      emp.publicPosture = 'accessible';
+    }
 
     // 20. Career Strategy Planner
     if (!Array.isArray(emp.planner)) emp.planner = [];
@@ -910,6 +915,7 @@
       if (num(state.artist.cash, 0) < cost) return { ok: false, message: cost + ' € requis.' };
       addCash(state, bridge, -cost, 'Rachat de droits masters (+10%)', 'rights');
       emp.rights.ownedMasterPct = Math.min(100, emp.rights.ownedMasterPct + 10);
+      emp.rights.history.unshift({ id: uid('rh'), kind: 'buyback', label: 'Rachat +10% Masters', amount: -cost, week: Math.max(1, num(state.artist.weeksActive, 1)) });
       adjustReputation6(state, { entrepreneuriale: 4 });
       return { ok: true, message: 'Masters portés à ' + emp.rights.ownedMasterPct + '%.' };
     }
@@ -921,14 +927,31 @@
       emp.rights.acquiredCatalogs.unshift({
         id: uid('cat'),
         title: title,
+        purchasePrice: price,
         value: Math.round(price * 1.18),
         weeklyYield: Math.round(price * 0.045),
         week: Math.max(1, num(state.artist.weeksActive, 1)),
       });
+      emp.rights.history.unshift({ id: uid('rh'), kind: 'acquire', label: 'Achat : ' + title, amount: -price, week: Math.max(1, num(state.artist.weeksActive, 1)) });
       emp.influence.labelValue += Math.round(price * 0.8);
       adjustReputation6(state, { entrepreneuriale: 5, commerciale: 3 });
       pushTimeline(state, 'rights', 'Rachat de catalogue : ' + title, 'Actif valorisé à ' + Math.round(price * 1.18) + ' €', 'Droits');
       return { ok: true, message: 'Catalogue « ' + title + ' » acquis ! Revenus passifs activés.' };
+    }
+    if (mode === 'sell_acquired_catalog') {
+      var cid = payload && payload.id;
+      var idx = emp.rights.acquiredCatalogs.findIndex(function (c) { return c.id === cid; });
+      if (idx === -1) return { ok: false, message: 'Catalogue acquis introuvable.' };
+      var cat = emp.rights.acquiredCatalogs[idx];
+      var weeksHeld = Math.max(0, num(state.artist.weeksActive, 1) - num(cat.week, 1));
+      var salePrice = Math.round(num(cat.value, 26000) * (1 + Math.min(0.45, weeksHeld * 0.015)));
+      emp.rights.acquiredCatalogs.splice(idx, 1);
+      addCash(state, bridge, salePrice, 'Revente catalogue acquis : ' + cat.title, 'rights');
+      emp.rights.totalRoyaltiesEarned += salePrice;
+      emp.rights.history.unshift({ id: uid('rh'), kind: 'sale', label: 'Revente : ' + cat.title, amount: salePrice, week: Math.max(1, num(state.artist.weeksActive, 1)) });
+      emp.influence.labelValue = Math.max(25000, emp.influence.labelValue - Math.round(num(cat.purchasePrice, 20000) * 0.6));
+      pushTimeline(state, 'rights', 'Revente de catalogue : ' + cat.title, 'Plus-value réalisée (+' + salePrice + ' €).', 'Droits');
+      return { ok: true, message: 'Catalogue « ' + cat.title + ' » revendu (+' + salePrice + ' €).' };
     }
     if (mode === 'sell_license') {
       var brand = String((payload && payload.partner) || 'Cinéma Indépendant').slice(0, 45);
@@ -936,6 +959,7 @@
       addCash(state, bridge, rev, 'Licence commerciale : ' + brand, 'rights');
       emp.rights.totalRoyaltiesEarned += rev;
       emp.rights.licenses.unshift({ id: uid('lic'), partner: brand, revenue: rev, type: 'Sync / Pub', week: Math.max(1, num(state.artist.weeksActive, 1)) });
+      emp.rights.history.unshift({ id: uid('rh'), kind: 'license', label: 'Licence : ' + brand, amount: rev, week: Math.max(1, num(state.artist.weeksActive, 1)) });
       return { ok: true, message: 'Licence signée avec ' + brand + ' (+' + rev + ' €).' };
     }
     return { ok: false, message: 'Action invalide.' };
@@ -994,6 +1018,8 @@
       offer.status = 'accepted';
       var bonusRev = Math.round(offer.amount * getExecutiveBonuses(state).revMult);
       addCash(state, bridge, bonusRev, 'Deal : ' + offer.partner + ' — ' + offer.title, 'brand');
+      var durWeeks = Math.max(1, num(offer.durationWeeks, 26));
+      var curWeek = Math.max(1, num(state.artist.weeksActive, 1));
       emp.brandDeals.unshift({
         id: uid('bd'),
         offerId: offer.id,
@@ -1002,8 +1028,10 @@
         kind: offer.kind,
         amount: bonusRev,
         obligations: offer.obligations,
-        startWeek: Math.max(1, num(state.artist.weeksActive, 1)),
-        endWeek: Math.max(1, num(state.artist.weeksActive, 1)) + num(offer.durationWeeks, 6),
+        durationWeeks: durWeeks,
+        contractMonths: num(offer.contractMonths, durWeeks >= 48 ? 12 : (durWeeks >= 24 ? 6 : 3)),
+        startWeek: curWeek,
+        endWeek: num(offer.endWeek, curWeek + durWeeks),
         roi: clamp(Math.round(115 + num(state.artist.fame, 10) * 0.9), 100, 260),
         status: 'Actif',
       });
@@ -1014,7 +1042,51 @@
     return { ok: false, message: 'Décision invalide.' };
   }
 
+  function manageBrandDeal(state, dealId, action, bridge) {
+    var emp = ensureEmpireState(state);
+    var idx = emp.brandDeals.findIndex(function (d) { return d && d.id === dealId; });
+    if (idx === -1) return { ok: false, message: 'Contrat actif introuvable.' };
+    var deal = emp.brandDeals[idx];
+    var curWeek = Math.max(1, num(state.artist.weeksActive, 1));
+    if (action === 'renew') {
+      var durW = Math.max(12, num(deal.durationWeeks, 26));
+      var renewalBonus = Math.round(num(deal.amount, 8000) * 0.92 * getExecutiveBonuses(state).revMult);
+      deal.endWeek = Math.max(curWeek, num(deal.endWeek, curWeek)) + durW;
+      deal.renewedCount = num(deal.renewedCount, 0) + 1;
+      deal.amount = Math.round(num(deal.amount, 0) + renewalBonus);
+      deal.roi = clamp(num(deal.roi, 120) + 14, 100, 320);
+      addCash(state, bridge, renewalBonus, 'Renouvellement deal : ' + deal.partner, 'brand');
+      adjustReputation6(state, { commerciale: 3, professionnelle: 2 });
+      pushTimeline(state, 'deal', 'Partenariat renouvelé : ' + deal.partner, 'Prolongation de ' + durW + ' sem. (+' + renewalBonus + ' €)', 'Business');
+      return { ok: true, message: 'Contrat ' + deal.partner + ' renouvelé (+' + renewalBonus + ' €).' };
+    }
+    if (action === 'terminate') {
+      emp.brandDeals.splice(idx, 1);
+      emp.brandHistory.unshift(Object.assign({}, deal, { status: 'Résilié', endedWeek: curWeek }));
+      if (emp.brandHistory.length > 40) emp.brandHistory = emp.brandHistory.slice(0, 40);
+      adjustReputation6(state, { commerciale: -2, professionnelle: -2 });
+      pushTimeline(state, 'deal', 'Résiliation : ' + deal.partner, 'Contrat clôturé par anticipation à S' + curWeek + '.', 'Contrats');
+      return { ok: true, message: 'Contrat ' + deal.partner + ' résilié et archivé.' };
+    }
+    return { ok: false, message: 'Action invalide.' };
+  }
+
   // 20. Career Strategy Planner
+  function getPlannerSnapshot(state) {
+    var emp = ensureEmpireState(state);
+    var unlockedTerr = 0;
+    Object.keys(emp.territories || {}).forEach(function (k) {
+      if (emp.territories[k] && emp.territories[k].unlocked) unlockedTerr += 1;
+    });
+    return {
+      released: ensureArray(state.songs).filter(function (s) { return s && s.released; }).length,
+      concerts: Math.max(num(state.artist.concertsPlayed, 0), ensureArray(state.tourHistory).length),
+      deals: emp.brandDeals.length + emp.brandHistory.length,
+      collabs: emp.secretCollabs.length + ensureArray(state.songs).filter(function (s) { return s && s.featuredArtist; }).length,
+      territories: unlockedTerr,
+    };
+  }
+
   function addPlannerItem(state, payload) {
     var emp = ensureEmpireState(state);
     var title = String(payload.title || '').trim().slice(0, 60);
@@ -1029,9 +1101,51 @@
       priority: payload.priority || 'Haute',
       conflict: conflict,
       done: false,
+      autoTracked: true,
+      createdWeek: Math.max(1, num(state.artist.weeksActive, 1)),
+      baseline: getPlannerSnapshot(state),
     });
     emp.planner.sort(function (a, b) { return a.week - b.week; });
     return { ok: true, message: conflict ? 'Ajouté avec alerte de conflit S' + targetWeek + '.' : 'Planifié en semaine S' + targetWeek + '.' };
+  }
+
+  function syncPlannerObjectives(state) {
+    var emp = ensureEmpireState(state);
+    var cur = getPlannerSnapshot(state);
+    var completedNow = 0;
+    emp.planner.forEach(function (p) {
+      if (!p || p.done || !p.baseline) return;
+      var ok = false;
+      if (p.kind === 'release' && cur.released > num(p.baseline.released, 0)) ok = true;
+      else if (p.kind === 'tour' && cur.concerts > num(p.baseline.concerts, 0)) ok = true;
+      else if (p.kind === 'brand' && cur.deals > num(p.baseline.deals, 0)) ok = true;
+      else if (p.kind === 'collab' && cur.collabs > num(p.baseline.collabs, 0)) ok = true;
+      else if (p.kind === 'expansion' && cur.territories > num(p.baseline.territories, 0)) ok = true;
+      if (ok) {
+        p.done = true;
+        p.completedWeek = Math.max(1, num(state.artist.weeksActive, 1));
+        completedNow += 1;
+        pushTimeline(state, 'event', 'Objectif atteint : ' + p.title, 'Validé automatiquement (' + p.kind + ').', 'Stratégie');
+      }
+    });
+    return completedNow;
+  }
+
+  function togglePlannerItem(state, itemId) {
+    var emp = ensureEmpireState(state);
+    var item = emp.planner.find(function (p) { return p && p.id === itemId; });
+    if (!item) return { ok: false, message: 'Objectif introuvable.' };
+    item.done = !item.done;
+    item.completedWeek = item.done ? Math.max(1, num(state.artist.weeksActive, 1)) : null;
+    return { ok: true, message: item.done ? 'Objectif marqué comme accompli.' : 'Objectif rouvert.' };
+  }
+
+  function removePlannerItem(state, itemId) {
+    var emp = ensureEmpireState(state);
+    var before = emp.planner.length;
+    emp.planner = emp.planner.filter(function (p) { return p && p.id !== itemId; });
+    if (emp.planner.length === before) return { ok: false, message: 'Objectif introuvable.' };
+    return { ok: true, message: 'Objectif retiré du planificateur.' };
   }
 
   // 22. Catalog Revival
@@ -1044,24 +1158,38 @@
     var cost = costs[kind] || 2200;
     if (num(state.artist.cash, 0) < cost) return { ok: false, message: cost + ' € requis.' };
     addCash(state, bridge, -cost, 'Revival catalogue (' + kind + ') : ' + song.title, 'marketing');
-    var addedStreams = Math.round(Math.max(5000, num(song.totalStreams, 0) * 0.14 * (boosts[kind] || 1.2)));
+    var ST = global.StarzStats;
+    var beforeWeekly = Math.round(num(song.weeklyStreams, 0));
+    var beforeTotal = Math.round(num(song.totalStreams, 0));
+    var capBoost = ST
+      ? ST.applyBoundedWeeklyBoost(song, state.artist, Math.min(1.55, boosts[kind] || 1.25), 0)
+      : { boosted: Math.round(num(song.weeklyStreams, 1000) * Math.min(1.55, boosts[kind] || 1.25)), extra: 0 };
+    var addedStreams = Math.max(2500, Math.min(ST ? ST.MAX_SONG_WEEKLY_STREAMS : 65000000, Math.round(Math.max(5000, Math.min(capBoost.extra * 2 + 5000, num(song.totalStreams, 0) * 0.1 * (boosts[kind] || 1.2))))));
     var bonusRev = Math.round(addedStreams * 0.0038);
-    song.totalStreams = num(song.totalStreams, 0) + addedStreams;
-    song.weeklyStreams = Math.round(num(song.weeklyStreams, 1000) * (boosts[kind] || 1.25));
-    state.artist.totalStreams = num(state.artist.totalStreams, 0) + addedStreams;
+    song.weeklyStreams = capBoost.boosted;
+    song.dailyStreams = Math.round(capBoost.boosted / 7);
+    song.totalStreams = ST ? ST.sanitizeInt(num(song.totalStreams, 0) + addedStreams, ST.MAX_SONG_TOTAL_STREAMS, 0) : (num(song.totalStreams, 0) + addedStreams);
+    song.monthlyStreams = ST ? ST.computeMonthlyStreams(song) : Math.max(num(song.monthlyStreams, 0), capBoost.boosted);
+    song.bestWeekStreams = Math.max(num(song.bestWeekStreams, 0), capBoost.boosted);
+    state.artist.totalStreams = ST ? ST.sanitizeInt(num(state.artist.totalStreams, 0) + addedStreams, ST.MAX_ARTIST_TOTAL_STREAMS, 0) : (num(state.artist.totalStreams, 0) + addedStreams);
     addCash(state, bridge, bonusRev, 'Ventes édition ' + kind + ' : ' + song.title, 'streaming');
+    var fmtAdd = ST ? ST.formatCompact(addedStreams) : String(addedStreams);
     emp.revivals.unshift({
       id: uid('rev'),
       songId: song.id,
       title: song.title,
       kind: kind,
       cost: cost,
+      beforeWeekly: beforeWeekly,
+      afterWeekly: Math.round(song.weeklyStreams),
+      beforeTotal: beforeTotal,
+      afterTotal: Math.round(song.totalStreams),
       addedStreams: addedStreams,
       revenue: bonusRev,
       week: Math.max(1, num(state.artist.weeksActive, 1)),
     });
-    pushTimeline(state, 'revival', 'Réédition ' + kind + ' : ' + song.title, '+' + addedStreams + ' streams générés.', 'Catalogue');
-    return { ok: true, message: 'Édition ' + kind + ' réussie ! +' + addedStreams + ' streams (+' + bonusRev + ' €).' };
+    pushTimeline(state, 'revival', 'Réédition ' + kind + ' : ' + song.title, '+' + fmtAdd + ' streams générés.', 'Catalogue');
+    return { ok: true, message: 'Édition ' + kind + ' réussie ! +' + fmtAdd + ' streams (+' + bonusRev + ' €).' };
   }
 
   // Radio pitch
@@ -1073,10 +1201,16 @@
     var fee = 1200;
     if (num(state.artist.cash, 0) < fee) return { ok: false, message: fee + ' € requis pour la campagne radio.' };
     addCash(state, bridge, -fee, 'Promotion radio : ' + st.name, 'marketing');
-    var boost = Math.round(st.reach * 0.0022 * (num(song.quality, 60) / 70));
-    song.weeklyStreams = num(song.weeklyStreams, 0) + boost;
-    song.totalStreams = num(song.totalStreams, 0) + boost;
-    state.artist.totalStreams = num(state.artist.totalStreams, 0) + boost;
+    var ST = global.StarzStats;
+    var rawBoost = Math.round(st.reach * 0.0022 * (num(song.quality, 60) / 70));
+    var boostRes = ST ? ST.applyBoundedWeeklyBoost(song, state.artist, 1, rawBoost) : { boosted: num(song.weeklyStreams, 0) + rawBoost, extra: rawBoost };
+    var boost = Math.max(120, boostRes.extra);
+    song.weeklyStreams = boostRes.boosted;
+    song.dailyStreams = Math.round(boostRes.boosted / 7);
+    song.totalStreams = ST ? ST.sanitizeInt(num(song.totalStreams, 0) + boost, ST.MAX_SONG_TOTAL_STREAMS, 0) : (num(song.totalStreams, 0) + boost);
+    song.monthlyStreams = ST ? ST.computeMonthlyStreams(song) : Math.max(num(song.monthlyStreams, 0), boostRes.boosted);
+    song.bestWeekStreams = Math.max(num(song.bestWeekStreams, 0), boostRes.boosted);
+    state.artist.totalStreams = ST ? ST.sanitizeInt(num(state.artist.totalStreams, 0) + boost, ST.MAX_ARTIST_TOTAL_STREAMS, 0) : (num(state.artist.totalStreams, 0) + boost);
     emp.radio.rotations.unshift({
       id: uid('rot'),
       stationId: st.id,
@@ -1089,7 +1223,8 @@
     emp.radio.totalAirplay += boost;
     emp.radio.lastWeekBoost = boost;
     adjustReputation6(state, { mediatique: 2, commerciale: 1 });
-    return { ok: true, message: '« ' + song.title + ' » entre en rotation sur ' + st.name + ' (+' + boost + ' écoutes).' };
+    var fmtBoost = ST ? ST.formatCompact(boost) : String(boost);
+    return { ok: true, message: '« ' + song.title + ' » entre en rotation sur ' + st.name + ' (+' + fmtBoost + ' écoutes).' };
   }
 
   // Awards Gala resolution
@@ -1130,11 +1265,66 @@
     emp.snap.stories = emp.snap.stories.filter(function (s) { return num(s.expiresWeek, week + 1) >= week; });
   }
 
+  var PUBLIC_POSTURES = [
+    { id: 'accessible', label: 'Accessible', desc: 'Proche du public et des marques : fidélité renforcée et contrats facilités.', effectLabel: '+Partenariats · +Fidélité · Presse bienveillante', medDelta: 1, artDelta: 0, hypeMul: 1.0, brandBonusPct: 10 },
+    { id: 'discret', label: 'Discret', desc: 'Peu d’apparitions média : crédibilité artistique solide et crises atténuées.', effectLabel: '+Artistique · -Crises · Presse mesurée', medDelta: -1, artDelta: 2, hypeMul: 0.94, brandBonusPct: 0 },
+    { id: 'mysterieux', label: 'Mystérieux', desc: 'Rareté maîtrisée : forte attente autour des sorties et aura éditoriale.', effectLabel: '+Attente sorties · +Prestige · Buzz ciblé', medDelta: 1, artDelta: 1, hypeMul: 1.08, brandBonusPct: 5 },
+    { id: 'provocateur', label: 'Provocateur', desc: 'Prises de position fortes : buzz viral élevé mais image média plus volatile.', effectLabel: '+Buzz viral · +Médiatisation · Risque polémique', medDelta: 2, artDelta: 0, hypeMul: 1.15, brandBonusPct: -5 },
+  ];
+
+  function getPostureModifiers(state) {
+    var emp = ensureEmpireState(state);
+    var pid = emp ? emp.publicPosture : 'accessible';
+    return PUBLIC_POSTURES.find(function (p) { return p.id === pid; }) || PUBLIC_POSTURES[0];
+  }
+
+  function setPublicPosture(state, postureId) {
+    var emp = ensureEmpireState(state);
+    var meta = PUBLIC_POSTURES.find(function (p) { return p.id === postureId; });
+    if (!meta) return { ok: false, message: 'Posture invalide.' };
+    if (emp.publicPosture === meta.id) return { ok: true, message: 'Posture « ' + meta.label + ' » déjà active.' };
+    emp.publicPosture = meta.id;
+    adjustReputation6(state, { mediatique: meta.medDelta, artistique: meta.artDelta });
+    pushTimeline(state, 'image', 'Posture publique : ' + meta.label, meta.effectLabel, 'Médias');
+    return { ok: true, message: 'Image publique ajustée : ' + meta.label + ' (' + meta.effectLabel + ').' };
+  }
+
   function tickEmpireWeek(state) {
     if (!state || !state.artist) return;
     var emp = ensureEmpireState(state);
     var week = Math.max(1, num(state.artist.weeksActive, 1));
     var day = Math.max(0, num(state.artist.dayOffset, 0));
+
+    // Auto-complete expired 6/12-month brand partnerships into history
+    var stillActive = [];
+    emp.brandDeals.forEach(function (d) {
+      if (!d) return;
+      var endW = num(d.endWeek, num(d.week, week) + num(d.durationWeeks, 26));
+      if (week >= endW) {
+        emp.brandHistory.unshift(Object.assign({}, d, { status: 'Terminé', endedWeek: week }));
+        pushTimeline(state, 'deal', 'Partenariat terminé : ' + (d.partner || 'Marque'), (d.title || 'Contrat') + ' clôturé à S' + week + '.', 'Contrats');
+      } else {
+        stillActive.push(Object.assign({}, d, { endWeek: endW }));
+      }
+    });
+    emp.brandDeals = stillActive;
+    if (emp.brandHistory.length > 40) emp.brandHistory = emp.brandHistory.slice(0, 40);
+
+    // Subtle coherent media posture effect every 4 weeks
+    if (week % 4 === 0) {
+      var pMod = getPostureModifiers(state);
+      if (pMod.medDelta || pMod.artDelta) {
+        adjustReputation6(state, { mediatique: pMod.medDelta > 0 ? 1 : (pMod.medDelta < 0 ? -1 : 0), artistique: pMod.artDelta > 0 ? 1 : 0 });
+      }
+    }
+
+    // Advance 8-week free season progress once per week
+    if (global.StarzSeasons && typeof global.StarzSeasons.tickSeasonWeek === 'function') {
+      global.StarzSeasons.tickSeasonWeek(state);
+    }
+
+    // Automatically validate strategy planner objectives
+    syncPlannerObjectives(state);
 
     // Executive board weekly salaries
     var bon = getExecutiveBonuses(state);
@@ -1219,7 +1409,7 @@
       labelName: String(emp.influence.labelName || 'Indépendant'),
       dnaSignature: String(emp.dna.signatureName || ''),
       activeTour: state.activeTour ? String(state.activeTour.name || 'Tournée active') : 'Aucune',
-      topSong: topSong ? (topSong.title + ' (' + num(topSong.totalStreams, 0) + ' streams)') : 'Aucun single sorti',
+      topSong: topSong ? (topSong.title + ' (' + (global.StarzStats ? global.StarzStats.formatCompact(topSong.totalStreams) : num(topSong.totalStreams, 0)) + ' streams)') : 'Aucun single sorti',
       phase: emp.legacy.tier,
       topTerritory: 'France',
       marketTrend: sortedGenres[0] ? (sortedGenres[0].name + ' (+' + sortedGenres[0].trend + ')') : 'Stable',
@@ -1272,7 +1462,7 @@
     return [
       '[ANALYSE LOCALE HORS LIGNE — moteur statistique interne]',
       '',
-      'Diagnostic (' + ctx.stageName + ' — S' + ctx.weeksActive + ') : Trésorerie ' + ctx.cash.toLocaleString('fr-FR') + ' € · Fans ' + ctx.fans.toLocaleString('fr-FR') + ' · Streams totaux ' + ctx.totalStreams.toLocaleString('fr-FR') + '.',
+      'Diagnostic (' + ctx.stageName + ' — S' + ctx.weeksActive + ') : Trésorerie ' + (global.StarzStats ? global.StarzStats.formatCompact(ctx.cash) : ctx.cash.toLocaleString('fr-FR')) + ' € · Fans ' + (global.StarzStats ? global.StarzStats.formatCompact(ctx.fans) : ctx.fans.toLocaleString('fr-FR')) + ' · Streams totaux ' + (global.StarzStats ? global.StarzStats.formatCompact(ctx.totalStreams) : ctx.totalStreams.toLocaleString('fr-FR')) + '.',
       'Statut héritage : ' + ctx.phase + ' (' + ctx.legacyScore + ' pts) · Bénéfice cumulé : ' + ctx.profitNet.toLocaleString('fr-FR') + ' €.',
       'Plan d’action (3 points) :',
       '1. ' + (ctx.releasedCount < 3 ? 'Publier un nouveau single via Studio / Project Genesis pour activer Alltify & AllCharts.' : 'Lancer une réédition Deluxe ou Remaster dans Catalog Revival sur ton hit.'),
@@ -1304,6 +1494,111 @@
     };
   }
 
+  function getFinancialReport(state) {
+    var emp = ensureEmpireState(state);
+    var fin = ensureArray(state.finances);
+    var byCat = { streaming: 0, tour: 0, brand: 0, rights: 0, otherIn: 0, studio: 0, marketing: 0, salary: 0, otherOut: 0 };
+    fin.forEach(function (f) {
+      if (!f) return;
+      var amt = num(f.amount, 0);
+      var cat = String(f.category || '').toLowerCase();
+      if (amt >= 0) {
+        if (cat.indexOf('stream') !== -1) byCat.streaming += amt;
+        else if (cat.indexOf('tour') !== -1 || cat.indexOf('concert') !== -1 || cat.indexOf('ticket') !== -1) byCat.tour += amt;
+        else if (cat.indexOf('brand') !== -1 || cat.indexOf('deal') !== -1) byCat.brand += amt;
+        else if (cat.indexOf('right') !== -1 || cat.indexOf('royalt') !== -1 || cat.indexOf('licen') !== -1) byCat.rights += amt;
+        else byCat.otherIn += amt;
+      } else {
+        var abs = Math.abs(amt);
+        if (cat.indexOf('studio') !== -1 || cat.indexOf('prod') !== -1) byCat.studio += abs;
+        else if (cat.indexOf('market') !== -1 || cat.indexOf('promo') !== -1) byCat.marketing += abs;
+        else if (cat.indexOf('salar') !== -1 || cat.indexOf('board') !== -1) byCat.salary += abs;
+        else byCat.otherOut += abs;
+      }
+    });
+    var songs = ensureArray(state.songs).filter(function (s) { return s && s.released; });
+    var songRevenues = songs.map(function (s) {
+      var rev = Math.round(num(s.totalStreams, 0) * 0.0036);
+      return { id: s.id, title: s.title || 'Titre', totalStreams: Math.round(num(s.totalStreams, 0)), revenue: rev };
+    }).sort(function (a, b) { return b.revenue - a.revenue; }).slice(0, 6);
+    var albumRevenues = ensureArray(state.projects).filter(function (p) { return p && p.released; }).map(function (p) {
+      var trackIds = ensureArray(p.trackIds);
+      var pSongs = songs.filter(function (s) { return trackIds.indexOf(s.id) !== -1 || s.projectId === p.id; });
+      var streams = pSongs.reduce(function (sum, s) { return sum + num(s.totalStreams, 0); }, 0);
+      return { id: p.id, title: p.title || 'Projet', type: String(p.type || 'album').toUpperCase(), streams: Math.round(streams), revenue: Math.round(streams * 0.0036) };
+    }).sort(function (a, b) { return b.revenue - a.revenue; }).slice(0, 5);
+    var bon = getExecutiveBonuses(state);
+    var weeklyStreamRev = songs.reduce(function (sum, s) { return sum + num(s.weeklyStreams, 0) * 0.0036; }, 0);
+    var weeklyCatalogYield = emp.rights.acquiredCatalogs.reduce(function (sum, c) { return sum + num(c.weeklyYield, 0); }, 0);
+    var netWeekly = Math.round(weeklyStreamRev + weeklyCatalogYield - num(bon.totalSalary, 0));
+    var revTotal = Math.round(num(state.artist.totalRevenue, 0));
+    var expTotal = Math.round(num(state.artist.totalExpenses, 0));
+    return {
+      byCat: byCat,
+      songRevenues: songRevenues,
+      albumRevenues: albumRevenues,
+      weeklyNetForecast: netWeekly,
+      monthlyForecast: netWeekly * 4,
+      annualForecast: netWeekly * 52,
+      weeklySalaries: Math.round(num(bon.totalSalary, 0)),
+      weeklyCatalogYield: Math.round(weeklyCatalogYield),
+      marginPct: revTotal > 0 ? Math.round(((revTotal - expTotal) / revTotal) * 100) : 0,
+    };
+  }
+
+  function getMarketIntelligence(state) {
+    var emp = ensureEmpireState(state);
+    var genres = ensureArray(emp.market.genres).slice().sort(function (a, b) { return b.trend - a.trend; });
+    var topGenre = genres[0] || { id: 'pop', name: 'Pop', trend: 1, share: 20 };
+    var artistGenre = String(state.artist.genre || 'pop').toLowerCase();
+    var myGenreRow = genres.find(function (g) { return g.id === artistGenre; });
+    var released = ensureArray(state.songs).filter(function (s) { return s && s.released; });
+    var rivals = ensureArray(state.rivals).slice().sort(function (a, b) { return num(b.monthlyListeners || b.fans, 0) - num(a.monthlyListeners || a.fans, 0); }).slice(0, 4);
+    var unlockedTerr = Object.keys(emp.territories || {}).filter(function (k) { return emp.territories[k] && emp.territories[k].unlocked; }).length;
+    var recs = [];
+    if (myGenreRow && myGenreRow.trend >= 2) recs.push('Ton genre (' + myGenreRow.name + ') est en forte hausse (+' + myGenreRow.trend + ') : moment idéal pour publier un projet.');
+    else recs.push('Tendance dominante : ' + topGenre.name + ' (+' + topGenre.trend + '). Une fusion au Labo Musical peut booster ton audience.');
+    if (unlockedTerr < 3 && num(state.artist.cash, 0) > 15000) recs.push('Expansion recommandée : ouvre un nouveau territoire dans Global Market Expansion.');
+    if (emp.brandDeals.length === 0) recs.push('Aucun deal de marque actif : consulte Starz Brands ou AllDeals pour sécuriser ton cash-flow.');
+    if (released.length >= 2 && emp.revivals.length === 0) recs.push('Relance ton meilleur titre via Catalog Revival pour capter un second cycle de streams.');
+    var growthPct = clamp(Math.round((myGenreRow ? myGenreRow.trend : 0) * 4 + (num(state.artist.fame, 10) / 10) + emp.brandDeals.length * 2), -12, 48);
+    return {
+      topGenre: topGenre,
+      myGenreRow: myGenreRow || null,
+      rivals: rivals,
+      recommendations: recs,
+      growthForecastPct: growthPct,
+      unlockedTerritories: unlockedTerr,
+    };
+  }
+
+  function getLegacyReport(state) {
+    var emp = ensureEmpireState(state);
+    var songs = ensureArray(state.songs).filter(function (s) { return s && s.released; });
+    var topSongs = songs.slice().sort(function (a, b) { return num(b.totalStreams, 0) - num(a.totalStreams, 0); }).slice(0, 5);
+    var iconicAlbums = ensureArray(state.projects).filter(function (p) { return p && p.released; }).map(function (p) {
+      var tids = ensureArray(p.trackIds);
+      var streams = songs.filter(function (s) { return tids.indexOf(s.id) !== -1 || s.projectId === p.id; }).reduce(function (s, x) { return s + num(x.totalStreams, 0); }, 0);
+      return { id: p.id, title: p.title, type: String(p.type || 'album').toUpperCase(), streams: Math.round(streams), week: num(p.releaseWeek, 1) };
+    }).sort(function (a, b) { return b.streams - a.streams; }).slice(0, 4);
+    var bestWeekSong = songs.reduce(function (best, s) { return num(s.bestWeekStreams, 0) > num(best && best.bestWeekStreams, 0) ? s : best; }, null);
+    var bestQualitySong = songs.reduce(function (best, s) { return num(s.quality, 0) > num(best && best.quality, 0) ? s : best; }, null);
+    var certs = songs.filter(function (s) { return s.certification && s.certification !== 'none'; }).length;
+    var activeYears = Math.max(1, Math.ceil(Math.max(1, num(state.artist.weeksActive, 1)) / 52));
+    return {
+      topSongs: topSongs,
+      iconicAlbums: iconicAlbums,
+      bestWeekStreams: bestWeekSong ? Math.round(num(bestWeekSong.bestWeekStreams, 0)) : 0,
+      bestWeekTitle: bestWeekSong ? bestWeekSong.title : '—',
+      bestQuality: bestQualitySong ? Math.round(num(bestQualitySong.quality, 0)) : 0,
+      bestQualityTitle: bestQualitySong ? bestQualitySong.title : '—',
+      certifications: certs,
+      activeYears: activeYears,
+      totalStreams: Math.round(num(state.artist.totalStreams, 0)),
+      archiveHighlights: emp.archive.slice(0, 5),
+    };
+  }
+
   global.StarzEmpireEngine = {
     ensureEmpireState: ensureEmpireState,
     tickEmpireDay: tickEmpireDay,
@@ -1311,6 +1606,9 @@
     getExecutiveBonuses: getExecutiveBonuses,
     computeCatalogValue: computeCatalogValue,
     getExecutiveSnapshot: getExecutiveSnapshot,
+    getFinancialReport: getFinancialReport,
+    getMarketIntelligence: getMarketIntelligence,
+    getLegacyReport: getLegacyReport,
     recomputeLegacyScore: recomputeLegacyScore,
     updateStudioDna: updateStudioDna,
     saveAlbumUniverse: saveAlbumUniverse,
@@ -1331,7 +1629,11 @@
     rightsAction: rightsAction,
     expandTerritory: expandTerritory,
     respondDealOffer: respondDealOffer,
+    manageBrandDeal: manageBrandDeal,
     addPlannerItem: addPlannerItem,
+    syncPlannerObjectives: syncPlannerObjectives,
+    togglePlannerItem: togglePlannerItem,
+    removePlannerItem: removePlannerItem,
     launchCatalogRevival: launchCatalogRevival,
     pitchToRadio: pitchToRadio,
     runAwardCeremony: runAwardCeremony,
@@ -1340,5 +1642,8 @@
     buildAllGptContext: buildAllGptContext,
     buildLocalAdvisorReport: buildLocalAdvisorReport,
     adjustReputation6: adjustReputation6,
+    PUBLIC_POSTURES: PUBLIC_POSTURES,
+    getPostureModifiers: getPostureModifiers,
+    setPublicPosture: setPublicPosture,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

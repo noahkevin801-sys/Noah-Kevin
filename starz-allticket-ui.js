@@ -3,6 +3,8 @@
 
   function D() { return global.StarzTourData; }
   function E() { return global.StarzTourEngine; }
+  function SD() { return global.StarzStageData; }
+  function SE() { return global.StarzStageEngine; }
 
   function clamp(v, min, max) {
     return Math.max(min, Math.min(max, v));
@@ -401,8 +403,8 @@
       '    </div>',
       '    <div class="at-kpi-strip">',
       '      <div class="at-kpi-cell"><span class="at-kpi-name">Concerts</span><span class="at-kpi-val">' + analytics.playedCount + ' / ' + analytics.totalDates + '</span><span class="at-kpi-sub">' + analytics.countriesCount + ' pays · ' + analytics.citiesCount + ' villes</span></div>',
-      '      <div class="at-kpi-cell"><span class="at-kpi-name">Spectateurs</span><span class="at-kpi-val text-sky">' + fmtN(ledger.totalAttendancePlayed) + '</span><span class="at-kpi-sub">Remplissage ' + analytics.avgFillPct + '%</span></div>',
-      '      <div class="at-kpi-cell"><span class="at-kpi-name">Bénéfice net</span><span class="at-kpi-val ' + (ledger.netProfit >= 0 ? 'text-emerald' : 'text-rose') + '">' + (ledger.netProfit >= 0 ? '+' : '') + fmtC(ledger.netProfit) + '</span><span class="at-kpi-sub">Budget ' + ledger.budgetUsedPct + '%</span></div>',
+      '      <div class="at-kpi-cell"><span class="at-kpi-name">Spectateurs</span><span class="at-kpi-val text-sky" data-counter-key="allticket.attendance" data-counter-value="' + Math.round(Number(ledger.totalAttendancePlayed || 0)) + '" data-counter-format="compact">' + fmtN(ledger.totalAttendancePlayed) + '</span><span class="at-kpi-sub">Remplissage ' + analytics.avgFillPct + '%</span></div>',
+      '      <div class="at-kpi-cell"><span class="at-kpi-name">Bénéfice net</span><span class="at-kpi-val ' + (ledger.netProfit >= 0 ? 'text-emerald' : 'text-rose') + '" data-counter-key="allticket.profit" data-counter-value="' + Math.round(Number(ledger.netProfit || 0)) + '" data-counter-format="signed-currency">' + (ledger.netProfit >= 0 ? '+' : '') + fmtC(ledger.netProfit) + '</span><span class="at-kpi-sub">Budget ' + ledger.budgetUsedPct + '%</span></div>',
       '      <div class="at-kpi-cell"><span class="at-kpi-name">Show & Voix</span><span class="at-kpi-val text-amber">' + analytics.avgQuality + '/100</span><span class="at-kpi-sub">Voix ' + vocal + '/100 · ' + setMetrics.count + ' titres</span></div>',
       '    </div>',
       '  </div>',
@@ -421,7 +423,7 @@
         '      </div>',
         '    </div>',
         '    <div class="stack-xs">',
-        '      <div class="flex-between text-xs mono text-muted"><span>Préventes ' + fmtN(nextStop.ticketsSold || 0) + ' / ' + fmtN(nextStop.capacity) + ' (' + nextFillPct + '%)</span><span>Tarif ' + nextStop.ticketPrice + ' € · RoS ' + analytics.avgRunOfShow + '/100</span></div>',
+        '      <div class="flex-between text-xs mono text-muted"><span>Préventes <span data-counter-key="allticket.next.' + esc(nextStop.id) + '" data-counter-value="' + Math.round(Number(nextStop.ticketsSold || 0)) + '" data-counter-format="compact">' + fmtN(nextStop.ticketsSold || 0) + '</span> / ' + fmtN(nextStop.capacity) + ' (' + nextFillPct + '%)</span><span>Tarif ' + nextStop.ticketPrice + ' € · RoS ' + analytics.avgRunOfShow + '/100</span></div>',
         '      <div class="at-progress-track"><div class="at-progress-fill" style="width:' + nextFillPct + '%"></div></div>',
         '    </div>',
         '    <div class="flex-between flex-wrap" style="gap:6px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.07)">',
@@ -634,6 +636,89 @@
       '      <button type="submit" class="btn btn-primary btn-interactive" style="min-height:44px">Enregistrer → Schedule</button>',
       '    </div>',
       '  </form>',
+      renderAllStageLinkBox(bridge, state, tour),
+      '</div>',
+    ].join('');
+  }
+
+  function renderAllStageLinkBox(bridge, state, tour) {
+    if (!SE() || !SD()) return '';
+    var esc = bridge.escapeHtml;
+    var fmtC = bridge.formatCurrency;
+    var scenes = SE().listScenes();
+    var cfg = SE().getTourStageConfig(tour);
+    var opts = function (selId) {
+      return '<option value="">— Aucune scène All Stage —</option>' + scenes.map(function (s) {
+        var m = s.metrics || {};
+        return '<option value="' + esc(s.id) + '" ' + (selId === s.id ? 'selected' : '') + '>' + esc(s.name) + ' (' + (m.width || 0) + '×' + (m.depth || 0) + 'm · ' + (m.elementCount || 0) + ' obj)</option>';
+      }).join('');
+    };
+    var dates = (tour.dates || []).filter(function (d) { return d.status === 'scheduled' || d.status === 'postponed'; });
+    var sampleAlerts = [];
+    var checkedKinds = {};
+    dates.forEach(function (d) {
+      var kind = SE().classifyVenueCategory(d);
+      if (checkedKinds[kind]) return;
+      checkedKinds[kind] = true;
+      var resolved = SE().resolveStageForDate(tour, d);
+      if (!resolved || resolved.missingLocal) return;
+      var compat = SD().checkVenueCompatibility(resolved.metrics || SD().computeStageMetrics(resolved), d);
+      if (!compat.ok) {
+        sampleAlerts.push({ level: compat.level, text: d.city + ' (' + compat.venueLabel + ') — ' + compat.issues[0] + ' ' + (compat.suggestions[0] || '') });
+      }
+    });
+    var activeScene = SE().resolveStageForDate(tour, dates[0] || 'salle');
+    var activeMetrics = activeScene && activeScene.metrics ? activeScene.metrics : null;
+    return [
+      '<div class="at-allstage-box">',
+      '  <div class="flex-between flex-wrap" style="gap:8px">',
+      '    <div>',
+      '      <div class="at-eyebrow text-sky">All Stage · Scène 3D sur mesure</div>',
+      '      <div class="text-sm font-extrabold">' + (activeScene ? esc(activeScene.name) : 'Aucune scène 3D associée') + '</div>',
+      (activeMetrics ? '      <div class="text-xs text-muted mono">' + activeMetrics.width + '×' + activeMetrics.depth + '×' + activeMetrics.height + 'm · ' + (activeMetrics.surfaceArea || 0) + 'm² · ' + (activeMetrics.crewRequired || 0) + ' tech. · +' + fmtC(activeMetrics.costPerShow || 0) + '/show</div>' : ''),
+      '    </div>',
+      '    <div class="flex-row flex-wrap" style="gap:6px">',
+      (activeScene && !activeScene.missingLocal ? '      <button type="button" class="btn btn-sm btn-primary btn-interactive" data-action="at31-open-allstage" data-kind="open_scene" data-id="' + esc(activeScene.id) + '">Modifier 3D</button>' : ''),
+      '      <button type="button" class="btn btn-sm btn-emerald btn-interactive" data-action="at31-open-allstage" data-kind="new_for_tour">Créer une scène</button>',
+      '      <button type="button" class="btn btn-sm btn-subtle btn-interactive" data-action="at31-open-allstage" data-kind="pick_library">Bibliothèque</button>',
+      '    </div>',
+      '  </div>',
+      '  <div class="flex-row" style="gap:6px">',
+      '    <button type="button" class="btn btn-sm ' + (cfg.mode !== 'category' ? 'btn-primary' : 'btn-subtle') + ' btn-interactive" style="flex:1" data-action="at31-stage-mode" data-mode="single">Scène unique</button>',
+      '    <button type="button" class="btn btn-sm ' + (cfg.mode === 'category' ? 'btn-primary' : 'btn-subtle') + ' btn-interactive" style="flex:1" data-action="at31-stage-mode" data-mode="category">Par lieu (Salles/Stades/Festivals)</button>',
+      '  </div>',
+      (cfg.mode !== 'category' ? [
+        '  <div><label class="field-label" for="at31-stage-slot-default">Scène principale</label><select id="at31-stage-slot-default" class="select-field" data-slot="default">' + opts(cfg.defaultStageId) + '</select></div>',
+      ].join('') : [
+        '  <div class="grid-3">',
+        '    <div><label class="field-label" for="at31-stage-slot-salle">Salles</label><select id="at31-stage-slot-salle" class="select-field" data-slot="salle">' + opts(cfg.byCategory.salle) + '</select></div>',
+        '    <div><label class="field-label" for="at31-stage-slot-stade">Stades</label><select id="at31-stage-slot-stade" class="select-field" data-slot="stade">' + opts(cfg.byCategory.stade) + '</select></div>',
+        '    <div><label class="field-label" for="at31-stage-slot-festival">Festivals</label><select id="at31-stage-slot-festival" class="select-field" data-slot="festival">' + opts(cfg.byCategory.festival) + '</select></div>',
+        '  </div>',
+      ].join('')),
+      sampleAlerts.length > 0
+        ? sampleAlerts.map(function (a) {
+            return '<div class="at-allstage-alert is-' + a.level + '">⚠ ' + esc(a.text) + '</div>';
+          }).join('')
+        : (activeScene ? '<div class="at-allstage-alert is-ok">✓ Scène compatible avec les lieux planifiés de cette tournée.</div>' : ''),
+      '</div>',
+    ].join('');
+  }
+
+  function renderStagePromptModal(bridge, ui, tour) {
+    if (!ui || !ui.at31StagePromptOpen || !tour) return '';
+    return [
+      '<div class="at-stage-prompt-backdrop" role="dialog" aria-modal="true" aria-label="Configurer la scène dans All Stage">',
+      '  <div class="at-stage-prompt-card">',
+      '    <div class="at-eyebrow text-sky">All Ticket × All Stage</div>',
+      '    <h3 class="at-title-md">Configurer votre scène 3D</h3>',
+      '    <p class="text-sm text-muted" style="line-height:1.5;margin:0">Votre tournée est prête à être configurée ! Vous pouvez maintenant concevoir votre propre scène dans All Stage ou sélectionner une création existante.</p>',
+      '    <div class="stack-xs" style="margin-top:4px">',
+      '      <button type="button" class="btn btn-primary btn-interactive w-full" style="min-height:42px" data-action="at31-open-allstage" data-kind="new_for_tour">Créer une scène</button>',
+      '      <button type="button" class="btn btn-subtle btn-interactive w-full" style="min-height:42px" data-action="at31-open-allstage" data-kind="pick_library">Choisir une scène existante</button>',
+      '      <button type="button" class="btn btn-subtle btn-interactive w-full" style="min-height:38px" data-action="at31-stage-prompt-later">Continuer ultérieurement</button>',
+      '    </div>',
+      '  </div>',
       '</div>',
     ].join('');
   }
@@ -1519,6 +1604,7 @@
       '  <div class="allticket-body">',
       bodyHtml,
       '  </div>',
+      renderStagePromptModal(bridge, ui, tour),
       '</div>',
     ].join('');
   }
@@ -1668,7 +1754,36 @@
       bridge.commit(false);
       return true;
     }
+    if (action === 'at31-open-allstage') {
+      ui.at31StagePromptOpen = false;
+      ui.stageReturnTourId = tour ? (tour.id || 'active') : 'active';
+      ui.stageOpenRequest = {
+        kind: target.getAttribute('data-kind') || 'pick_library',
+        sceneId: target.getAttribute('data-id') || '',
+        suggestedName: tour ? (tour.name + ' — Scène') : 'Nouvelle scène',
+      };
+      ui.activeApp = 'allstage';
+      ui.justNavigated = true;
+      bridge.renderApp();
+      return true;
+    }
+    if (action === 'at31-stage-prompt-later') {
+      ui.at31StagePromptOpen = false;
+      ui.at31StagePromptDismissed = true;
+      bridge.renderApp();
+      return true;
+    }
+    if (action === 'at31-stage-mode' && tour && SE()) {
+      SE().setTourStageMode(tour, target.getAttribute('data-mode'));
+      bridge.commit(false);
+      return true;
+    }
     if (action === 'at31-sim-one' && tour) {
+      if (SE() && !SE().hasAnyStageAssigned(tour) && !ui.at31StagePromptDismissed) {
+        ui.at31StagePromptOpen = true;
+        bridge.renderApp();
+        return true;
+      }
       var dateId = target.getAttribute('data-id') || '';
       var simRes = E().TourSimulationEngine.simulateSingleDate(bridge, state, dateId, {});
       bridge.showToast(simRes.msg, simRes.ok ? 'ok' : 'error');
@@ -1927,6 +2042,10 @@
       ui.at31Step = 1;
       ui.at31ActiveTab = 'concept';
       ui.at31ShowConceptEdit = false;
+      ui.at31StagePromptDismissed = false;
+      if (SE() && !SE().hasAnyStageAssigned(newTour)) {
+        ui.at31StagePromptOpen = true;
+      }
       bridge.showToast(autoCount > 0 ? ('Tournée créée avec ' + autoCount + ' dates routées !') : 'Tournée créée !', 'ok');
       bridge.commit(false);
       return true;
@@ -2095,6 +2214,13 @@
     if (el.id === 'at31-setlist-scope-sel') {
       ui.at31SetlistDateId = el.value || '';
       bridge.renderApp();
+      return true;
+    }
+    if (el.id && el.id.indexOf('at31-stage-slot-') === 0 && tour && SE()) {
+      var sSlot = el.getAttribute('data-slot') || 'default';
+      var sAssign = SE().assignStageToTour(state, tour, sSlot, el.value || '');
+      bridge.showToast(sAssign.msg, sAssign.ok ? 'ok' : 'error');
+      bridge.commit(false);
       return true;
     }
     if (el.classList && el.classList.contains('at31-sl-act-sel') && tour) {

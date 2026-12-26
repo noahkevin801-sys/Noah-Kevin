@@ -354,7 +354,7 @@
       '      <div><label class="field-label" for="sp-new-budget">Budget prévisionnel (€)</label><input id="sp-new-budget" class="input-field mono" type="number" min="300" step="50" value="' + defaultBudget + '" /></div>',
       activeFmt !== 'single' ? '      <div><label class="field-label" for="sp-new-count">Nombre de pistes initial (' + rule.minTracks + '–' + rule.maxTracks + ')</label><input id="sp-new-count" class="input-field mono" type="number" min="' + rule.minTracks + '" max="' + rule.maxTracks + '" value="' + rule.minTracks + '" /></div>' : '',
       activeFmt === 'mixtape' ? '      <div><label class="field-label" for="sp-new-host">Hôte / DJ de la Mixtape</label><input id="sp-new-host" class="input-field" type="text" maxlength="36" value="DJ Starz" /></div>' : '',
-      activeFmt === 'deluxe' ? '      <div><label class="field-label" for="sp-new-parent">Album parent</label><select id="sp-new-parent" class="select-field"><option value="">Aucun (indépendant)</option>' + albums.map(function (al) { return '<option value="' + esc(al.id) + '" ' + (preParent === al.id ? 'selected' : '') + '>' + esc(al.title) + '</option>'; }).join('') + '</select></div>' : '',
+      activeFmt === 'deluxe' ? '      <div><label class="field-label" for="sp-new-parent">Album parent (délai recommandé : 12 sem. / ~3 mois)</label><select id="sp-new-parent" class="select-field"><option value="">Aucun (indépendant)</option>' + albums.map(function (al) { var wks = Math.max(0, (state.artist.weeksActive || 1) - (al.releaseWeek || state.artist.weeksActive || 1)); var ready = wks >= 12; return '<option value="' + esc(al.id) + '" ' + (preParent === al.id ? 'selected' : '') + '>' + esc(al.title) + ' (' + (ready ? 'Éligible ✓' : ('dans ' + (12 - wks) + ' sem.')) + ')</option>'; }).join('') + '</select></div>' : '',
       '    </div>',
       '    <div><label class="field-label">Durée initiale (MM:SS · sélection seconde par seconde)</label>' + renderDurationSelects({ esc: esc, durationSec: durSec, isNew: true, cls: 'sp-new-dur' }) + '</div>',
       '    <div><label class="field-label" for="sp-new-concept">Concept & direction artistique</label><input id="sp-new-concept" class="input-field" type="text" maxlength="160" placeholder="Décris l’identité du projet..." /></div>',
@@ -1540,6 +1540,13 @@
     if (action === 'sp-open-deluxe-for') {
       var albId = target.getAttribute('data-id') || '';
       var alb = (state.projects || []).find(function (p) { return p.id === albId; });
+      if (alb && alb.releaseWeek) {
+        var elapsed = Math.max(0, (state.artist.weeksActive || 1) - alb.releaseWeek);
+        if (elapsed < 12) {
+          bridge.showToast('Une édition Deluxe se sort idéalement ~3 mois (12 sem.) après l’album parent (' + (12 - elapsed) + ' sem. restantes).', 'warn');
+          return true;
+        }
+      }
       ui.spTab = 'productions';
       ui.spShowNewModal = true;
       ui.spActiveProdId = null;
