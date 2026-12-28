@@ -45,11 +45,13 @@
     libSearch: '',
     libFavOnly: false,
     libCollection: 'all',
+    _motionPrev: null,
   };
 
   function D() { return global.StarzStageData; }
   function E() { return global.StarzStageEngine; }
   function E3D() { return global.StarzStageEditor3D; }
+  function A() { return global.StarzAnimations || null; }
 
   function clone(obj) {
     try { return JSON.parse(JSON.stringify(obj)); } catch (_) { return obj; }
@@ -408,10 +410,260 @@
         }
         if (undoBtn) undoBtn.disabled = !(runtime.history && runtime.history.canUndo());
         if (redoBtn) redoBtn.disabled = !(runtime.history && runtime.history.canRedo());
+        syncStageMotion({ fromDockRefresh: true });
         return;
       }
     }
     if (bridge && typeof bridge.renderApp === 'function') bridge.renderApp();
+  }
+
+  function syncStageMotion() {
+    if (typeof document === 'undefined') return;
+    var anim = A();
+    if (!anim || typeof anim.animatePanelEnter !== 'function') return;
+
+    var selIds = getActiveSelectionIds();
+    var cur = {
+      view: runtime.view,
+      homeTab: runtime.homeTab,
+      editorMode: runtime.editorMode,
+      buildPanel: runtime.buildPanel || 'catalog',
+      catalogCat: runtime.catalogCat || 'structure',
+      sceneFilter: runtime.sceneFilter || 'all',
+      selectedId: runtime.selectedId || '',
+      selectedCount: selIds.length,
+      blueprintView: runtime.blueprintView || 'top',
+      dockCollapsed: !!runtime.dockCollapsed,
+      fullscreen: !!runtime.fullscreen,
+      previewHideUi: !!runtime.previewHideUi,
+      modalOpen: !!runtime.pendingDeleteId,
+      saveModOpen: !!runtime.saveModuleOpen,
+      saveLedOpen: !!runtime.saveLedCompOpen,
+      savePresetOpen: !!runtime.savePresetOpen,
+      newColOpen: !!runtime.newColOpen,
+    };
+
+    var prev = runtime._motionPrev;
+    runtime._motionPrev = cur;
+
+    var firstPaint = !prev;
+    var viewChanged = firstPaint || prev.view !== cur.view;
+    if (viewChanged && typeof anim.resetSlidingPill === 'function') {
+      anim.resetSlidingPill('as-home-nav');
+      anim.resetSlidingPill('as-mode-tabs');
+      anim.resetSlidingPill('as-build-subtabs');
+      anim.resetSlidingPill('as-cat-tabs-catalog');
+      anim.resetSlidingPill('as-cat-tabs-scene');
+    }
+
+    if (cur.view === 'home') {
+      var homeRoot = document.querySelector('.allstage-shell');
+      if (!homeRoot) return;
+      var homeNav = homeRoot.querySelector('.allstage-home-nav');
+      if (homeNav && typeof anim.syncSlidingPill === 'function') {
+        anim.syncSlidingPill(homeNav, '.allstage-nav-tab.active', 'as-home-nav', 'as-motion-pill');
+      }
+      if (viewChanged) {
+        var homeTop = homeRoot.querySelector('.allstage-topbar');
+        if (homeTop) anim.animatePanelEnter(homeTop, { y: -8, scale: 1, duration: 0.2 });
+        if (homeNav) anim.animatePanelEnter(homeNav, { y: -6, scale: 1, duration: 0.22 });
+      }
+      var homeTabChanged = viewChanged || prev.homeTab !== cur.homeTab;
+      if (homeTabChanged) {
+        var homeBody = homeRoot.querySelector('.allstage-home-body');
+        if (homeBody) {
+          anim.animatePanelEnter(homeBody, { y: 10, scale: 0.99, duration: 0.22 });
+          if (typeof anim.animateStaggerChildren === 'function') {
+            anim.animateStaggerChildren(homeBody, '.allstage-banner-draft, .allstage-kpi, .allstage-quick-tile, .allstage-card, .allstage-panel', {
+              max: 10,
+              stagger: 0.022,
+              duration: 0.2,
+              y: 10,
+              scale: 0.96,
+            });
+          }
+        }
+      }
+      if (cur.newColOpen && (firstPaint || !prev.newColOpen)) {
+        var colForm = document.getElementById('as-new-col-form');
+        if (colForm) anim.animatePanelEnter(colForm, { y: 8, scale: 0.97, duration: 0.2 });
+      }
+      if (cur.modalOpen && (firstPaint || !prev.modalOpen)) {
+        var backdrop = homeRoot.querySelector('.allstage-modal-backdrop');
+        var modal = homeRoot.querySelector('.allstage-modal');
+        if (typeof anim.animateModalEnter === 'function') {
+          anim.animateModalEnter(backdrop, modal);
+        }
+      }
+      return;
+    }
+
+    var editorRoot = document.querySelector('.allstage-editor');
+    if (!editorRoot) return;
+
+    var modeTabs = editorRoot.querySelector('.allstage-mode-tabs');
+    if (modeTabs && typeof anim.syncSlidingPill === 'function') {
+      anim.syncSlidingPill(modeTabs, '.allstage-mode-tab.active', 'as-mode-tabs', 'as-motion-pill');
+    }
+    var subtabsEl = document.getElementById('allstage-build-subtabs');
+    if (subtabsEl && typeof anim.syncSlidingPill === 'function') {
+      anim.syncSlidingPill(subtabsEl, '.allstage-subtab.active', 'as-build-subtabs', 'as-motion-pill as-pill-glass');
+    }
+    var dockBody = document.getElementById('allstage-dock-body');
+    if (dockBody && cur.editorMode === 'build' && typeof anim.syncSlidingPill === 'function') {
+      var catTabs = dockBody.querySelector('.allstage-cat-tabs');
+      if (catTabs) {
+        anim.syncSlidingPill(catTabs, '.allstage-seg-btn.active', 'as-cat-tabs-' + cur.buildPanel, 'as-motion-pill as-pill-glass');
+      }
+    }
+
+    var modeChanged = viewChanged || prev.editorMode !== cur.editorMode;
+    var panelChanged = cur.editorMode === 'build' && (modeChanged || prev.buildPanel !== cur.buildPanel);
+    var catChanged = cur.editorMode === 'build' && cur.buildPanel === 'catalog' && (panelChanged || prev.catalogCat !== cur.catalogCat);
+    var filterChanged = cur.editorMode === 'build' && cur.buildPanel === 'scene' && (panelChanged || prev.sceneFilter !== cur.sceneFilter);
+    var selChanged = viewChanged || prev.selectedId !== cur.selectedId;
+    var bpChanged = cur.editorMode === 'blueprint' && (modeChanged || prev.blueprintView !== cur.blueprintView);
+    var dockOpened = !cur.dockCollapsed && !cur.fullscreen && cur.editorMode !== 'preview' &&
+      (viewChanged || prev.dockCollapsed || prev.fullscreen || prev.editorMode === 'preview');
+    var fsExited = !cur.fullscreen && !firstPaint && prev.fullscreen;
+    var previewUiChanged = cur.editorMode === 'preview' && (modeChanged || prev.previewHideUi !== cur.previewHideUi);
+    var multiBarOpened = cur.selectedCount > 1 && (firstPaint || prev.selectedCount <= 1 || filterChanged || panelChanged);
+
+    if (viewChanged) {
+      var edTop = editorRoot.querySelector('.allstage-ed-topbar');
+      var navBar = editorRoot.querySelector('.allstage-nav-bar');
+      var camBar = editorRoot.querySelector('.allstage-cam-bar');
+      if (edTop) anim.animatePanelEnter(edTop, { y: -8, scale: 1, duration: 0.2 });
+      if (navBar) anim.animatePanelEnter(navBar, { y: 8, scale: 1, duration: 0.22 });
+      if (camBar) anim.animatePanelEnter(camBar, { y: 8, scale: 1, duration: 0.22 });
+    } else if (fsExited) {
+      var edTop2 = editorRoot.querySelector('.allstage-ed-topbar');
+      var navBar2 = editorRoot.querySelector('.allstage-nav-bar');
+      var camBar2 = editorRoot.querySelector('.allstage-cam-bar');
+      if (edTop2) anim.animatePanelEnter(edTop2, { y: -6, scale: 1, duration: 0.18 });
+      if (navBar2) anim.animatePanelEnter(navBar2, { y: 8, scale: 1, duration: 0.2 });
+      if (camBar2) anim.animatePanelEnter(camBar2, { y: 6, scale: 1, duration: 0.2 });
+    }
+
+    if (previewUiChanged) {
+      if (cur.previewHideUi) {
+        var fab = editorRoot.querySelector('.allstage-show-ui-fab');
+        if (fab) anim.animatePanelEnter(fab, { y: 10, scale: 0.92, duration: 0.2 });
+      } else {
+        var showBar = editorRoot.querySelector('.allstage-showroom-bar');
+        if (showBar) anim.animatePanelEnter(showBar, { y: 14, scale: 0.97, duration: 0.22 });
+      }
+    }
+
+    if (dockOpened && !modeChanged) {
+      var dockShell = editorRoot.querySelector('.allstage-dock');
+      if (dockShell) anim.animatePanelEnter(dockShell, { y: 12, scale: 0.99, duration: 0.22 });
+    }
+
+    if (!dockBody || cur.dockCollapsed || cur.fullscreen || cur.editorMode === 'preview') return;
+
+    var didReflowContent = modeChanged || panelChanged || catChanged || filterChanged || bpChanged;
+    var hasStagger = typeof anim.animateStaggerChildren === 'function';
+
+    if (didReflowContent) {
+      if (modeChanged && cur.editorMode === 'build' && subtabsEl) {
+        anim.animatePanelEnter(subtabsEl, { y: 6, scale: 1, duration: 0.18 });
+      }
+      if (modeChanged) {
+        anim.animatePanelEnter(dockBody, { y: 8, scale: 0.992, duration: 0.22 });
+      } else if (panelChanged) {
+        var panelWrap = dockBody.querySelector('.allstage-panel-wrap');
+        if (panelWrap) anim.animatePanelEnter(panelWrap, { y: 8, scale: 0.99, duration: 0.2 });
+      }
+
+      if (cur.editorMode === 'build') {
+        if (cur.buildPanel === 'catalog') {
+          var selBanner = dockBody.querySelector('.allstage-sel-banner');
+          if (selBanner && (selChanged || panelChanged)) {
+            anim.animatePanelEnter(selBanner, { y: 6, scale: 0.985, duration: 0.18 });
+          }
+          if (hasStagger) {
+            anim.animateStaggerChildren(dockBody, '.allstage-cat-card', { max: 10, stagger: 0.02, duration: 0.2, y: 10, scale: 0.96 });
+          }
+        } else if (cur.buildPanel === 'scene') {
+          if (multiBarOpened) {
+            var mBar = dockBody.querySelector('.allstage-multi-bar');
+            if (mBar) anim.animatePanelEnter(mBar, { y: 8, scale: 0.98, duration: 0.2 });
+          }
+          if (hasStagger) {
+            anim.animateStaggerChildren(dockBody, '.allstage-scene-item', { max: 10, stagger: 0.018, duration: 0.19, y: 8, scale: 0.98 });
+          }
+        } else if (cur.buildPanel === 'props') {
+          var insp = dockBody.querySelector('.allstage-inspector, .allstage-inspector-empty');
+          if (insp) anim.animatePanelEnter(insp, { y: 8, scale: 0.985, duration: 0.22 });
+          if (hasStagger) {
+            anim.animateStaggerChildren(dockBody, '.allstage-prop-section', { max: 8, stagger: 0.024, duration: 0.19, y: 7, scale: 0.99 });
+          }
+        }
+      } else if (cur.editorMode === 'decor') {
+        if (hasStagger) {
+          anim.animateStaggerChildren(dockBody, '.allstage-palette-btn, .allstage-decor-row, .allstage-inspector-empty', { max: 10, stagger: 0.02, duration: 0.2, y: 8, scale: 0.97 });
+        }
+      } else if (cur.editorMode === 'lighting') {
+        if (hasStagger) {
+          anim.animateStaggerChildren(dockBody, '.allstage-light-row', { max: 10, stagger: 0.018, duration: 0.19, y: 8, scale: 0.98 });
+        }
+      } else if (cur.editorMode === 'motion') {
+        var timeline = dockBody.querySelector('.allstage-motion-timeline');
+        var motInsp = dockBody.querySelector('.allstage-inspector, .allstage-inspector-empty');
+        if (timeline) anim.animatePanelEnter(timeline, { y: 6, scale: 0.99, duration: 0.2 });
+        if (motInsp) anim.animatePanelEnter(motInsp, { y: 8, scale: 0.985, duration: 0.22 });
+        if (hasStagger) {
+          anim.animateStaggerChildren(dockBody, '.allstage-light-row', { max: 8, stagger: 0.02, duration: 0.19, y: 8, scale: 0.98 });
+        }
+      } else if (cur.editorMode === 'blueprint') {
+        var bpSvg = dockBody.querySelector('.allstage-blueprint-svg');
+        if (bpSvg) anim.animatePanelEnter(bpSvg, { y: 8, scale: 0.97, duration: 0.22 });
+        if (hasStagger) {
+          anim.animateStaggerChildren(dockBody, '.allstage-tech-cell', { max: 6, stagger: 0.022, duration: 0.19, y: 8, scale: 0.96 });
+          anim.animateStaggerChildren(dockBody, '.allstage-bp-row', { max: 8, stagger: 0.016, duration: 0.18, y: 6, scale: 0.99 });
+        }
+      } else if (cur.editorMode === 'tech') {
+        if (hasStagger) {
+          anim.animateStaggerChildren(dockBody, '.allstage-tech-cell', { max: 9, stagger: 0.02, duration: 0.2, y: 8, scale: 0.96 });
+          anim.animateStaggerChildren(dockBody, '.allstage-compat-row', { max: 6, stagger: 0.024, duration: 0.19, y: 7, scale: 0.98 });
+        }
+      }
+    } else if (selChanged) {
+      if (cur.editorMode === 'build' && cur.buildPanel === 'props') {
+        var sInsp = dockBody.querySelector('.allstage-inspector, .allstage-inspector-empty');
+        if (sInsp) anim.animatePanelEnter(sInsp, { y: 8, scale: 0.985, duration: 0.22 });
+        if (hasStagger) {
+          anim.animateStaggerChildren(dockBody, '.allstage-prop-section', { max: 8, stagger: 0.022, duration: 0.18, y: 6, scale: 0.99 });
+        }
+      } else if (cur.editorMode === 'build' && cur.buildPanel === 'catalog') {
+        var sBanner = dockBody.querySelector('.allstage-sel-banner');
+        if (sBanner) anim.animatePanelEnter(sBanner, { y: 6, scale: 0.98, duration: 0.18 });
+      } else if (cur.editorMode === 'build' && cur.buildPanel === 'scene') {
+        var selRow = dockBody.querySelector('.allstage-scene-item.is-selected');
+        if (selRow) anim.animatePanelEnter(selRow, { y: 0, scale: 0.982, duration: 0.16 });
+      } else if (cur.editorMode === 'decor' || cur.editorMode === 'motion') {
+        var dmTarget = dockBody.querySelector('.allstage-inspector, .allstage-inspector-empty, .allstage-decor-row');
+        if (dmTarget) anim.animatePanelEnter(dmTarget, { y: 6, scale: 0.985, duration: 0.2 });
+      }
+    }
+
+    if (multiBarOpened && !didReflowContent) {
+      var mBar2 = dockBody.querySelector('.allstage-multi-bar');
+      if (mBar2) anim.animatePanelEnter(mBar2, { y: 8, scale: 0.98, duration: 0.2 });
+    }
+    if (cur.saveModOpen && (firstPaint || !prev.saveModOpen)) {
+      var modForm = document.getElementById('as-save-mod-form');
+      if (modForm) anim.animatePanelEnter(modForm, { y: 8, scale: 0.97, duration: 0.2 });
+    }
+    if (cur.saveLedOpen && (firstPaint || !prev.saveLedOpen)) {
+      var ledForm = document.getElementById('as-save-led-form');
+      if (ledForm) anim.animatePanelEnter(ledForm, { y: 8, scale: 0.97, duration: 0.2 });
+    }
+    if (cur.savePresetOpen && (firstPaint || !prev.savePresetOpen)) {
+      var litForm = document.getElementById('as-save-lit-form');
+      if (litForm) anim.animatePanelEnter(litForm, { y: 8, scale: 0.97, duration: 0.2 });
+    }
   }
 
   function renderThumb(scene, esc) {
@@ -1431,8 +1683,12 @@
     }
 
     var html = runtime.view === 'editor' ? renderEditor(bridge, state, ui) : renderHome(bridge, state, ui);
-    if (runtime.view === 'editor' && typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(function () { ensureMountedEditor(bridge); });
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(function () {
+        if (runtime.view === 'editor') ensureMountedEditor(bridge);
+        else destroyEditor();
+        syncStageMotion();
+      });
     } else if (runtime.view !== 'editor') {
       destroyEditor();
     }

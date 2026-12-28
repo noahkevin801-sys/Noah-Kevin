@@ -280,22 +280,55 @@
     return null;
   }
 
+  var EXPLICIT_NO_STAGE = '__none__';
+
   function getTourStageConfig(tour) {
     if (!tour) {
-      return { mode: 'single', defaultStageId: '', byCategory: { stade: '', salle: '', festival: '' }, meta: {} };
+      return { mode: 'single', defaultStageId: '', byCategory: { stade: '', salle: '', festival: '' }, byDate: {}, meta: {} };
     }
     var cfg = tour.stageConfig;
     if (!cfg || typeof cfg !== 'object') {
-      cfg = { mode: 'single', defaultStageId: '', byCategory: { stade: '', salle: '', festival: '' }, meta: {} };
+      cfg = { mode: 'single', defaultStageId: '', byCategory: { stade: '', salle: '', festival: '' }, byDate: {}, meta: {} };
     }
     if (!cfg.byCategory || typeof cfg.byCategory !== 'object') {
       cfg.byCategory = { stade: '', salle: '', festival: '' };
+    }
+    if (!cfg.byDate || typeof cfg.byDate !== 'object') {
+      cfg.byDate = {};
     }
     if (!cfg.meta || typeof cfg.meta !== 'object') {
       cfg.meta = {};
     }
     if (cfg.mode !== 'category') cfg.mode = 'single';
+    // Keep per-date override map synced with date.selectedStageId if already present on tour dates
+    if (Array.isArray(tour.dates)) {
+      for (var di = 0; di < tour.dates.length; di++) {
+        var dt = tour.dates[di];
+        if (!dt || !dt.id) continue;
+        if (dt.selectedStageId && typeof dt.selectedStageId === 'string') {
+          cfg.byDate[dt.id] = dt.selectedStageId;
+        } else if (cfg.byDate[dt.id] && dt.selectedStageId === undefined) {
+          dt.selectedStageId = cfg.byDate[dt.id];
+        }
+      }
+    }
     return cfg;
+  }
+
+  function findDateObj(tour, venueOrDate) {
+    if (!tour || !Array.isArray(tour.dates)) return null;
+    if (venueOrDate && typeof venueOrDate === 'object' && venueOrDate.id) {
+      for (var i = 0; i < tour.dates.length; i++) {
+        if (tour.dates[i] && tour.dates[i].id === venueOrDate.id) return tour.dates[i];
+      }
+      return venueOrDate;
+    }
+    if (typeof venueOrDate === 'string' && venueOrDate && venueOrDate !== 'salle' && venueOrDate !== 'stade' && venueOrDate !== 'festival') {
+      for (var j = 0; j < tour.dates.length; j++) {
+        if (tour.dates[j] && tour.dates[j].id === venueOrDate) return tour.dates[j];
+      }
+    }
+    return null;
   }
 
   function getTourLinksForStage(state, stageId) {
@@ -309,6 +342,13 @@
       if (cfg.byCategory.stade === stageId) slots.push('Stades');
       if (cfg.byCategory.salle === stageId) slots.push('Salles');
       if (cfg.byCategory.festival === stageId) slots.push('Festivals');
+      var dateHits = 0;
+      if (cfg.byDate) {
+        Object.keys(cfg.byDate).forEach(function (did) {
+          if (cfg.byDate[did] === stageId) dateHits++;
+        });
+      }
+      if (dateHits > 0) slots.push(dateHits + ' date(s)');
       if (slots.length > 0) {
         links.push({ tourId: tour.id || 'active', tourName: tour.name || 'Tournée', archived: !!isArchived, slots: slots });
       }
@@ -340,6 +380,18 @@
         ['stade', 'salle', 'festival'].forEach(function (k) {
           if (cfg.byCategory[k] === id) cfg.byCategory[k] = '';
         });
+      }
+      if (cfg.byDate) {
+        Object.keys(cfg.byDate).forEach(function (did) {
+          if (cfg.byDate[did] === id) delete cfg.byDate[did];
+        });
+      }
+      if (Array.isArray(state.activeTour.dates)) {
+        for (var di = 0; di < state.activeTour.dates.length; di++) {
+          if (state.activeTour.dates[di] && state.activeTour.dates[di].selectedStageId === id) {
+            state.activeTour.dates[di].selectedStageId = '';
+          }
+        }
       }
     }
     clearDraftIfMatches(id);
@@ -396,6 +448,40 @@
     return { ok: true, msg: 'Scène « ' + scene.name + ' » associée.', stageConfig: cfg, scene: scene };
   }
 
+  function assignStageToDate(state, tour, dateId, stageId) {
+    if (!tour) return { ok: false, msg: 'Aucune tournée active.' };
+    var dateObj = findDateObj(tour, dateId);
+    if (!dateObj) return { ok: false, msg: 'Date de concert introuvable.' };
+    var cfg = getTourStageConfig(tour);
+
+    // '' clears the date override so it inherits tour/category default again
+    if (!stageId) {
+      delete dateObj.selectedStageId;
+      delete cfg.byDate[dateObj.id];
+      tour.stageConfig = cfg;
+      if (state && state.activeTour) state.activeTour.stageConfig = cfg;
+      return { ok: true, msg: 'Scène de la date rétablie sur le modèle tournée.', stageConfig: cfg, dateId: dateObj.id, selectedStageId: '' };
+    }
+
+    // '__none__' explicitly assigns no stage to this specific date
+    if (stageId === EXPLICIT_NO_STAGE) {
+      dateObj.selectedStageId = EXPLICIT_NO_STAGE;
+      cfg.byDate[dateObj.id] = EXPLICIT_NO_STAGE;
+      tour.stageConfig = cfg;
+      if (state && state.activeTour) state.activeTour.stageConfig = cfg;
+      return { ok: true, msg: 'Aucune scène attribuée à cette date.', stageConfig: cfg, dateId: dateObj.id, selectedStageId: EXPLICIT_NO_STAGE };
+    }
+
+    var scene = getScene(stageId);
+    if (!scene) return { ok: false, msg: 'Scène introuvable.' };
+    dateObj.selectedStageId = stageId;
+    cfg.byDate[dateObj.id] = stageId;
+    cfg.meta[stageId] = buildMetaSnapshot(scene);
+    tour.stageConfig = cfg;
+    if (state && state.activeTour) state.activeTour.stageConfig = cfg;
+    return { ok: true, msg: 'Scène « ' + scene.name + ' » assignée à ' + (dateObj.city || 'cette date') + '.', stageConfig: cfg, dateId: dateObj.id, selectedStageId: stageId, scene: scene };
+  }
+
   function setTourStageMode(tour, mode) {
     if (!tour) return null;
     var cfg = getTourStageConfig(tour);
@@ -410,9 +496,20 @@
     return lim.kind || 'salle';
   }
 
-  function resolveStageForDate(tour, venueOrDate) {
+  function getSelectedStageIdForDate(tour, venueOrDate) {
     var cfg = getTourStageConfig(tour);
-    var cat = classifyVenueCategory(venueOrDate);
+    var dateObj = findDateObj(tour, venueOrDate);
+    if (dateObj && dateObj.id) {
+      var perDate = (typeof dateObj.selectedStageId === 'string' && dateObj.selectedStageId)
+        ? dateObj.selectedStageId
+        : (cfg.byDate && cfg.byDate[dateObj.id] ? cfg.byDate[dateObj.id] : '');
+      if (perDate === EXPLICIT_NO_STAGE) return EXPLICIT_NO_STAGE;
+      if (perDate) return perDate;
+    }
+    var catInput = dateObj || venueOrDate;
+    var cat = (catInput === 'salle' || catInput === 'stade' || catInput === 'festival')
+      ? catInput
+      : classifyVenueCategory(catInput);
     var targetId = '';
     if (cfg.mode === 'category' && cfg.byCategory && cfg.byCategory[cat]) {
       targetId = cfg.byCategory[cat];
@@ -421,7 +518,13 @@
     if (!targetId && cfg.byCategory) {
       targetId = cfg.byCategory.salle || cfg.byCategory.stade || cfg.byCategory.festival || '';
     }
-    if (!targetId) return null;
+    return targetId || '';
+  }
+
+  function resolveStageForDate(tour, venueOrDate) {
+    var cfg = getTourStageConfig(tour);
+    var targetId = getSelectedStageIdForDate(tour, venueOrDate);
+    if (!targetId || targetId === EXPLICIT_NO_STAGE) return null;
     var scene = getScene(targetId);
     if (scene) return scene;
     // Fallback metadata if scene was removed from local library
@@ -431,10 +534,125 @@
     return null;
   }
 
+  function buildScenePreviewConfig(scene, opts) {
+    var o = opts || {};
+    var data = D();
+    if (!scene || !scene.id) {
+      return {
+        selectedStageId: '',
+        stageName: '',
+        stageVersion: 0,
+        stageUpdatedAt: 0,
+        title: o.title || 'Aucune scène',
+        artist: o.artist || 'All Starz',
+        accentColor: o.accentColor || '#38bdf8',
+        posterUrl: o.posterUrl || '',
+        toneIdx: o.toneIdx || 3,
+        explicitEmpty: true,
+        stageCfg: o.stageCfg || {},
+        stageScene: null,
+      };
+    }
+    var vis = scene.layerVisibility && typeof scene.layerVisibility === 'object'
+      ? {
+          architecture: scene.layerVisibility.architecture !== false,
+          screens: scene.layerVisibility.screens !== false,
+          lighting: scene.layerVisibility.lighting !== false,
+          decor: scene.layerVisibility.decor !== false,
+        }
+      : { architecture: true, screens: true, lighting: true, decor: true };
+
+    var rawEls = Array.isArray(scene.elements) ? scene.elements : [];
+    var compactEls = [];
+    for (var i = 0; i < rawEls.length && compactEls.length < 96; i++) {
+      var el = rawEls[i];
+      if (!el || el.hidden) continue;
+      if (el.layer && vis[el.layer] === false) continue;
+      var spec = data ? data.getCatalogItem(el.type) : { shape: 'box', category: 'structure' };
+      compactEls.push({
+        id: String(el.id || ('el_' + i)),
+        type: String(el.type || 'platform_main'),
+        category: String(el.category || spec.category || 'structure'),
+        shape: String(spec.shape || 'box'),
+        isFloor: !!spec.isFloor,
+        isLight: !!spec.isLight,
+        x: Math.round((Number(el.x) || 0) * 100) / 100,
+        y: Math.round((Number(el.y) || 0) * 100) / 100,
+        z: Math.round((Number(el.z) || 0) * 100) / 100,
+        rx: Math.round(Number(el.rx) || 0),
+        ry: Math.round(Number(el.ry) || 0),
+        rz: Math.round(Number(el.rz) || 0),
+        w: Math.round((Number(el.w) || Number(spec.w) || 2) * 100) / 100,
+        h: Math.round((Number(el.h) || Number(spec.h) || 1) * 100) / 100,
+        d: Math.round((Number(el.d) || Number(spec.d) || 1) * 100) / 100,
+        color: String(el.color || spec.color || '#38bdf8'),
+        material: String(el.material || spec.material || 'matte_dark'),
+        opacity: Number.isFinite(Number(el.opacity)) ? Math.round(Number(el.opacity) * 100) / 100 : 1,
+        ledPreset: String(el.ledPreset || spec.ledPreset || 'aurora_pulse'),
+        ledColorA: el.ledColorA ? String(el.ledColorA) : '',
+        ledColorB: el.ledColorB ? String(el.ledColorB) : '',
+        ledCustomText: el.ledCustomText ? String(el.ledCustomText).slice(0, 22) : '',
+        lightEnabled: el.lightEnabled !== false,
+        lightIntensity: Number.isFinite(Number(el.lightIntensity)) ? Math.round(Number(el.lightIntensity) * 100) / 100 : 1.2,
+        lightRange: Number.isFinite(Number(el.lightRange)) ? Math.round(Number(el.lightRange) * 10) / 10 : 10,
+        lightAngle: Number.isFinite(Number(el.lightAngle)) ? Math.round(Number(el.lightAngle)) : 28,
+        layer: String(el.layer || 'architecture'),
+      });
+    }
+
+    var lit = scene.lighting && typeof scene.lighting === 'object' ? scene.lighting : {};
+    var metrics = scene.metrics || (data ? data.computeStageMetrics(scene) : {});
+    return {
+      selectedStageId: scene.id,
+      stageName: scene.name || 'Scène',
+      stageVersion: Number(scene.version) || 1,
+      stageUpdatedAt: Number(scene.updatedAt) || 0,
+      missingLocal: !!scene.missingLocal,
+      title: scene.name || o.title || 'All Stage',
+      artist: o.artist || 'All Starz',
+      accentColor: lit.accentColor || o.accentColor || '#38bdf8',
+      posterUrl: o.posterUrl || '',
+      toneIdx: o.toneIdx || 3,
+      autoRotate: o.autoRotate !== false,
+      stageCfg: o.stageCfg || {},
+      stageScene: {
+        id: scene.id,
+        name: scene.name || 'Scène',
+        version: Number(scene.version) || 1,
+        updatedAt: Number(scene.updatedAt) || 0,
+        showroomEnv: scene.showroomEnv || 'arena',
+        paletteId: scene.paletteId || 'midnight_cyan',
+        lighting: {
+          ambientColor: lit.ambientColor || '#c7d2fe',
+          keyColor: lit.keyColor || '#f8fafc',
+          accentColor: lit.accentColor || '#38bdf8',
+          secondaryColor: lit.secondaryColor || '#a855f7',
+          fogColor: lit.fogColor || '#060913',
+          exposure: Number(lit.exposure) || 1.08,
+        },
+        metrics: {
+          width: Number(metrics.width) || 0,
+          depth: Number(metrics.depth) || 0,
+          height: Number(metrics.height) || 0,
+          surfaceArea: Number(metrics.surfaceArea) || 0,
+          elementCount: Number(metrics.elementCount) || compactEls.length,
+        },
+        elements: compactEls,
+      },
+    };
+  }
+
   function hasAnyStageAssigned(tour) {
     if (!tour) return false;
     var cfg = getTourStageConfig(tour);
-    return !!(cfg.defaultStageId || cfg.byCategory.stade || cfg.byCategory.salle || cfg.byCategory.festival);
+    if (cfg.defaultStageId || cfg.byCategory.stade || cfg.byCategory.salle || cfg.byCategory.festival) return true;
+    if (cfg.byDate) {
+      var dKeys = Object.keys(cfg.byDate);
+      for (var i = 0; i < dKeys.length; i++) {
+        if (cfg.byDate[dKeys[i]] && cfg.byDate[dKeys[i]] !== EXPLICIT_NO_STAGE) return true;
+      }
+    }
+    return false;
   }
 
   function getStats(state) {
@@ -881,12 +1099,16 @@
     setElementsLayer: setElementsLayer,
     toggleElementsHidden: toggleElementsHidden,
     createHistoryStack: createHistoryStack,
+    EXPLICIT_NO_STAGE: EXPLICIT_NO_STAGE,
     getTourStageConfig: getTourStageConfig,
     getTourLinksForStage: getTourLinksForStage,
     assignStageToTour: assignStageToTour,
+    assignStageToDate: assignStageToDate,
     setTourStageMode: setTourStageMode,
     classifyVenueCategory: classifyVenueCategory,
+    getSelectedStageIdForDate: getSelectedStageIdForDate,
     resolveStageForDate: resolveStageForDate,
+    buildScenePreviewConfig: buildScenePreviewConfig,
     hasAnyStageAssigned: hasAnyStageAssigned,
     buildMetaSnapshot: buildMetaSnapshot,
   };

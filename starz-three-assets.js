@@ -1001,7 +1001,471 @@
     return putCache(key, tex);
   }
 
+  function makeMiniLedTexture(el, fallbackTitle, accentHex) {
+    var THREE = window.THREE;
+    var c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 128;
+    var ctx = c.getContext('2d');
+    if (ctx) {
+      var colA = el.ledColorA || el.color || accentHex || '#38bdf8';
+      var colB = el.ledColorB || '#0f172a';
+      var preset = el.ledPreset || 'aurora_pulse';
+      var g = ctx.createLinearGradient(0, 0, 256, 128);
+      g.addColorStop(0, colB);
+      g.addColorStop(0.55, el.color || colA);
+      g.addColorStop(1, colA);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 256, 128);
+
+      if (preset === 'neon_grid') {
+        ctx.strokeStyle = 'rgba(255,255,255,0.34)';
+        ctx.lineWidth = 1.5;
+        for (var gx = 0; gx <= 256; gx += 24) {
+          ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, 128); ctx.stroke();
+        }
+        for (var gy = 0; gy <= 128; gy += 24) {
+          ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(256, gy); ctx.stroke();
+        }
+      } else if (preset === 'eq_waves') {
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        for (var bx = 0; bx < 16; bx++) {
+          var bh = 14 + Math.abs(Math.sin(bx * 0.65) * Math.cos(bx * 0.3)) * 84;
+          ctx.fillRect(bx * 16 + 2, 112 - bh, 10, bh);
+        }
+      } else if (preset === 'starfield') {
+        ctx.fillStyle = '#050814';
+        ctx.fillRect(0, 0, 256, 128);
+        for (var si = 0; si < 42; si++) {
+          ctx.fillStyle = si % 3 === 0 ? colA : '#f8fafc';
+          ctx.beginPath();
+          ctx.arc((si * 59) % 256, (si * 37 + (si % 5) * 11) % 128, si % 6 === 0 ? 2 : 1.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (preset === 'solar_eclipse') {
+        ctx.fillStyle = '#09070c';
+        ctx.fillRect(0, 0, 256, 128);
+        var eg = ctx.createRadialGradient(128, 64, 18, 128, 64, 62);
+        eg.addColorStop(0, '#fef08a');
+        eg.addColorStop(0.45, colA);
+        eg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = eg;
+        ctx.beginPath(); ctx.arc(128, 64, 62, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#09070c';
+        ctx.beginPath(); ctx.arc(128, 64, 26, 0, Math.PI * 2); ctx.fill();
+      } else if (preset === 'gold_monolith') {
+        ctx.strokeStyle = colA || '#facc15';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(14, 14, 228, 100);
+        ctx.beginPath();
+        ctx.moveTo(128, 22); ctx.lineTo(170, 64); ctx.lineTo(128, 106); ctx.lineTo(86, 64);
+        ctx.closePath(); ctx.stroke();
+      } else if (preset === 'crimson_beat') {
+        ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        for (var wx = 0; wx <= 256; wx += 8) {
+          var wy = 64 + Math.sin(wx * 0.08) * 30 * Math.sin((wx / 256) * Math.PI);
+          if (wx === 0) ctx.moveTo(wx, wy); else ctx.lineTo(wx, wy);
+        }
+        ctx.stroke();
+      }
+
+      var label = String(el.ledCustomText || fallbackTitle || '').trim().toUpperCase().slice(0, 18);
+      if (label && (el.ledCustomText || preset === 'clean_title' || preset === 'gold_monolith')) {
+        ctx.fillStyle = 'rgba(255,255,255,0.94)';
+        ctx.shadowColor = 'rgba(0,0,0,0.65)';
+        ctx.shadowBlur = 6;
+        ctx.font = '800 18px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, 128, 64);
+      }
+    }
+    var tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  function makeMiniMaterial(el, accentHex) {
+    var THREE = window.THREE;
+    var matId = el.material || 'matte_dark';
+    var rough = 0.7;
+    var metal = 0.16;
+    var emissiveInt = 0;
+    var opacity = Number.isFinite(Number(el.opacity)) ? Math.max(0.2, Math.min(1, Number(el.opacity))) : 1;
+    if (matId === 'metal_brushed') { rough = 0.34; metal = 0.86; }
+    else if (matId === 'chrome_mirror') { rough = 0.16; metal = 0.94; }
+    else if (matId === 'glass_acrylic') { rough = 0.14; metal = 0.25; if (opacity >= 1) opacity = 0.52; }
+    else if (matId === 'velvet_stage') { rough = 0.94; metal = 0.02; }
+    else if (matId === 'wood_warm') { rough = 0.68; metal = 0.06; }
+    else if (matId === 'led_panel') { rough = 0.26; metal = 0.2; emissiveInt = el.lightEnabled === false ? 0.08 : 0.75; }
+    else if (matId === 'neon_emissive') { rough = 0.2; metal = 0.15; emissiveInt = el.lightEnabled === false ? 0.08 : 1.05; }
+    else if (matId === 'gold_luxe') { rough = 0.24; metal = 0.92; emissiveInt = 0.08; }
+    var col = new THREE.Color(el.color || accentHex || '#38bdf8');
+    return new THREE.MeshStandardMaterial({
+      color: col,
+      emissive: emissiveInt > 0 ? col : new THREE.Color(0x000000),
+      emissiveIntensity: emissiveInt,
+      roughness: rough,
+      metalness: metal,
+      transparent: opacity < 0.99,
+      opacity: opacity,
+    });
+  }
+
+  function addMiniMesh(grp, geo, mat, x, y, z, rx, ry, rz) {
+    var m = new window.THREE.Mesh(geo, mat);
+    m.position.set(x || 0, y || 0, z || 0);
+    if (rx || ry || rz) m.rotation.set(rx || 0, ry || 0, rz || 0);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    grp.add(m);
+    return m;
+  }
+
+  function createCustomStageScene3D(opts) {
+    var THREE = window.THREE;
+    var root = new THREE.Group();
+    var sc = opts.stageScene || null;
+    var accentHex = (sc && sc.lighting && sc.lighting.accentColor) || opts.accentColor || '#38bdf8';
+    var stageGroup = new THREE.Group();
+    var inner = new THREE.Group();
+    var spotBeams = [];
+    var laserBeams = [];
+    var pyroJets = [];
+
+    var els = sc && Array.isArray(sc.elements) ? sc.elements : [];
+
+    // Explicit empty state when no stage is selected or the selected stage has zero elements
+    if (!sc || els.length === 0) {
+      var gridMat = new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        emissive: new THREE.Color(accentHex),
+        emissiveIntensity: 0.14,
+        roughness: 0.65,
+        metalness: 0.35,
+      });
+      var baseFloor = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.06, 1.3), gridMat);
+      baseFloor.position.set(0, 0.03, 0);
+      inner.add(baseFloor);
+
+      var borderMat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(accentHex),
+        transparent: true,
+        opacity: 0.45,
+      });
+      var edgeGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.92, 0.08, 1.32));
+      var edgeLine = new THREE.LineSegments(edgeGeo, borderMat);
+      edgeLine.position.set(0, 0.04, 0);
+      inner.add(edgeLine);
+
+      var gridHelper = new THREE.GridHelper(1.9, 8, new THREE.Color(accentHex), 0x334155);
+      gridHelper.position.set(0, 0.065, 0);
+      inner.add(gridHelper);
+
+      stageGroup.add(inner);
+      root.add(stageGroup);
+      root.userData.interactiveGroup = stageGroup;
+      root.userData.baseY = 0;
+      root.userData.selectedStageId = opts.selectedStageId || '';
+      root.userData.isCustomStage = true;
+      root.userData.isEmptyStage = true;
+      root.userData.spotBeams = spotBeams;
+      root.userData.laserBeams = laserBeams;
+      root.userData.pyroJets = pyroJets;
+      return root;
+    }
+
+    var metalMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.36, metalness: 0.85 });
+    var trimAccentMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(accentHex),
+      emissive: new THREE.Color(accentHex),
+      emissiveIntensity: 0.68,
+      roughness: 0.25,
+    });
+    var backMat = new THREE.MeshStandardMaterial({ color: 0x0c1018, roughness: 0.72, metalness: 0.55 });
+
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (!el || el.hidden) continue;
+      var grp = new THREE.Group();
+      var w = Math.max(0.25, Math.min(42, Number(el.w) || 2));
+      var h = Math.max(0.2, Math.min(24, Number(el.h) || 1));
+      var d = Math.max(0.2, Math.min(34, Number(el.d) || 1));
+      var shape = el.shape || 'box';
+      var mat = makeMiniMaterial(el, accentHex);
+
+      if (shape === 'cylinder') {
+        addMiniMesh(grp, new THREE.CylinderGeometry(w * 0.5, w * 0.52, h, 28), mat, 0, 0, 0);
+        addMiniMesh(grp, new THREE.TorusGeometry(w * 0.5, 0.06, 6, 32), trimAccentMat, 0, h * 0.45, 0, Math.PI / 2, 0, 0);
+      } else if (shape === 'polygon') {
+        addMiniMesh(grp, new THREE.CylinderGeometry(w * 0.5, w * 0.52, h, 8), mat, 0, 0, 0, 0, Math.PI / 8, 0);
+        addMiniMesh(grp, new THREE.TorusGeometry(w * 0.49, 0.06, 6, 8), trimAccentMat, 0, h * 0.46, 0, Math.PI / 2, 0, Math.PI / 8);
+      } else if (shape === 'runway_t') {
+        addMiniMesh(grp, new THREE.BoxGeometry(Math.min(w * 0.34, 4), h, d * 0.76), mat, 0, 0, -d * 0.12);
+        addMiniMesh(grp, new THREE.BoxGeometry(w, h, Math.min(d * 0.32, 3.8)), mat, 0, 0, d * 0.34);
+        addMiniMesh(grp, new THREE.BoxGeometry(w, 0.09, 0.09), trimAccentMat, 0, h * 0.46, d * 0.5);
+      } else if (shape === 'runway_cross') {
+        addMiniMesh(grp, new THREE.BoxGeometry(Math.min(w * 0.28, 3.6), h, d), mat, 0, 0, 0);
+        addMiniMesh(grp, new THREE.BoxGeometry(w, h, Math.min(d * 0.28, 3.6)), mat, 0, 0, 0);
+      } else if (shape === 'multilevel') {
+        addMiniMesh(grp, new THREE.BoxGeometry(w, h * 0.46, d), mat, 0, -h * 0.27, 0);
+        addMiniMesh(grp, new THREE.BoxGeometry(w * 0.76, h * 0.54, d * 0.58), mat, 0, h * 0.23, -d * 0.2);
+        addMiniMesh(grp, new THREE.BoxGeometry(w, 0.09, 0.09), trimAccentMat, 0, -h * 0.04, d * 0.5);
+        addMiniMesh(grp, new THREE.BoxGeometry(w * 0.76, 0.09, 0.09), trimAccentMat, 0, h * 0.48, d * 0.09);
+      } else if (shape === 'ring_stage') {
+        addMiniMesh(grp, new THREE.TorusGeometry(w * 0.38, Math.max(1.0, w * 0.13), 8, 32), mat, 0, 0, 0, Math.PI / 2, 0, 0);
+        addMiniMesh(grp, new THREE.TorusGeometry(w * 0.5, 0.07, 6, 32), trimAccentMat, 0, h * 0.44, 0, Math.PI / 2, 0, 0);
+        addMiniMesh(grp, new THREE.TorusGeometry(w * 0.25, 0.07, 6, 26), trimAccentMat, 0, h * 0.44, 0, Math.PI / 2, 0, 0);
+      } else if (shape === 'moving_platform') {
+        addMiniMesh(grp, new THREE.CylinderGeometry(w * 0.5, w * 0.5, h, 24), mat, 0, 0, 0);
+        var mpMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xfacc15, emissiveIntensity: 0.9, roughness: 0.2 });
+        addMiniMesh(grp, new THREE.TorusGeometry(w * 0.5, 0.08, 6, 24), mpMat, 0, h * 0.44, 0, Math.PI / 2, 0, 0);
+      } else if (shape === 'stairs') {
+        for (var st = 0; st < 5; st++) {
+          var sh = h * ((st + 1) / 5);
+          var sz = -d * 0.5 + (d / 5) * (st + 0.5);
+          addMiniMesh(grp, new THREE.BoxGeometry(w, sh, d / 5), mat, 0, -h * 0.5 + sh * 0.5, sz);
+        }
+      } else if (shape === 'stairs_curved') {
+        for (var cs = 0; cs < 6; cs++) {
+          var csh = h * ((cs + 1) / 6);
+          var ang = ((cs / 5) - 0.5) * 0.9;
+          addMiniMesh(grp, new THREE.BoxGeometry(w * 0.65, csh, d * 0.26), mat, Math.sin(ang) * w * 0.24, -h * 0.5 + csh * 0.5, Math.cos(ang) * d * 0.35 - d * 0.2, 0, -ang * 0.7, 0);
+        }
+      } else if (shape === 'ramp') {
+        var rMesh = addMiniMesh(grp, new THREE.BoxGeometry(w, Math.max(0.18, h * 0.22), Math.sqrt(d * d + h * h)), mat, 0, 0, 0);
+        rMesh.rotation.x = Math.atan2(h, d);
+      } else if (shape === 'truss') {
+        addMiniMesh(grp, new THREE.BoxGeometry(0.65, h, d), metalMat, -w * 0.5 + 0.32, 0, 0);
+        addMiniMesh(grp, new THREE.BoxGeometry(0.65, h, d), metalMat, w * 0.5 - 0.32, 0, 0);
+        addMiniMesh(grp, new THREE.BoxGeometry(w, 0.65, d), mat, 0, h * 0.5 - 0.32, 0);
+      } else if (shape === 'monumental_frame') {
+        addMiniMesh(grp, new THREE.BoxGeometry(1.4, h, d), metalMat, -w * 0.48, 0, 0);
+        addMiniMesh(grp, new THREE.BoxGeometry(1.4, h, d), metalMat, w * 0.48, 0, 0);
+        addMiniMesh(grp, new THREE.BoxGeometry(w, 1.3, d), mat, 0, h * 0.46, 0);
+        addMiniMesh(grp, new THREE.TorusGeometry(w * 0.46, 0.55, 8, 30, Math.PI), mat, 0, -h * 0.15, 0);
+      } else if (shape === 'rig') {
+        addMiniMesh(grp, new THREE.BoxGeometry(w, 0.36, 0.36), mat, 0, 0, -d * 0.5);
+        addMiniMesh(grp, new THREE.BoxGeometry(w, 0.36, 0.36), mat, 0, 0, d * 0.5);
+        addMiniMesh(grp, new THREE.BoxGeometry(0.36, 0.36, d), metalMat, -w * 0.5, 0, 0);
+        addMiniMesh(grp, new THREE.BoxGeometry(0.36, 0.36, d), metalMat, w * 0.5, 0, 0);
+      } else if (shape === 'tower') {
+        addMiniMesh(grp, new THREE.BoxGeometry(w * 0.42, h, d * 0.42), el.isLight && el.lightEnabled !== false ? mat : metalMat, -w * 0.28, 0, -d * 0.28);
+        addMiniMesh(grp, new THREE.BoxGeometry(w * 0.42, h, d * 0.42), metalMat, w * 0.28, 0, d * 0.28);
+        addMiniMesh(grp, new THREE.BoxGeometry(w, 0.28, d), metalMat, 0, h * 0.5 - 0.14, 0);
+      } else if (shape === 'light_tower') {
+        addMiniMesh(grp, new THREE.BoxGeometry(w * 0.65, h, d * 0.65), metalMat, 0, 0, 0);
+        addMiniMesh(grp, new THREE.BoxGeometry(w * 0.24, h * 0.9, d * 0.85), mat, 0, 0, 0);
+      } else if (shape === 'screen' || shape === 'screen_floor' || shape === 'screen_transparent') {
+        var scrTex = makeMiniLedTexture(el, sc.name, accentHex);
+        var scrMat = new THREE.MeshStandardMaterial({
+          map: scrTex,
+          emissive: new THREE.Color(el.lightEnabled === false ? 0x000000 : 0xffffff),
+          emissiveMap: scrTex,
+          emissiveIntensity: el.lightEnabled === false ? 0.08 : 0.82,
+          roughness: 0.22,
+          transparent: shape === 'screen_transparent',
+          opacity: shape === 'screen_transparent' ? Math.max(0.32, Number(el.opacity) || 0.62) : 1,
+          side: THREE.DoubleSide,
+        });
+        if (shape === 'screen_floor') {
+          addMiniMesh(grp, new THREE.BoxGeometry(w, h, d), backMat, 0, -0.02, 0);
+          var flM = addMiniMesh(grp, new THREE.PlaneGeometry(w * 0.96, d * 0.96), scrMat, 0, h * 0.5 + 0.03, 0, -Math.PI / 2, 0, 0);
+          flM.castShadow = false;
+        } else if (shape === 'screen_transparent') {
+          var trM = addMiniMesh(grp, new THREE.PlaneGeometry(w, h), scrMat, 0, 0, 0);
+          trM.castShadow = false;
+          addMiniMesh(grp, new THREE.BoxGeometry(w, 0.14, 0.22), metalMat, 0, h * 0.5, 0);
+          addMiniMesh(grp, new THREE.BoxGeometry(w, 0.14, 0.22), metalMat, 0, -h * 0.5, 0);
+        } else {
+          addMiniMesh(grp, new THREE.BoxGeometry(w, h, d), backMat, 0, 0, 0);
+          var sm = addMiniMesh(grp, new THREE.PlaneGeometry(w * 0.94, h * 0.92), scrMat, 0, 0, d * 0.5 + 0.05);
+          sm.castShadow = false;
+        }
+      } else if (shape === 'screen_monumental') {
+        var mTex = makeMiniLedTexture(el, sc.name, accentHex);
+        var mMat = new THREE.MeshStandardMaterial({
+          map: mTex,
+          emissive: new THREE.Color(el.lightEnabled === false ? 0x000000 : 0xffffff),
+          emissiveMap: mTex,
+          emissiveIntensity: el.lightEnabled === false ? 0.08 : 0.88,
+          roughness: 0.2,
+          side: THREE.DoubleSide,
+        });
+        addMiniMesh(grp, new THREE.BoxGeometry(w * 0.56, h, 0.4), backMat, 0, 0, -0.2);
+        addMiniMesh(grp, new THREE.PlaneGeometry(w * 0.54, h * 0.95), mMat, 0, 0, 0.06);
+        addMiniMesh(grp, new THREE.BoxGeometry(w * 0.26, h * 0.92, 0.36), backMat, -w * 0.38, -h * 0.03, 1.0, 0, 0.35, 0);
+        addMiniMesh(grp, new THREE.PlaneGeometry(w * 0.25, h * 0.88), mMat, -w * 0.37, -h * 0.03, 1.24, 0, 0.35, 0);
+        addMiniMesh(grp, new THREE.BoxGeometry(w * 0.26, h * 0.92, 0.36), backMat, w * 0.38, -h * 0.03, 1.0, 0, -0.35, 0);
+        addMiniMesh(grp, new THREE.PlaneGeometry(w * 0.25, h * 0.88), mMat, w * 0.37, -h * 0.03, 1.24, 0, -0.35, 0);
+      } else if (shape === 'screen_curved') {
+        var cTex = makeMiniLedTexture(el, sc.name, accentHex);
+        var cMat = new THREE.MeshStandardMaterial({
+          map: cTex,
+          emissive: new THREE.Color(el.lightEnabled === false ? 0x000000 : 0xffffff),
+          emissiveMap: cTex,
+          emissiveIntensity: el.lightEnabled === false ? 0.08 : 0.85,
+          roughness: 0.22,
+          side: THREE.DoubleSide,
+        });
+        var radius = Math.max(4, w * 0.72);
+        var thetaLen = Math.max(0.7, Math.min(1.9, w / radius));
+        var curveMesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, h, 26, 1, true, Math.PI - thetaLen * 0.5, thetaLen), cMat);
+        curveMesh.position.z = radius - d * 0.65;
+        grp.add(curveMesh);
+      } else if (shape === 'screen_circle') {
+        var cirTex = makeMiniLedTexture(el, sc.name, accentHex);
+        var cirMat = new THREE.MeshStandardMaterial({
+          map: cirTex,
+          emissive: new THREE.Color(el.lightEnabled === false ? 0x000000 : 0xffffff),
+          emissiveMap: cirTex,
+          emissiveIntensity: el.lightEnabled === false ? 0.08 : 0.82,
+          side: THREE.DoubleSide,
+        });
+        addMiniMesh(grp, new THREE.TorusGeometry(w * 0.5, 0.22, 10, 30), metalMat, 0, 0, 0);
+        addMiniMesh(grp, new THREE.CircleGeometry(w * 0.48, 26), cirMat, 0, 0, 0.14);
+      } else if (shape === 'screen_ring') {
+        var rTex = makeMiniLedTexture(el, sc.name, accentHex);
+        var rMat = new THREE.MeshStandardMaterial({
+          map: rTex,
+          emissive: new THREE.Color(el.lightEnabled === false ? 0x000000 : 0xffffff),
+          emissiveMap: rTex,
+          emissiveIntensity: el.lightEnabled === false ? 0.08 : 0.84,
+          side: THREE.DoubleSide,
+        });
+        addMiniMesh(grp, new THREE.CylinderGeometry(w * 0.5, w * 0.5, h, 30, 1, true), rMat, 0, 0, 0);
+      } else if (shape === 'spotlight' || shape === 'followspot') {
+        addMiniMesh(grp, new THREE.BoxGeometry(w * 0.7, h * 0.3, d * 0.7), metalMat, 0, h * 0.25, 0);
+        addMiniMesh(grp, new THREE.CylinderGeometry(w * 0.26, w * 0.36, h * 0.65, 12), metalMat, 0, -h * 0.08, 0);
+        if (el.lightEnabled !== false) {
+          var lRange = Math.max(2, Math.min(18, Number(el.lightRange) || 9));
+          var lAng = Math.max(8, Math.min(55, Number(el.lightAngle) || 26));
+          var coneRad = Math.min(4.8, Math.tan((lAng * 0.5 * Math.PI) / 180) * lRange);
+          var coneMat = new THREE.MeshBasicMaterial({
+            color: new THREE.Color(el.color || accentHex),
+            transparent: true,
+            opacity: 0.16,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+            side: THREE.DoubleSide,
+          });
+          var cone = new THREE.Mesh(new THREE.ConeGeometry(Math.max(0.4, coneRad), lRange, 12, 1, true), coneMat);
+          cone.position.set(0, -lRange * 0.5 - 0.15, 0);
+          grp.add(cone);
+          spotBeams.push(cone);
+        }
+      } else if (shape === 'light_bar') {
+        addMiniMesh(grp, new THREE.BoxGeometry(w, h, d), metalMat, 0, 0, 0);
+        addMiniMesh(grp, new THREE.BoxGeometry(w * 0.94, h * 0.65, d * 0.55), mat, 0, 0, d * 0.32);
+      } else if (shape === 'fx_beam' || shape === 'volumetric') {
+        addMiniMesh(grp, new THREE.BoxGeometry(w, h * 0.65, d), metalMat, 0, -h * 0.15, 0);
+        if (el.lightEnabled !== false) {
+          var bRange = Math.max(4, Math.min(16, Number(el.lightRange) || 12));
+          var bRad = shape === 'volumetric' ? Math.min(3.4, Math.tan(((Number(el.lightAngle) || 28) * 0.5 * Math.PI) / 180) * bRange) : 0.22;
+          var bmMat = new THREE.MeshBasicMaterial({
+            color: new THREE.Color(el.color || accentHex),
+            transparent: true,
+            opacity: shape === 'volumetric' ? 0.14 : 0.42,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+            side: THREE.DoubleSide,
+          });
+          var bm = new THREE.Mesh(new THREE.ConeGeometry(bRad, bRange, 10, 1, true), bmMat);
+          bm.position.set(0, bRange * 0.5, 0);
+          bm.rotation.z = Math.PI;
+          grp.add(bm);
+          laserBeams.push(bm);
+        }
+      } else if (shape === 'fog') {
+        addMiniMesh(grp, new THREE.BoxGeometry(w, h * 0.6, d), metalMat, 0, -h * 0.1, 0);
+        var fMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.18, depthWrite: false });
+        var fOrb = new THREE.Mesh(new THREE.SphereGeometry(w * 0.8, 10, 8), fMat);
+        fOrb.position.set(0, h * 0.6, d * 0.35);
+        grp.add(fOrb);
+      } else if (shape === 'arch') {
+        addMiniMesh(grp, new THREE.TorusGeometry(w * 0.46, Math.max(0.28, d * 0.38), 10, 32, Math.PI), mat, 0, -h * 0.48, 0);
+      } else if (shape === 'speaker') {
+        for (var ci = 0; ci < 5; ci++) {
+          var cy = -h * 0.4 + (h * 0.8 * ci) / 4;
+          addMiniMesh(grp, new THREE.BoxGeometry(w, (h / 5) * 0.86, d), mat, 0, cy, -ci * 0.04, ci * 0.05, 0, 0);
+        }
+      } else if (shape === 'monolith') {
+        addMiniMesh(grp, new THREE.CylinderGeometry(w * 0.34, w * 0.5, h, 4), mat, 0, 0, 0, 0, Math.PI / 4, 0);
+      } else if (shape === 'geo_cube') {
+        addMiniMesh(grp, new THREE.BoxGeometry(w, h, d), mat, 0, 0, 0, 0.35, 0.5, 0);
+      } else if (shape === 'prism') {
+        addMiniMesh(grp, new THREE.OctahedronGeometry(Math.max(w, d) * 0.5, 0), mat, 0, 0, 0);
+      } else if (shape === 'sculpture_ring') {
+        addMiniMesh(grp, new THREE.TorusGeometry(w * 0.44, Math.max(0.22, d * 0.32), 10, 28), mat, 0, 0, 0);
+        addMiniMesh(grp, new THREE.TorusGeometry(w * 0.3, Math.max(0.15, d * 0.22), 8, 22), metalMat, 0, 0, 0, 0.65, 0.85, 0);
+      } else if (shape === 'sculpture_knot') {
+        addMiniMesh(grp, new THREE.TorusKnotGeometry(Math.max(w, d) * 0.34, Math.max(0.18, w * 0.085), 40, 8), mat, 0, 0, 0);
+      } else if (shape === 'panel_custom' || shape === 'backdrop' || shape === 'drape' || shape === 'trim_bar') {
+        addMiniMesh(grp, new THREE.BoxGeometry(w, h, d), mat, 0, 0, 0);
+      } else {
+        addMiniMesh(grp, new THREE.BoxGeometry(w, h, d), mat, 0, 0, 0);
+        if (el.isFloor) {
+          addMiniMesh(grp, new THREE.BoxGeometry(w + 0.06, 0.09, 0.09), trimAccentMat, 0, h * 0.46, d * 0.5);
+        }
+      }
+
+      grp.position.set(Number(el.x) || 0, Number(el.y) || 0, Number(el.z) || 0);
+      grp.rotation.set(
+        ((Number(el.rx) || 0) * Math.PI) / 180,
+        ((Number(el.ry) || 0) * Math.PI) / 180,
+        ((Number(el.rz) || 0) * Math.PI) / 180
+      );
+      inner.add(grp);
+    }
+
+    // Preserve exact real-world proportions while fitting the preview viewport cleanly
+    inner.updateMatrixWorld(true);
+    var rawBox = new THREE.Box3().setFromObject(inner);
+    var rawSize = new THREE.Vector3();
+    var rawCenter = new THREE.Vector3();
+    rawBox.getSize(rawSize);
+    rawBox.getCenter(rawCenter);
+    var maxSpan = Math.max(rawSize.x, rawSize.y, rawSize.z, 6);
+    var normScale = 2.6 / maxSpan;
+    inner.scale.setScalar(normScale);
+    inner.position.set(-rawCenter.x * normScale, -rawBox.min.y * normScale, -rawCenter.z * normScale);
+
+    // Subtle ground reference grid scaled proportionally so size differences stay legible
+    var floorSize = Math.max(2.2, Math.min(3.4, maxSpan * normScale * 1.12));
+    var refGrid = new THREE.GridHelper(floorSize, 10, new THREE.Color(accentHex), 0x1e293b);
+    refGrid.position.y = 0.004;
+    stageGroup.add(refGrid);
+
+    // Optional live tour FX hint overlay (never alters the real stage structure/geometry)
+    var fxCfg = opts.stageCfg || {};
+    if (fxCfg.pyro) {
+      var pMat = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.65, depthWrite: false });
+      [-0.75, 0.75].forEach(function (px) {
+        var jet = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.42, 8), pMat);
+        jet.position.set(px, 0.32, 0.55);
+        stageGroup.add(jet);
+        pyroJets.push(jet);
+      });
+    }
+
+    stageGroup.add(inner);
+    root.add(stageGroup);
+    root.userData.interactiveGroup = stageGroup;
+    root.userData.baseY = 0;
+    root.userData.selectedStageId = opts.selectedStageId || sc.id || '';
+    root.userData.isCustomStage = true;
+    root.userData.spotBeams = spotBeams;
+    root.userData.laserBeams = laserBeams;
+    root.userData.pyroJets = pyroJets;
+    return root;
+  }
+
   function createConcertStage3D(opts) {
+    if (opts && (opts.stageScene || opts.explicitEmpty)) {
+      return createCustomStageScene3D(opts);
+    }
     var THREE = window.THREE;
     var root = new THREE.Group();
     var cfg = (opts && opts.stageCfg) || {};

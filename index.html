@@ -397,6 +397,51 @@
               cb(val);
             }, () => {});
           },
+          publishDramaEvent: (summaryObj) => {
+            if (!summaryObj || !summaryObj.id) return Promise.resolve();
+            const dKey = safeKey(summaryObj.id);
+            const clean = {
+              id: dKey,
+              playerId: safeKey(summaryObj.playerId || ''),
+              artistName: String(summaryObj.artistName || 'Artiste').slice(0, 60),
+              type: String(summaryObj.type || 'bad_buzz').slice(0, 24),
+              title: String(summaryObj.title || '').slice(0, 120),
+              hashtag: String(summaryObj.hashtag || '#AllDrama').slice(0, 40),
+              severity: Math.max(1, Math.min(3, Number(summaryObj.severity || 1))),
+              buzz_meter: Math.max(0, Math.min(100, Number(summaryObj.buzz_meter || 0))),
+              phase: Math.max(1, Math.min(4, Number(summaryObj.phase || 1))),
+              status: String(summaryObj.status || 'active').slice(0, 16),
+              createdAt: Number(summaryObj.createdAt || Date.now()),
+            };
+            return set(ref(db, 'dramas/' + dKey), clean);
+          },
+          addDramaReaction: (eventId, reactionObj) => {
+            if (!eventId || !reactionObj || !reactionObj.id) return Promise.resolve();
+            const dKey = safeKey(eventId);
+            const rKey = safeKey(reactionObj.id);
+            const clean = {
+              id: rKey,
+              playerId: safeKey(reactionObj.playerId || ''),
+              authorName: String(reactionObj.authorName || 'Artiste').slice(0, 60),
+              stance: String(reactionObj.stance || 'Réaction').slice(0, 24),
+              text: String(reactionObj.text || '').slice(0, 160),
+              createdAt: Number(reactionObj.createdAt || Date.now()),
+            };
+            return runTransaction(ref(db, 'dramas/' + dKey + '/reactions'), (cur) => {
+              const map = cur && typeof cur === 'object' ? Object.assign({}, cur) : {};
+              if (map[rKey]) return cur;
+              map[rKey] = clean;
+              return map;
+            });
+          },
+          subscribeDramaEvents: (cb) => {
+            return onValue(ref(db, 'dramas'), (snap) => {
+              const val = snap.val() || {};
+              const list = Object.keys(val).map((k) => val[k]).filter(Boolean);
+              list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+              cb(list.slice(0, 40));
+            }, () => {});
+          },
         };
 
         window.dispatchEvent(new CustomEvent('allstarz:firebase-ready'));
@@ -440,8 +485,10 @@
     <script defer src="starz-tour-data.js"></script>
     <script defer src="starz-tour-engine.js"></script>
     <script defer src="starz-allticket-ui.js"></script>
+    <script defer src="starz-industry-bus.js"></script>
     <script defer src="starz-studio-data.js"></script>
     <script defer src="starz-studio-engine.js"></script>
+    <script defer src="starz-studio-213.js"></script>
     <script defer src="starz-studio-ui.js"></script>
     <script defer src="starz-empire-data.js"></script>
     <script defer src="starz-empire-engine.js"></script>
@@ -451,6 +498,9 @@
     <script defer src="starz-apps-a.js"></script>
     <script defer src="starz-apps-b.js"></script>
     <script defer src="starz-apps-snap.js"></script>
+    <script defer src="starz-drama-data.js"></script>
+    <script defer src="starz-drama-engine.js"></script>
+    <script defer src="starz-drama-ui.js"></script>
     <script defer src="script.js"></script>
   </head>
   <body>

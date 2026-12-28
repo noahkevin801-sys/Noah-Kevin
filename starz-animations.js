@@ -236,23 +236,42 @@
 
   var vizRaf = 0;
   var vizLastFrame = 0;
+  var vizNodeCache = null;
+
+  function refreshVizCache() {
+    var hosts = document.querySelectorAll('.starz-audio-viz');
+    var list = [];
+    for (var i = 0; i < hosts.length; i++) {
+      var h = hosts[i];
+      list.push({
+        host: h,
+        bars: h.querySelectorAll('.starz-viz-bar'),
+        forceActive: h.getAttribute('data-viz-force') === '1',
+      });
+    }
+    vizNodeCache = list;
+    return list;
+  }
 
   function drawAllVisualizers(now) {
     vizRaf = 0;
-    var nodes = document.querySelectorAll('.starz-audio-viz');
-    if (!nodes || nodes.length === 0) return;
+    if (document.hidden) return;
+    if (!vizNodeCache || vizNodeCache.length === 0 || !vizNodeCache[0].host.isConnected) {
+      refreshVizCache();
+    }
+    if (!vizNodeCache || vizNodeCache.length === 0) return;
 
-    var fpsInterval = currentPrefs.preset === 'performance' ? 66 : 33; // ~15fps perf / ~30fps balanced
+    var fpsInterval = currentPrefs.preset === 'performance' ? 80 : 33;
     if (now - vizLastFrame >= fpsInterval) {
       vizLastFrame = now;
       var spec = sampleAudioSpectrum(24, now);
 
-      for (var i = 0; i < nodes.length; i++) {
-        var host = nodes[i];
-        var bars = host.querySelectorAll('.starz-viz-bar');
-        var forceActive = host.getAttribute('data-viz-force') === '1';
-        var isLive = spec.playing || forceActive;
-        host.classList.toggle('is-playing', isLive);
+      for (var i = 0; i < vizNodeCache.length; i++) {
+        var entry = vizNodeCache[i];
+        if (!entry.host.isConnected) continue;
+        var isLive = spec.playing || entry.forceActive;
+        entry.host.classList.toggle('is-playing', isLive);
+        var bars = entry.bars;
         if (bars && bars.length > 0) {
           for (var b = 0; b < bars.length; b++) {
             var val = isLive ? spec.bars[b % spec.bars.length] : (0.14 + 0.08 * Math.sin(now * 0.002 + b * 0.7));
@@ -263,18 +282,30 @@
       }
     }
 
-    if (currentPrefs.animations && document.querySelector('.starz-audio-viz')) {
+    if (currentPrefs.animations && !document.hidden && vizNodeCache.length > 0) {
       vizRaf = requestAnimationFrame(drawAllVisualizers);
     }
   }
 
   function ensureVisualizersRunning() {
-    if (!currentPrefs.animations) return;
+    vizNodeCache = null;
+    if (!currentPrefs.animations || document.hidden) return;
     if (vizRaf) return;
-    if (document.querySelector('.starz-audio-viz')) {
+    if (refreshVizCache().length > 0) {
       vizRaf = requestAnimationFrame(drawAllVisualizers);
     }
   }
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      if (vizRaf) {
+        cancelAnimationFrame(vizRaf);
+        vizRaf = 0;
+      }
+    } else {
+      ensureVisualizersRunning();
+    }
+  });
 
   /* ------------------------------------------------------------------------
    * Micro-Interactions: Like Burst Particles, Card Depth Tilt & Stagger Reveal
@@ -316,27 +347,49 @@
     if (tiltBound) return;
     tiltBound = true;
     var activeCard = null;
+    var tiltRaf = 0;
+    var lastX = 0;
+    var lastY = 0;
+    var pendingCard = null;
+
+    function flushTilt() {
+      tiltRaf = 0;
+      if (activeCard && activeCard !== pendingCard) {
+        activeCard.style.transform = '';
+      }
+      activeCard = pendingCard;
+      if (!activeCard || !activeCard.isConnected) {
+        activeCard = null;
+        return;
+      }
+      var r = activeCard.getBoundingClientRect();
+      if (!r || r.width < 20 || r.height < 20) return;
+      var nx = ((lastX - r.left) / r.width - 0.5) * 2;
+      var ny = ((lastY - r.top) / r.height - 0.5) * 2;
+      var rx = clamp(-ny * 5.5, -6, 6).toFixed(2);
+      var ry = clamp(nx * 5.5, -6, 6).toFixed(2);
+      activeCard.style.transform = 'perspective(780px) rotateX(' + rx + 'deg) rotateY(' + ry + 'deg) translateZ(2px)';
+    }
 
     document.addEventListener('pointermove', function (e) {
       if (!currentPrefs.depthEffects || !currentPrefs.animations) return;
       if (e.pointerType === 'touch') return;
       var raw = e.target && e.target.nodeType === 3 ? e.target.parentElement : e.target;
-      var card = raw && typeof raw.closest === 'function' ? raw.closest('.depth-tilt-card') : null;
-      if (activeCard && activeCard !== card) {
-        activeCard.style.transform = '';
+      pendingCard = raw && typeof raw.closest === 'function' ? raw.closest('.depth-tilt-card') : null;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      if (!tiltRaf) {
+        tiltRaf = requestAnimationFrame(flushTilt);
       }
-      activeCard = card;
-      if (!card) return;
-      var r = card.getBoundingClientRect();
-      if (!r || r.width < 20 || r.height < 20) return;
-      var nx = ((e.clientX - r.left) / r.width - 0.5) * 2;
-      var ny = ((e.clientY - r.top) / r.height - 0.5) * 2;
-      var rx = clamp(-ny * 5.5, -6, 6).toFixed(2);
-      var ry = clamp(nx * 5.5, -6, 6).toFixed(2);
-      card.style.transform = 'perspective(780px) rotateX(' + rx + 'deg) rotateY(' + ry + 'deg) translateZ(2px)';
     }, { passive: true });
 
-    document.addEventListener('pointerleave', function () {
+    document.addEventListener('pointerleave', function (e) {
+      if (e && e.target && e.target !== document && e.target !== document.documentElement) return;
+      pendingCard = null;
+      if (tiltRaf) {
+        cancelAnimationFrame(tiltRaf);
+        tiltRaf = 0;
+      }
       if (activeCard) {
         activeCard.style.transform = '';
         activeCard = null;
@@ -375,6 +428,7 @@
   var navToken = 0;
   var activeExitAnim = null;
   var activeEnterAnim = null;
+  var activeEnterEl = null;
   var activePillAnim = null;
   var lastViewKey = '';
   var lastDockPillState = null;
@@ -388,6 +442,9 @@
   var tapBound = false;
   var activeTapTarget = null;
   var activeTapAnim = null;
+  var slidingPillMemory = {};
+  var slidingPillAnims = {};
+  var panelAnimStore = typeof WeakMap === 'function' ? new WeakMap() : null;
 
   function prefersReducedMotion() {
     try {
@@ -428,6 +485,7 @@
       try {
         var waOpts = {
           duration: Math.round(((options && options.duration) || VIEW_DURATION) * 1000),
+          delay: Math.round(((options && options.delay) || 0) * 1000),
           easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
           fill: 'forwards',
         };
@@ -529,61 +587,20 @@
 
   function transitionView(shell, nextKey, applyFn) {
     var root = shell || document.getElementById('app-shell');
-    var cleanNext = String(nextKey || '');
     navToken += 1;
-    var token = navToken;
-
     captureActiveDockPill(root);
     safeStopAnim(activeExitAnim);
     activeExitAnim = null;
-
-    if (!isMotionEnabled() || !root) {
-      if (typeof applyFn === 'function') applyFn();
-      return;
-    }
-
-    var currentMain = getActiveMainEl(root);
-    if (!currentMain || (cleanNext && cleanNext === lastViewKey)) {
-      if (typeof applyFn === 'function') applyFn();
-      return;
-    }
-
-    // Immediate clean exit when leaving WebGL stage editor to avoid stale GPU layers
-    var leavingStage = String(lastViewKey || '').indexOf(':allstage') !== -1;
-    if (leavingStage) {
-      if (typeof applyFn === 'function') applyFn();
-      return;
-    }
-
     safeStopAnim(activeEnterAnim);
     activeEnterAnim = null;
-    currentMain.style.willChange = 'opacity, transform';
-
-    var finishedCalled = false;
-    var done = function () {
-      if (finishedCalled) return;
-      finishedCalled = true;
-      activeExitAnim = null;
-      if (token !== navToken) return;
-      if (typeof applyFn === 'function') applyFn();
-    };
-
-    try {
-      activeExitAnim = runAnimate(
-        currentMain,
-        { opacity: 0, scale: 0.96, y: 8 },
-        { duration: VIEW_DURATION, ease: VIEW_EASE }
-      );
-      if (activeExitAnim && activeExitAnim.finished && typeof activeExitAnim.finished.then === 'function') {
-        activeExitAnim.finished.then(done, done);
-      } else {
-        setTimeout(done, Math.round(VIEW_DURATION * 1000) + 16);
-      }
-      // Safety net so navigation can never stall in older Android WebViews
-      setTimeout(done, Math.round(VIEW_DURATION * 1000) + 70);
-    } catch (_) {
-      done();
+    if (activeEnterEl) {
+      clearInlineTransform(activeEnterEl);
+      activeEnterEl = null;
     }
+
+    // Paint the target view immediately so Android WebView never shows a blank/fading screen gap.
+    // Smooth Motion enter animation handles visual continuity on GPU-composited opacity + transform.
+    if (typeof applyFn === 'function') applyFn();
   }
 
   function animateViewEnter(shell, viewKey, forceAnimate) {
@@ -605,19 +622,25 @@
     mainEl.classList.remove('view-animate');
     safeStopAnim(activeEnterAnim);
     activeEnterAnim = null;
+    if (activeEnterEl && activeEnterEl !== mainEl) {
+      clearInlineTransform(activeEnterEl);
+    }
+    activeEnterEl = mainEl;
     mainEl.style.willChange = 'opacity, transform';
 
     var done = function () {
+      if (activeEnterEl === mainEl) activeEnterEl = null;
       if (!mainEl || !mainEl.isConnected) return;
       // Clear transform so position:fixed children and WebGL hit-testing remain exact
       clearInlineTransform(mainEl);
     };
 
     try {
+      var enterDur = currentPrefs.preset === 'performance' ? 0.14 : 0.18;
       var anim = runAnimate(
         mainEl,
-        { opacity: [0, 1], scale: [0.95, 1], y: [10, 0] },
-        { duration: VIEW_DURATION, ease: VIEW_EASE }
+        { opacity: [0.88, 1], scale: [0.985, 1], y: [8, 0] },
+        { duration: enterDur, ease: VIEW_EASE }
       );
       activeEnterAnim = anim;
       if (anim && anim.finished && typeof anim.finished.then === 'function') {
@@ -724,6 +747,239 @@
       } catch (_) {}
     } else {
       pill.style.transform = '';
+    }
+  }
+
+  function stopElementAnim(el) {
+    if (!panelAnimStore || !el) return;
+    var prev = panelAnimStore.get(el);
+    if (prev) {
+      safeStopAnim(prev);
+      panelAnimStore.delete(el);
+    }
+  }
+
+  function storeElementAnim(el, anim) {
+    if (!panelAnimStore || !el || !anim) return;
+    panelAnimStore.set(el, anim);
+  }
+
+  function animatePanelEnter(el, opts) {
+    if (!el || !el.style) return;
+    stopElementAnim(el);
+    if (!isMotionEnabled()) {
+      clearInlineTransform(el);
+      return;
+    }
+    var o = opts || {};
+    var dur = typeof o.duration === 'number' ? o.duration : VIEW_DURATION;
+    var yFrom = typeof o.y === 'number' ? o.y : 8;
+    var xFrom = typeof o.x === 'number' ? o.x : 0;
+    var scaleFrom = typeof o.scale === 'number' ? o.scale : 0.985;
+    var delaySec = typeof o.delay === 'number' ? o.delay : 0;
+    var keyframes = { opacity: [0, 1] };
+    if (yFrom !== 0) keyframes.y = [yFrom, 0];
+    if (xFrom !== 0) keyframes.x = [xFrom, 0];
+    if (scaleFrom !== 1) keyframes.scale = [scaleFrom, 1];
+
+    el.style.willChange = 'opacity, transform';
+    var cleaned = false;
+    var done = function () {
+      if (cleaned) return;
+      cleaned = true;
+      if (panelAnimStore) panelAnimStore.delete(el);
+      if (el && el.isConnected) clearInlineTransform(el);
+    };
+
+    try {
+      var anim = runAnimate(el, keyframes, {
+        duration: dur,
+        delay: delaySec,
+        ease: VIEW_EASE,
+      });
+      storeElementAnim(el, anim);
+      if (anim && anim.finished && typeof anim.finished.then === 'function') {
+        anim.finished.then(done, done);
+      }
+      setTimeout(done, Math.round((dur + delaySec) * 1000) + 90);
+    } catch (_) {
+      done();
+    }
+  }
+
+  function animateStaggerChildren(container, selector, opts) {
+    if (!container || !selector || typeof container.querySelectorAll !== 'function') return;
+    var nodes = container.querySelectorAll(selector);
+    if (!nodes || nodes.length === 0) return;
+    var o = opts || {};
+    var maxItems = typeof o.max === 'number' ? o.max : 10;
+    var count = Math.min(nodes.length, maxItems);
+    if (!isMotionEnabled()) {
+      for (var c = 0; c < count; c++) clearInlineTransform(nodes[c]);
+      return;
+    }
+    var stagger = typeof o.stagger === 'number' ? o.stagger : 0.022;
+    var dur = typeof o.duration === 'number' ? o.duration : 0.2;
+    var yFrom = typeof o.y === 'number' ? o.y : 10;
+    var scaleFrom = typeof o.scale === 'number' ? o.scale : 0.96;
+    for (var i = 0; i < count; i++) {
+      animatePanelEnter(nodes[i], {
+        duration: dur,
+        delay: i * stagger,
+        y: yFrom,
+        scale: scaleFrom,
+      });
+    }
+  }
+
+  function animateModalEnter(backdropEl, modalEl) {
+    if (backdropEl && backdropEl.style) {
+      stopElementAnim(backdropEl);
+      if (isMotionEnabled()) {
+        backdropEl.style.willChange = 'opacity';
+        var bDone = function () {
+          if (panelAnimStore) panelAnimStore.delete(backdropEl);
+          if (backdropEl && backdropEl.isConnected) clearInlineTransform(backdropEl);
+        };
+        try {
+          var bAnim = runAnimate(backdropEl, { opacity: [0, 1] }, { duration: 0.18, ease: VIEW_EASE });
+          storeElementAnim(backdropEl, bAnim);
+          if (bAnim && bAnim.finished && typeof bAnim.finished.then === 'function') {
+            bAnim.finished.then(bDone, bDone);
+          }
+          setTimeout(bDone, 260);
+        } catch (_) {
+          bDone();
+        }
+      } else {
+        clearInlineTransform(backdropEl);
+      }
+    }
+    if (modalEl) {
+      animatePanelEnter(modalEl, { duration: VIEW_DURATION, y: 12, scale: 0.94 });
+    }
+  }
+
+  function getSlidingPillTabKey(btn) {
+    if (!btn || typeof btn.getAttribute !== 'function') return '';
+    return (
+      btn.getAttribute('data-tab') ||
+      btn.getAttribute('data-mode') ||
+      btn.getAttribute('data-panel') ||
+      btn.getAttribute('data-cat') ||
+      btn.getAttribute('data-filter') ||
+      btn.getAttribute('data-view') ||
+      btn.getAttribute('data-env') ||
+      String(btn.textContent || '').trim()
+    );
+  }
+
+  function resetSlidingPill(key) {
+    if (!key) return;
+    if (slidingPillAnims[key]) {
+      safeStopAnim(slidingPillAnims[key]);
+      delete slidingPillAnims[key];
+    }
+    delete slidingPillMemory[key];
+  }
+
+  function syncSlidingPill(containerEl, activeSelector, key, pillCls) {
+    if (!containerEl || !key || typeof containerEl.querySelector !== 'function') return;
+    var clsName = pillCls || 'as-motion-pill';
+    var pill = containerEl.querySelector('[data-as-pill-key="' + key + '"]');
+    if (!pill) {
+      pill = document.createElement('span');
+      pill.className = clsName;
+      pill.setAttribute('data-as-pill-key', key);
+      pill.setAttribute('aria-hidden', 'true');
+      containerEl.insertBefore(pill, containerEl.firstChild);
+    } else if (pill.className.indexOf(clsName) === -1) {
+      pill.className = clsName;
+    }
+
+    var activeBtn = containerEl.querySelector(activeSelector || '.active');
+    if (!activeBtn) {
+      containerEl.classList.remove('has-as-pill');
+      if (slidingPillAnims[key]) {
+        safeStopAnim(slidingPillAnims[key]);
+        delete slidingPillAnims[key];
+      }
+      pill.style.opacity = '0';
+      delete slidingPillMemory[key];
+      return;
+    }
+
+    var w = activeBtn.offsetWidth;
+    var h = activeBtn.offsetHeight;
+    if (!w || !h) return;
+    var targetLeft = activeBtn.offsetLeft;
+    var targetTop = activeBtn.offsetTop;
+    var tabKey = getSlidingPillTabKey(activeBtn);
+
+    // Optional category tint propagation for All Stage subtabs
+    pill.classList.remove('is-cat-structure', 'is-cat-screen', 'is-cat-equipment', 'is-cat-decor');
+    if (activeBtn.classList.contains('is-cat-screen')) pill.classList.add('is-cat-screen');
+    else if (activeBtn.classList.contains('is-cat-equipment')) pill.classList.add('is-cat-equipment');
+    else if (activeBtn.classList.contains('is-cat-decor')) pill.classList.add('is-cat-decor');
+    else if (activeBtn.classList.contains('has-selection')) pill.classList.add('is-cat-structure');
+
+    containerEl.classList.add('has-as-pill');
+    pill.style.left = targetLeft + 'px';
+    pill.style.top = targetTop + 'px';
+    pill.style.width = w + 'px';
+    pill.style.height = h + 'px';
+    pill.style.opacity = '1';
+
+    var prev = slidingPillMemory[key];
+    slidingPillMemory[key] = {
+      tab: tabKey,
+      left: targetLeft,
+      top: targetTop,
+      width: w,
+      height: h,
+      visible: true,
+    };
+
+    if (!isMotionEnabled() || !prev) {
+      pill.style.transform = '';
+      pill.style.willChange = '';
+      return;
+    }
+
+    if (slidingPillAnims[key]) {
+      safeStopAnim(slidingPillAnims[key]);
+      delete slidingPillAnims[key];
+    }
+
+    if (prev.visible && prev.tab !== tabKey) {
+      var dx = prev.left - targetLeft;
+      var dy = prev.top - targetTop;
+      var sx = prev.width > 0 ? clamp(prev.width / w, 0.55, 1.85) : 1;
+      pill.style.willChange = 'transform';
+      var pDone = function () {
+        if (slidingPillAnims[key]) delete slidingPillAnims[key];
+        if (pill && pill.isConnected) {
+          pill.style.transform = '';
+          pill.style.willChange = '';
+        }
+      };
+      try {
+        var pAnim = runAnimate(
+          pill,
+          { x: [dx, 0], y: [dy, 0], scaleX: [sx, 1] },
+          { duration: 0.26, ease: VIEW_EASE }
+        );
+        slidingPillAnims[key] = pAnim;
+        if (pAnim && pAnim.finished && typeof pAnim.finished.then === 'function') {
+          pAnim.finished.then(pDone, pDone);
+        }
+        setTimeout(pDone, 340);
+      } catch (_) {
+        pDone();
+      }
+    } else {
+      pill.style.transform = '';
+      pill.style.willChange = '';
     }
   }
 
@@ -863,6 +1119,24 @@
     '.square-plus-btn',
     '.immersive-exit-btn',
     '.btn-interactive',
+    '.allstage-btn',
+    '.allstage-nav-tab',
+    '.allstage-mode-tab',
+    '.allstage-subtab',
+    '.allstage-seg-btn',
+    '.allstage-cam-btn',
+    '.allstage-cat-add-btn',
+    '.allstage-quick-tile',
+    '.allstage-chip',
+    '.allstage-collapse-btn',
+    '.allstage-palette-btn',
+    '.allstage-mini-toggle',
+    '.allstage-mini-btn',
+    '.allstage-show-ui-fab',
+    '.allstage-scene-item-main',
+    '.allstage-fav-btn',
+    '.allstage-card-thumb',
+    '.allstage-link-btn',
   ].join(', ');
 
   function releaseActiveTap() {
@@ -947,10 +1221,22 @@
     }
   }
 
-  // Re-align sliding dock pill cleanly on window resize / orientation change
+  // Re-align sliding dock & All Stage pills cleanly on window resize / orientation change
   window.addEventListener('resize', function () {
     var shell = document.getElementById('app-shell');
     if (shell) syncDockPill(shell);
+    var asHomeNav = document.querySelector('.allstage-home-nav');
+    if (asHomeNav) syncSlidingPill(asHomeNav, '.allstage-nav-tab.active', 'as-home-nav', 'as-motion-pill');
+    var asModeTabs = document.querySelector('.allstage-mode-tabs');
+    if (asModeTabs) syncSlidingPill(asModeTabs, '.allstage-mode-tab.active', 'as-mode-tabs', 'as-motion-pill');
+    var asSubtabs = document.getElementById('allstage-build-subtabs');
+    if (asSubtabs) syncSlidingPill(asSubtabs, '.allstage-subtab.active', 'as-build-subtabs', 'as-motion-pill as-pill-glass');
+    var asCatTabs = document.querySelector('#allstage-dock-body .allstage-cat-tabs');
+    if (asCatTabs) {
+      var panelWrap = document.querySelector('#allstage-dock-body [data-build-panel]');
+      var panelKey = panelWrap ? panelWrap.getAttribute('data-build-panel') : 'catalog';
+      syncSlidingPill(asCatTabs, '.allstage-seg-btn.active', 'as-cat-tabs-' + panelKey, 'as-motion-pill as-pill-glass');
+    }
   }, { passive: true });
 
   window.StarzAnimations = {
@@ -963,6 +1249,11 @@
     animateViewEnter: animateViewEnter,
     captureActiveDockPill: captureActiveDockPill,
     syncDockPill: syncDockPill,
+    animatePanelEnter: animatePanelEnter,
+    animateStaggerChildren: animateStaggerChildren,
+    animateModalEnter: animateModalEnter,
+    syncSlidingPill: syncSlidingPill,
+    resetSlidingPill: resetSlidingPill,
     syncAnimatedCounters: syncAnimatedCounters,
     setFormatters: setFormatters,
     hasMotionLib: function () { return !!getMotionApi(); },

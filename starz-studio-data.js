@@ -35,6 +35,7 @@
     { id: 'enregistrement_termine', label: 'Enregistrement terminé', pct: 58, tone: 'violet' },
     { id: 'en_mixage', label: 'En mixage', pct: 74, tone: 'amber' },
     { id: 'en_mastering', label: 'En mastering', pct: 88, tone: 'amber' },
+    { id: 'en_pause', label: 'En pause', pct: 30, tone: 'amber' },
     { id: 'finalise', label: 'Finalisé', pct: 100, tone: 'emerald' },
     { id: 'archive', label: 'Archivé', pct: 100, tone: 'muted' },
   ];
@@ -428,17 +429,174 @@
     return CONTRACT_TYPES.find(function (c) { return c.id === id; }) || CONTRACT_TYPES[0];
   }
 
+  var PRODUCTION_STAGES = [
+    { id: 'conceptualisation', order: 1, label: 'Conceptualisation', baseCost: 0, baseDays: 1, energyCost: 4, desc: 'Direction artistique, thème, public cible et promesse sonore.' },
+    { id: 'composition', order: 2, label: 'Composition', baseCost: 90, baseDays: 1, energyCost: 6, desc: 'Accords, mélodie principale, tempo et structure harmonique.' },
+    { id: 'ecriture', order: 3, label: 'Écriture', baseCost: 60, baseDays: 1, energyCost: 6, desc: 'Paroles, refrain mémorable, narration et signature vocale.' },
+    { id: 'production', order: 4, label: 'Production', baseCost: 0, baseDays: 1, energyCost: 6, desc: 'Arrangement, sound design et choix du producteur.' },
+    { id: 'enregistrement', order: 5, label: 'Enregistrement', baseCost: 0, baseDays: 1, energyCost: 8, desc: 'Prises vocales et instruments en studio.' },
+    { id: 'mixage', order: 6, label: 'Mixage', baseCost: 0, baseDays: 1, energyCost: 4, desc: 'Équilibre des pistes, espace stéréo et clarté vocale.' },
+    { id: 'mastering', order: 7, label: 'Mastering', baseCost: 0, baseDays: 1, energyCost: 3, desc: 'Finition sonore, loudness et préparation plateformes.' },
+    { id: 'validation', order: 8, label: 'Validation finale', baseCost: 0, baseDays: 0, energyCost: 2, desc: 'Contrôle qualité final, sélection de version et mise au coffre.' },
+  ];
+
+  var STAGE_APPROACHES = {
+    conceptualisation: [
+      { id: 'intime', label: 'Intime & authentique', originality: 6, coherence: 8, commercial: -2, cultural: 6, international: 0, costMult: 1.0 },
+      { id: 'mainstream', label: 'Radio & grand public', originality: -2, coherence: 4, commercial: 10, cultural: 0, international: 6, costMult: 1.15 },
+      { id: 'avant_garde', label: 'Avant-garde & expérimental', originality: 12, coherence: 3, commercial: -4, cultural: 10, international: 4, costMult: 1.25 },
+      { id: 'global', label: 'Crossover international', originality: 2, coherence: 5, commercial: 7, cultural: 3, international: 12, costMult: 1.3 },
+    ],
+    composition: [
+      { id: 'hook_first', label: 'Accroche instantanée', originality: 0, coherence: 4, commercial: 10, cultural: 2, international: 6, costMult: 1.1 },
+      { id: 'harmonique', label: 'Riche & complexe', originality: 9, coherence: 8, commercial: -1, cultural: 8, international: 2, costMult: 1.25 },
+      { id: 'minimaliste', label: 'Épurée & hypnotique', originality: 6, coherence: 7, commercial: 3, cultural: 5, international: 5, costMult: 0.9 },
+    ],
+    ecriture: [
+      { id: 'personnel', label: 'Storytelling personnel', originality: 8, coherence: 9, commercial: 2, cultural: 9, international: -1, costMult: 1.0 },
+      { id: 'universel', label: 'Thème universel', originality: 2, coherence: 6, commercial: 8, cultural: 4, international: 9, costMult: 1.1 },
+      { id: 'percutant', label: 'Punchlines & viral', originality: 5, coherence: 4, commercial: 9, cultural: 7, international: 3, costMult: 1.05 },
+    ],
+  };
+
+  var SONG_VERSION_TYPES = [
+    { id: 'demo', label: 'Demo', short: 'DEMO', durDelta: -15, cost: 0, commercialDelta: -10, originalityDelta: 4, desc: 'Première maquette brute sauvegardée pour référence.' },
+    { id: 'original', label: 'Original Version', short: 'ORIG', durDelta: 0, cost: 0, commercialDelta: 0, originalityDelta: 0, desc: 'Version principale fidèle à la direction artistique.' },
+    { id: 'revised', label: 'Revised Version', short: 'REV', durDelta: 0, cost: 180, commercialDelta: 4, originalityDelta: 2, desc: 'Révision d’arrangement, structure ou voix.' },
+    { id: 'remix', label: 'Remix', short: 'RMX', durDelta: 12, cost: 340, commercialDelta: 7, originalityDelta: 6, desc: 'Relecture club, électronique ou urbaine.' },
+    { id: 'radio_edit', label: 'Radio Edit', short: 'RADIO', durDelta: -32, cost: 140, commercialDelta: 9, originalityDelta: -2, desc: 'Format condensé optimisé pour les radios et playlists.' },
+    { id: 'extended', label: 'Extended Version', short: 'EXT', durDelta: 65, cost: 220, commercialDelta: -2, originalityDelta: 7, desc: 'Version longue avec intro/outro et développement instrumental.' },
+    { id: 'final_master', label: 'Final Master', short: 'MASTER', durDelta: 0, cost: 260, commercialDelta: 6, originalityDelta: 2, desc: 'Master validé prêt pour la publication officielle.' },
+  ];
+
+  var SONG_IDENTITY_AXES = [
+    { id: 'originality', label: 'Originalité', color: '#a855f7' },
+    { id: 'sonicIdentity', label: 'Identité sonore', color: '#38bdf8' },
+    { id: 'artisticCoherence', label: 'Cohérence artistique', color: '#818cf8' },
+    { id: 'compositionQuality', label: 'Composition', color: '#60a5fa' },
+    { id: 'productionQuality', label: 'Production', color: '#6366f1' },
+    { id: 'recordingQuality', label: 'Enregistrement', color: '#0ea5e9' },
+    { id: 'mixingQuality', label: 'Mixage', color: '#f59e0b' },
+    { id: 'masteringQuality', label: 'Mastering', color: '#10b981' },
+    { id: 'commercialPotential', label: 'Potentiel commercial', color: '#f97316' },
+    { id: 'internationalPotential', label: 'Potentiel international', color: '#14b8a6' },
+    { id: 'culturalPotential', label: 'Potentiel culturel', color: '#ec4899' },
+    { id: 'audienceFit', label: 'Compatibilité public', color: '#34d399' },
+  ];
+
+  var VAULT_STATUSES = [
+    { id: 'demo', label: 'Démo', tone: 'sky' },
+    { id: 'paused', label: 'En pause', tone: 'amber' },
+    { id: 'archived', label: 'Archivé', tone: 'muted' },
+    { id: 'ready', label: 'Prêt à sortir', tone: 'emerald' },
+    { id: 'abandoned', label: 'Abandonné', tone: 'rose' },
+  ];
+
+  function getStageMeta(id) {
+    return PRODUCTION_STAGES.find(function (s) { return s.id === id; }) || PRODUCTION_STAGES[0];
+  }
+
+  function getVersionTypeMeta(id) {
+    return SONG_VERSION_TYPES.find(function (v) { return v.id === id; }) || SONG_VERSION_TYPES[1];
+  }
+
+  function getVaultStatusMeta(id) {
+    return VAULT_STATUSES.find(function (v) { return v.id === id; }) || VAULT_STATUSES[2];
+  }
+
+  var GENRE_PILLS_213 = [
+    { id: 'pop', label: 'Pop', genreId: 'pop', subGenres: ['Pop-dance', 'Electro-pop', 'Indie pop', 'Synth-pop', 'Hyperpop'] },
+    { id: 'hiphop', label: 'Hip-Hop', genreId: 'hiphop', subGenres: ['Boom-bap', 'Rap français', 'Cloud rap', 'Drill', 'Conscious'] },
+    { id: 'rock', label: 'Rock', genreId: 'indie', subGenres: ['Pop-rock', 'Rock alternatif', 'Indie rock', 'Post-punk', 'Garage'] },
+    { id: 'rnb', label: 'R&B', genreId: 'rnb', subGenres: ['R&B alternatif', 'Neo-soul', 'Slow jam', 'R&B urbain', 'Trap-soul'] },
+    { id: 'reggae', label: 'Reggae', genreId: 'afrobeat', subGenres: ['Dancehall', 'Roots', 'Dub', 'Shatta', 'Reggae fusion'] },
+    { id: 'gospel', label: 'Gospel', genreId: 'soul', subGenres: ['Gospel urbain', 'Chorale moderne', 'Soul spirituelle', 'Acoustic gospel'] },
+    { id: 'country', label: 'Country', genreId: 'indie', subGenres: ['Country pop', 'Folk moderne', 'Americana', 'Acoustic country'] },
+    { id: 'electronique', label: 'Electronique', genreId: 'electro', subGenres: ['House', 'Techno', 'French touch', 'Drum & Bass', 'Deep house'] },
+    { id: 'jazz', label: 'Jazz', genreId: 'soul', subGenres: ['Nu-jazz', 'Lo-fi jazz', 'Jazz fusion', 'Smooth jazz', 'Bossa'] },
+    { id: 'latin', label: 'Latin', genreId: 'latin', subGenres: ['Reggaeton', 'Latin pop', 'Bachata', 'Salsa moderne', 'Dembow'] },
+    { id: 'kpop', label: 'K-Pop', genreId: 'pop', subGenres: ['K-Pop dance', 'K-R&B', 'K-Hip-Hop', 'Ballade K-Pop'] },
+    { id: 'afrobeats', label: 'Afrobeats', genreId: 'afrobeat', subGenres: ['Amapiano', 'Afro-pop', 'Afro-fusion', 'Afro-trap', 'Alté'] },
+    { id: 'trap', label: 'Trap', genreId: 'trap', subGenres: ['Melodic trap', 'Drill', 'Dark trap', 'Rage', 'Plugg'] },
+    { id: 'blues', label: 'Blues', genreId: 'soul', subGenres: ['Blues moderne', 'Soul-blues', 'Blues rock', 'Delta acoustique'] },
+  ];
+
+  var THEME_OPTIONS_213 = [
+    'Amour', 'Rupture', 'Richesse', 'Succès', 'Ambition',
+    'Liberté', 'Nuit urbaine', 'Résilience', 'Fête', 'Nostalgie',
+    'Révolte', 'Famille', 'Rêves', 'Solitude', 'Ego-trip',
+  ];
+
+  var DURATION_PRESETS_SEC = [135, 165, 185, 215, 245, 276, 296, 330];
+
+  var PLATFORMS_213 = [
+    { id: 'alltify', label: 'Alltify', short: 'AT', desc: 'Streaming leader mondial' },
+    { id: 'allmusic', label: 'AllMusic', short: 'AM', desc: 'Streaming Hi-Fi & éditorial' },
+    { id: 'allcloud', label: 'AllCloud', short: 'AC', desc: 'Communauté & découvertes' },
+    { id: 'allradio', label: 'AllRadio', short: 'AR', desc: 'Diffusion radio & playlists' },
+    { id: 'alltub', label: 'AllTub', short: 'TB', desc: 'Audio & vidéo HD' },
+  ];
+
+  var STUDIO_PROMO_METHODS = [
+    { id: 'social', label: 'Réseaux sociaux', desc: 'AllGram, AllTok et AllX' },
+    { id: 'ads', label: 'Campagne publicitaire', desc: 'Visibilité payante ciblée' },
+    { id: 'interviews', label: 'Interviews médiatiques', desc: 'Presse et médias spécialisés' },
+    { id: 'radio', label: 'Promotion radio', desc: 'Rotation sur AllRadio' },
+    { id: 'clips', label: 'Clips musicaux', desc: 'Mise en avant des singles du projet' },
+    { id: 'billboards', label: 'Affichage publicitaire', desc: 'Affiches et panneaux urbains' },
+  ];
+
+  var MONTHS_FR = [
+    'Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin',
+    'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre',
+  ];
+
+  var WEEKDAYS_FR = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+
+  var RANDOM_SINGLE_TITLES = [
+    'Minuit Doré', 'Sans Détour', 'Ciel Liquide', 'Écho Sauvage', 'Nuit Claire',
+    'Ombre & Cristal', 'Faux Départ', 'Ligne 13', 'Velours Noir', 'Ondes Bleues',
+    'Welcome back', 'Money', 'Solstice', 'Altitude', 'Mirage', 'Dernier Train',
+    'Lune Haute', 'Feu Froid', 'Brume d’Or', 'Vitesse Max', 'Horizon', 'Aube Cobalt',
+  ];
+
+  function getGenrePill213(idOrLabel) {
+    var needle = String(idOrLabel || '').toLowerCase();
+    return GENRE_PILLS_213.find(function (g) {
+      return g.id === needle || g.label.toLowerCase() === needle || g.genreId === needle;
+    }) || GENRE_PILLS_213[0];
+  }
+
+  function getPromoMethodMeta(id) {
+    return STUDIO_PROMO_METHODS.find(function (m) { return m.id === id; }) || null;
+  }
+
   global.StarzStudioData = {
     PRODUCER_CATEGORIES: PRODUCER_CATEGORIES,
     PRODUCTION_TYPES: PRODUCTION_TYPES,
     MUSICAL_STYLES: MUSICAL_STYLES,
     TRACK_STATUSES: TRACK_STATUSES,
+    PRODUCTION_STAGES: PRODUCTION_STAGES,
+    STAGE_APPROACHES: STAGE_APPROACHES,
+    SONG_VERSION_TYPES: SONG_VERSION_TYPES,
+    SONG_IDENTITY_AXES: SONG_IDENTITY_AXES,
+    VAULT_STATUSES: VAULT_STATUSES,
     SERVICE_TIERS: SERVICE_TIERS,
     CONTRACT_TYPES: CONTRACT_TYPES,
     PRODUCERS_CATALOG: PRODUCERS_CATALOG,
     STUDIOS_CATALOG: STUDIOS_CATALOG,
     EQUIPMENT_UPGRADES: EQUIPMENT_UPGRADES,
     COLLAB_ROSTER_EXTRA: COLLAB_ROSTER_EXTRA,
+    GENRE_PILLS_213: GENRE_PILLS_213,
+    THEME_OPTIONS_213: THEME_OPTIONS_213,
+    DURATION_PRESETS_SEC: DURATION_PRESETS_SEC,
+    PLATFORMS_213: PLATFORMS_213,
+    STUDIO_PROMO_METHODS: STUDIO_PROMO_METHODS,
+    MONTHS_FR: MONTHS_FR,
+    WEEKDAYS_FR: WEEKDAYS_FR,
+    RANDOM_SINGLE_TITLES: RANDOM_SINGLE_TITLES,
+    getGenrePill213: getGenrePill213,
+    getPromoMethodMeta: getPromoMethodMeta,
     clampDurationParts: clampDurationParts,
     durationToSeconds: durationToSeconds,
     secondsToParts: secondsToParts,
@@ -450,6 +608,9 @@
     getEquipmentById: getEquipmentById,
     getServiceTier: getServiceTier,
     getStatusMeta: getStatusMeta,
+    getStageMeta: getStageMeta,
+    getVersionTypeMeta: getVersionTypeMeta,
+    getVaultStatusMeta: getVaultStatusMeta,
     getProductionTypeMeta: getProductionTypeMeta,
     getContractTypeMeta: getContractTypeMeta,
   };

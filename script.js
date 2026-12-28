@@ -1555,7 +1555,12 @@
     let lastSyncSig = '';
     let lastSyncTs = 0;
 
-    function persistCache() {
+    let persistTimer = 0;
+    let persistDirty = false;
+    function flushPersistCache() {
+      if (persistTimer) { clearTimeout(persistTimer); persistTimer = 0; }
+      if (!persistDirty) return;
+      persistDirty = false;
       try {
         localStorage.setItem(ONLINE_RTDB_CACHE_KEY, JSON.stringify({
           players: cache.players.slice(0, 120),
@@ -1573,17 +1578,49 @@
         }));
       } catch (_) {}
     }
+    function persistCache() {
+      persistDirty = true;
+      if (persistTimer) return;
+      persistTimer = setTimeout(flushPersistCache, 450);
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', flushPersistCache);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) flushPersistCache();
+      });
+    }
 
     function getBridge() {
       return typeof window !== 'undefined' && window.AllStarzFirebaseRTDB ? window.AllStarzFirebaseRTDB : null;
     }
 
-    function safeRefreshUi(recalc) {
+    let refreshTimer = 0;
+    let refreshNeedsRecalc = false;
+    let lastRefreshAt = 0;
+    let pendingBgRefresh = false;
+
+    function isLiveSensitiveView() {
+      if (ui.tab === 'settings') return false;
+      if (ui.tab === 'music' && ui.activeComposer === 'studio') return false;
+      if (ui.tab === 'apps' && (ui.activeApp === 'allstage' || ui.activeApp === 'allnotes' || ui.activeApp === 'allbank')) return false;
+      return true;
+    }
+
+    function runCoalescedRefresh() {
+      refreshTimer = 0;
       if (!gameState) return;
-      if (recalc) recalculateCharts(gameState);
+      const doRecalc = refreshNeedsRecalc;
+      refreshNeedsRecalc = false;
       const activeEl = document.activeElement;
       const activeTag = activeEl ? activeEl.tagName : '';
       if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
+      if (!isLiveSensitiveView()) {
+        // Keep data warm in memory/cache without rebuilding Paramètres, Studio, or AllStage DOM mid-interaction
+        pendingBgRefresh = pendingBgRefresh || doRecalc;
+        return;
+      }
+      if (doRecalc) recalculateCharts(gameState);
+      lastRefreshAt = Date.now();
       renderApp();
       const chatScroll = document.getElementById('chat-scroll-box')
         || document.getElementById('allwhats-scroll')
@@ -1591,6 +1628,14 @@
         || document.getElementById('allgram-dm-scroll')
         || document.getElementById('allx-dm-scroll');
       if (chatScroll) chatScroll.scrollTop = chatScroll.scrollHeight;
+    }
+
+    function safeRefreshUi(recalc) {
+      if (!gameState) return;
+      if (recalc) refreshNeedsRecalc = true;
+      if (refreshTimer) return;
+      const wait = Math.max(16, 140 - (Date.now() - lastRefreshAt));
+      refreshTimer = setTimeout(runCoalescedRefresh, wait);
     }
 
     function processIncomingAlerts() {
@@ -1840,6 +1885,23 @@
           cache.soundTrends = obj && typeof obj === 'object' ? obj : {};
           persistCache();
           if (gameState) applyIncomingSoundTrends(gameState);
+          safeRefreshUi(false);
+        });
+      }
+
+      if (fb.subscribeDramaEvents) {
+        fb.subscribeDramaEvents((list) => {
+          cache.dramas = Array.isArray(list) ? list : [];
+          if (gameState && window.DramaEngine) {
+            let changed = false;
+            cache.dramas.forEach((dEvt) => {
+              if (!dEvt || !dEvt.id || !dEvt.reactions || typeof dEvt.reactions !== 'object') return;
+              Object.keys(dEvt.reactions).forEach((rk) => {
+                if (window.DramaEngine.mergeRemoteReaction(gameState, dEvt.id, dEvt.reactions[rk])) changed = true;
+              });
+            });
+            if (changed) saveGame();
+          }
           safeRefreshUi(false);
         });
       }
@@ -2524,16 +2586,19 @@
     }
 
     function updateProgressDom() {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const miniFill = document.getElementById('alltify-mini-progress-fill');
+      const fullFill = document.getElementById('alltify-full-progress-fill');
+      const fullTime = document.getElementById('alltify-full-elapsed');
+      const tokFill = document.getElementById('alltok-video-progress-fill');
+      if (!miniFill && !fullFill && !fullTime && !tokFill) return;
       const elapsed = getElapsedSec();
       const dur = Math.max(1, durationSec);
       const pct = Math.min(100, Math.max(0, (elapsed / dur) * 100));
-      const miniFill = document.getElementById('alltify-mini-progress-fill');
-      if (miniFill) miniFill.style.width = pct.toFixed(2) + '%';
-      const fullFill = document.getElementById('alltify-full-progress-fill');
-      if (fullFill) fullFill.style.width = pct.toFixed(2) + '%';
-      const fullTime = document.getElementById('alltify-full-elapsed');
+      const pctStr = pct.toFixed(2) + '%';
+      if (miniFill) miniFill.style.width = pctStr;
+      if (fullFill) fullFill.style.width = pctStr;
       if (fullTime) fullTime.textContent = formatDurationSec(Math.floor(elapsed));
-      const tokFill = document.getElementById('alltok-video-progress-fill');
       if (tokFill && currentTrack && currentTrack.mode === 'tiktok') {
         const tokDur = Math.max(12, Math.min(35, Number(currentTrack.durationSec) || 18));
         const tokPct = ((elapsed % tokDur) / tokDur) * 100;
@@ -6463,6 +6528,7 @@
       : -Math.round((state.artist.fans || 0) * (outcome.key === 'flop' ? 0.04 : 0.015));
 
     song.released = true;
+    song.studioStatus = 'published';
     song.releaseOutcome = outcome.label;
     song.releaseOutcomeTone = outcome.tone;
     song.releaseWeek = state.artist.weeksActive;
@@ -6471,6 +6537,8 @@
     song.dailyStreams = initialDaily;
     song.totalStreams = initialWeekly;
     song.streamHistory = [initialWeekly];
+    song.salesCount = Math.max(0, Math.round(initialWeekly / 150));
+    song.salesHistory = [song.salesCount];
     song.bestWeekStreams = initialWeekly;
     song.promoApplied = promoIds.slice();
     song.promoCount = promoIds.length;
@@ -6746,18 +6814,40 @@
 
   function releaseProjectFromVault(state, title, format, trackIds, parentAlbumId, extraMeta) {
     const rule = PROJECT_FORMAT_RULES.find((r) => r.format === format) || PROJECT_FORMAT_RULES[0];
-    const vaultTracks = state.songs.filter((s) => trackIds.includes(s.id) && !s.released && s.isFinalized !== false);
-    if (vaultTracks.length < rule.minTracks || vaultTracks.length > rule.maxTracks) {
-      return { ok: false, msg: `Un format ${rule.label} requiert entre ${rule.minTracks} et ${rule.maxTracks} titres finalisés inédits.` };
+    const safeTrackIds = Array.isArray(trackIds) ? Array.from(new Set(trackIds)) : [];
+    const vaultTracks = state.songs.filter((s) => safeTrackIds.includes(s.id) && !s.released && s.isFinalized !== false);
+    const allowAnyCount = !!(extraMeta && extraMeta.allowAnyTrackCount);
+    const minReq = allowAnyCount ? 1 : rule.minTracks;
+    if (vaultTracks.length < minReq || vaultTracks.length > rule.maxTracks) {
+      return { ok: false, msg: allowAnyCount
+        ? `Sélectionne entre 1 et ${rule.maxTracks} titres finalisés inédits.`
+        : `Un format ${rule.label} requiert entre ${rule.minTracks} et ${rule.maxTracks} titres finalisés inédits.` };
     }
     if (format === 'deluxe' && !parentAlbumId) {
       return { ok: false, msg: 'Sélectionne un album existant pour l’Édition Deluxe.' };
     }
 
+    const promoMethod = extraMeta && typeof extraMeta.promoMethod === 'string' ? extraMeta.promoMethod : '';
+    const promoMethodEffects = {
+      social: { label: 'Réseaux sociaux', streamMul: 1.16, hype: 6, pop: 1, news: 'Campagne coordonnée sur AllGram, AllTok et AllX.' },
+      ads: { label: 'Campagne publicitaire', streamMul: 1.22, hype: 5, pop: 1, news: 'Diffusion d’annonces ciblées pour maximiser la découverte.' },
+      interviews: { label: 'Interviews médiatiques', streamMul: 1.12, hype: 7, pop: 1, news: 'Série d’interviews et passages presse pour soutenir le projet.' },
+      radio: { label: 'Promotion radio', streamMul: 1.18, hype: 6, pop: 1, news: 'Mise en rotation sur AllRadio et radios partenaires.' },
+      clips: { label: 'Clips musicaux', streamMul: 1.2, hype: 8, pop: 1, news: 'Sortie de clips dédiés aux titres phares du projet.' },
+      billboards: { label: 'Affichage publicitaire', streamMul: 1.24, hype: 9, pop: 2, news: 'Affiches et panneaux urbains déployés dans les grandes villes.' },
+    };
+    const promoFx = promoMethod && promoMethodEffects[promoMethod] ? promoMethodEffects[promoMethod] : null;
+
     const label = LABEL_OFFERS.find((l) => l.id === state.artist.labelId) || LABEL_OFFERS[0];
     const avgQuality = Math.round(vaultTracks.reduce((s, t) => s + t.quality, 0) / vaultTracks.length);
     const avgWriting = Math.round(vaultTracks.reduce((s, t) => s + (t.writingQuality || t.quality), 0) / vaultTracks.length);
     const avgProd = Math.round(vaultTracks.reduce((s, t) => s + (t.productionQuality || t.quality), 0) / vaultTracks.length);
+    const avgCommercial = Math.round(vaultTracks.reduce((s, t) => {
+      const val = (typeof t.commercialPotential === 'number')
+        ? t.commercialPotential
+        : (t.identity && typeof t.identity.commercialPotential === 'number' ? t.identity.commercialPotential : t.quality);
+      return s + val;
+    }, 0) / vaultTracks.length);
     const promoBudget = extraMeta && Number(extraMeta.promoBudget) ? Math.max(0, Number(extraMeta.promoBudget)) : 0;
     if (promoBudget > 0 && state.artist.cash < promoBudget) {
       return { ok: false, msg: 'Budget promotionnel insuffisant pour ce projet.' };
@@ -6767,8 +6857,8 @@
       quality: avgQuality,
       writingQuality: avgWriting,
       productionQuality: avgProd,
-      commercialPotential: avgQuality,
-      promoCount: promoBudget > 0 ? 1 : 0,
+      commercialPotential: avgCommercial,
+      promoCount: (promoBudget > 0 ? 1 : 0) + (promoFx ? 1 : 0),
       promoBudget,
       hasFeat: vaultTracks.some((t) => !!t.featuringArtist),
       featBoost: 15,
@@ -6776,15 +6866,21 @@
       format,
     });
     const outcome = evalRes.outcome;
-    const projectId = 'proj_' + Date.now();
-    const formatBonus = rule.streamMultiplier * label.streamBonus * outcome.streamMul;
+    const projectId = 'proj_' + Date.now() + '_' + Math.floor(Math.random() * 999);
+    const formatBonus = rule.streamMultiplier * label.streamBonus * outcome.streamMul * (promoFx ? promoFx.streamMul : 1);
     let totalProjWeekStreams = 0;
 
     vaultTracks.forEach((s) => {
-      const baseTrack = (state.artist.fans * 0.95 + getArtistPopularity(state.artist) * 24 + 140) * (0.45 + s.quality / 85);
+      const sFit = (typeof s.audienceFit === 'number')
+        ? s.audienceFit
+        : (s.identity && typeof s.identity.audienceFit === 'number' ? s.identity.audienceFit : s.quality);
+      const fitMult = 0.88 + Math.max(0, Math.min(100, sFit)) / 420;
+      const baseTrack = (state.artist.fans * 0.95 + getArtistPopularity(state.artist) * 24 + 140) * (0.45 + s.quality / 85) * fitMult;
       const ts = Math.max(85, Math.round(baseTrack * formatBonus * (0.85 + Math.random() * 0.3)));
       totalProjWeekStreams += ts;
       s.released = true;
+      s.studioStatus = 'published';
+      s.reservedForAlbum = false;
       s.releaseOutcome = outcome.label;
       s.releaseOutcomeTone = outcome.tone;
       s.releaseWeek = state.artist.weeksActive;
@@ -6793,6 +6889,8 @@
       s.dailyStreams = Math.max(10, Math.round(ts / 7));
       s.totalStreams = ts;
       s.streamHistory = [ts];
+      s.salesCount = Math.max(0, Math.round(ts / 150));
+      s.salesHistory = [s.salesCount];
       s.bestWeekStreams = ts;
       s.projectId = projectId;
       s.certification = computeCertification(ts);
@@ -6800,29 +6898,46 @@
     });
 
     const parentAlb = parentAlbumId ? state.projects.find((p) => p.id === parentAlbumId) : null;
+    const baseTrackIds = (format === 'deluxe' && parentAlb && Array.isArray(parentAlb.trackIds))
+      ? parentAlb.trackIds.slice()
+      : [];
     const finalTitle = format === 'deluxe' && parentAlb && !(title || '').trim()
       ? parentAlb.title + ' (Deluxe)'
       : (title || '').trim() || 'Prisme ' + rule.label;
 
+    const initialSales = Math.max(0, Math.round(totalProjWeekStreams / 150));
     const project = {
       id: projectId,
       title: finalTitle,
       format,
-      genre: (extraMeta && extraMeta.genre) || state.artist.genre,
+      genre: (extraMeta && extraMeta.genre) || (parentAlb && parentAlb.genre) || state.artist.genre,
       description: (extraMeta && extraMeta.description) || '',
       artDirection: (extraMeta && extraMeta.artDirection) || '',
-      coverUrl: (extraMeta && extraMeta.coverUrl) || '',
+      coverUrl: (extraMeta && extraMeta.coverUrl) || (parentAlb && parentAlb.coverUrl) || '',
       credits: (extraMeta && extraMeta.credits) || '',
-      trackIds: trackIds.slice(),
+      platforms: (extraMeta && Array.isArray(extraMeta.platforms)) ? extraMeta.platforms.slice() : ['alltify', 'allmusic', 'allcloud', 'allradio', 'alltub'],
+      promoMethod: promoMethod || '',
+      trackIds: vaultTracks.map((s) => s.id),
+      baseTrackIds,
       parentAlbumId: parentAlbumId || null,
       quality: avgQuality,
       releaseOutcome: outcome.label,
       releaseOutcomeTone: outcome.tone,
       releaseWeek: state.artist.weeksActive,
+      releaseDayOffset: state.artist.dayOffset,
+      weeklyStreams: totalProjWeekStreams,
       totalStreams: totalProjWeekStreams,
+      streamHistory: [totalProjWeekStreams],
+      salesCount: initialSales,
+      salesHistory: [initialSales],
       revenueEarned: 0,
       certification: computeCertification(totalProjWeekStreams),
     };
+
+    if (promoFx) {
+      state.artist.hype = clamp((state.artist.hype || 0) + promoFx.hype, 0, 100);
+      applyPopularityDelta(state, promoFx.pop);
+    }
 
     const fansDelta = outcome.isSuccess
       ? Math.max(10, Math.round(totalProjWeekStreams * 0.028))
@@ -6860,9 +6975,9 @@
     state.streamNews = addStreamNews(state.streamNews, {
       dateLabel: formatShortDate(state.artist.dayOffset),
       title: `Sortie ${rule.label} : « ${project.title} » (${outcome.label})`,
-      detail: `${vaultTracks.length} morceaux · ${formatCompactNumber(totalProjWeekStreams)} écoutes.`,
+      detail: `${vaultTracks.length} morceaux · ${formatCompactNumber(totalProjWeekStreams)} écoutes.${promoFx ? ' ' + promoFx.news : ''}`,
       category: 'milestone',
-      deltaText: rule.label,
+      deltaText: promoFx ? promoFx.label : rule.label,
     });
     recalculateCharts(state);
     const ssProj = ensureSocialState(state);
@@ -6916,7 +7031,7 @@
 
   function scheduleNewRelease(state, params) {
     ensureReleaseCalendar(state);
-    const format = ['single', 'ep', 'album'].includes(params.format) ? params.format : 'single';
+    const format = ['single', 'ep', 'mixtape', 'album', 'deluxe'].includes(params.format) ? params.format : 'single';
     const targetDayOffset = Math.max(state.artist.dayOffset, Math.round(Number(params.targetDayOffset) || state.artist.dayOffset));
     const promoBudget = clamp(Math.round(Number(params.promoBudget) || 0), 0, 100000);
     if (state.artist.cash < promoBudget) {
@@ -6926,6 +7041,7 @@
     let songId = '';
     let trackIds = [];
     let title = (params.title || '').trim();
+    const allowAnyCount = !!params.allowAnyTrackCount;
 
     if (format === 'single') {
       const song = state.songs.find((s) => s.id === params.songId && !s.released);
@@ -6937,10 +7053,16 @@
       if (!title) title = song.title;
     } else {
       const rule = PROJECT_FORMAT_RULES.find((r) => r.format === format) || PROJECT_FORMAT_RULES[1];
-      const rawIds = Array.isArray(params.trackIds) ? params.trackIds : [];
+      const rawIds = Array.isArray(params.trackIds) ? Array.from(new Set(params.trackIds)) : [];
       const validVault = state.songs.filter((s) => rawIds.includes(s.id) && !s.released);
-      if (validVault.length < rule.minTracks || validVault.length > rule.maxTracks) {
-        return { ok: false, msg: `Un ${rule.label} nécessite entre ${rule.minTracks} et ${rule.maxTracks} titres inédits du coffre.` };
+      const minReq = allowAnyCount ? 1 : rule.minTracks;
+      if (validVault.length < minReq || validVault.length > rule.maxTracks) {
+        return { ok: false, msg: allowAnyCount
+          ? `Sélectionne entre 1 et ${rule.maxTracks} titres inédits.`
+          : `Un ${rule.label} nécessite entre ${rule.minTracks} et ${rule.maxTracks} titres inédits du coffre.` };
+      }
+      if (format === 'deluxe' && !params.parentAlbumId) {
+        return { ok: false, msg: 'Sélectionne un album existant pour l’Édition Deluxe.' };
       }
       const conflict = validVault.find((s) => state.scheduledReleases.some((r) => r.status === 'scheduled' && (r.songId === s.id || (Array.isArray(r.trackIds) && r.trackIds.includes(s.id)))));
       if (conflict) return { ok: false, msg: `« ${conflict.title} » est déjà réservé sur une autre sortie planifiée.` };
@@ -6965,6 +7087,13 @@
       title,
       songId,
       trackIds,
+      parentAlbumId: params.parentAlbumId || null,
+      genre: params.genre || state.artist.genre || '',
+      description: params.description || '',
+      coverUrl: params.coverUrl || '',
+      platforms: Array.isArray(params.platforms) ? params.platforms.slice() : [],
+      promoMethod: params.promoMethod || '',
+      allowAnyTrackCount: allowAnyCount,
       targetDayOffset,
       promoBudget,
       status: 'scheduled',
@@ -7070,7 +7199,14 @@
         }
       }
     } else {
-      res = releaseProjectFromVault(state, rel.title, rel.format, rel.trackIds || [], null);
+      res = releaseProjectFromVault(state, rel.title, rel.format, rel.trackIds || [], rel.parentAlbumId || null, {
+        genre: rel.genre || state.artist.genre,
+        description: rel.description || '',
+        coverUrl: rel.coverUrl || '',
+        platforms: Array.isArray(rel.platforms) ? rel.platforms : [],
+        promoMethod: rel.promoMethod || '',
+        allowAnyTrackCount: !!rel.allowAnyTrackCount,
+      });
       if (res.ok && budget > 0) {
         const tracks = state.songs.filter((s) => (rel.trackIds || []).includes(s.id) && s.released);
         let extraAll = 0;
@@ -8622,10 +8758,16 @@
 
   function refreshTourPresales(state) {
     if (!state.activeTour || !state.activeTour.dates) return state;
+    const dramaTicketMul = (window.DramaEngine && typeof window.DramaEngine.getTicketDemandMultiplier === 'function')
+      ? window.DramaEngine.getTicketDemandMultiplier(state)
+      : 1;
     state.activeTour.dates.forEach((d) => {
       if (d.status !== 'scheduled' && d.status !== 'postponed') return;
       const fc = estimateTourDateForecast(state, d);
-      if (fc) d.ticketsSold = Math.max(d.ticketsSold, fc.presoldTickets);
+      if (fc) {
+        const adjPresold = Math.max(0, Math.round(fc.presoldTickets * dramaTicketMul));
+        d.ticketsSold = Math.max(d.ticketsSold, adjPresold);
+      }
     });
     recalculateTourMetrics(state.activeTour);
     return state;
@@ -9525,7 +9667,10 @@
       if (!s.released) return;
       const safeWeekly = ST ? ST.sanitizeInt(s.weeklyStreams, ST.MAX_SONG_WEEKLY_STREAMS, 75) : Math.max(75, Math.round(Number(s.weeklyStreams) || 75));
       const tiktokDayMul = 1 + Math.min(0.25, Number(s.tiktokVirality || 0) / 360);
-      const rawDs = Math.max(12, Math.round((safeWeekly / 7) * tiktokDayMul * (0.9 + Math.random() * 0.2)));
+      const dramaStreamMul = (window.DramaEngine && typeof window.DramaEngine.getStreamMultiplier === 'function')
+        ? window.DramaEngine.getStreamMultiplier(state)
+        : 1;
+      const rawDs = Math.max(12, Math.round((safeWeekly / 7) * tiktokDayMul * dramaStreamMul * (0.9 + Math.random() * 0.2)));
       const ds = ST ? ST.sanitizeInt(rawDs, ST.MAX_SONG_DAILY_STREAMS, 12) : rawDs;
       dayStreams += ds;
       s.dailyStreams = ds;
@@ -9582,6 +9727,9 @@
     if (window.StarzEmpireEngine) {
       window.StarzEmpireEngine.tickEmpireDay(state);
     }
+    if (window.DramaEngine) {
+      window.DramaEngine.tickDay(state, getStudioBridge());
+    }
 
     const rivalRelease = simulateIndustryCompetition(state, false);
 
@@ -9629,9 +9777,13 @@
     state.songs.forEach((song) => {
       if (!song.released) return;
       const playlists = getEligiblePlaylistsForSong(song, state);
-      const nextWeekly = ST
+      const baseNextWeekly = ST
         ? ST.computeNextSongWeek(song, state, curPop, playlists)
         : Math.max(75, Math.min(65000000, Math.round((song.weeklyStreams || 75) * 0.92)));
+      const dramaWeekMul = (window.DramaEngine && typeof window.DramaEngine.getStreamMultiplier === 'function')
+        ? window.DramaEngine.getStreamMultiplier(state)
+        : 1;
+      const nextWeekly = Math.max(75, Math.round(baseNextWeekly * dramaWeekMul));
 
       /* Eliminate Day-7 double counting:
          If days 1..6 already added currentWeekAccum to totalStreams, only add the remaining delta. */
@@ -9647,7 +9799,10 @@
       song.dailyStreams = Math.round(nextWeekly / 7);
       song.currentWeekAccum = 0;
       const hist = Array.isArray(song.streamHistory) ? song.streamHistory : [];
-      song.streamHistory = hist.concat([effectiveWeekly]).slice(-12);
+      song.streamHistory = hist.concat([effectiveWeekly]).slice(-24);
+      song.salesCount = Math.max(song.salesCount || 0, Math.round((song.totalStreams || 0) / 150));
+      const sHist = Array.isArray(song.salesHistory) ? song.salesHistory : [];
+      song.salesHistory = sHist.concat([song.salesCount]).slice(-24);
       song.monthlyStreams = ST ? ST.computeMonthlyStreams(song) : song.streamHistory.slice(-4).reduce((acc, v) => acc + v, 0);
       song.bestWeekStreams = Math.max(song.bestWeekStreams || 0, effectiveWeekly);
       song.revenueEarned = (Number(song.revenueEarned) || 0) + addToTotal * 0.0034 * label.royaltyRate * (hasManager ? 1.1 : 1);
@@ -9676,6 +9831,11 @@
       proj.totalStreams = tracks.reduce((s, t) => s + (t.totalStreams || 0), 0);
       proj.weeklyStreams = tracks.reduce((s, t) => s + (t.weeklyStreams || 0), 0);
       proj.revenueEarned = tracks.reduce((s, t) => s + (t.revenueEarned || 0), 0);
+      proj.salesCount = tracks.reduce((s, t) => s + Math.max(0, Math.round((t.totalStreams || 0) / 150)), 0);
+      const pHist = Array.isArray(proj.streamHistory) ? proj.streamHistory : [];
+      proj.streamHistory = pHist.concat([proj.weeklyStreams]).slice(-24);
+      const pSalesHist = Array.isArray(proj.salesHistory) ? proj.salesHistory : [];
+      proj.salesHistory = pSalesHist.concat([proj.salesCount]).slice(-24);
       proj.certification = computeCertification(proj.totalStreams);
     });
 
@@ -9785,6 +9945,9 @@
     }
     if (window.StarzEmpireEngine) {
       window.StarzEmpireEngine.tickEmpireWeek(state);
+    }
+    if (window.DramaEngine) {
+      window.DramaEngine.tickWeek(state, getStudioBridge(), { rivals: RIVAL_ARTISTS });
     }
 
     const ev = maybeTriggerRandomEvent(state);
@@ -11092,12 +11255,24 @@
           studioName: s.studioName || STUDIO_TIERS[0].name,
           featuringArtist: s.featuringArtist || null,
           released,
+          studioStatus: released ? 'published' : (s.studioStatus === 'written' ? 'written' : 'recorded'),
+          reservedForAlbum: !!s.reservedForAlbum,
+          subGenre: typeof s.subGenre === 'string' ? s.subGenre : '',
+          themes: Array.isArray(s.themes) ? s.themes.slice() : [],
+          isDissTrack: !!s.isDissTrack,
+          durationSec: clamp(Math.round(toFiniteNum(s.durationSec, 215)), 60, 659),
+          coverUrl: typeof s.coverUrl === 'string' ? s.coverUrl : '',
+          lyrics: typeof s.lyrics === 'string' ? s.lyrics : '',
           releaseWeek: released ? Math.max(1, Math.round(toFiniteNum(s.releaseWeek, weeksActive))) : null,
           releaseDayOffset: released ? Math.max(0, Math.round(toFiniteNum(s.releaseDayOffset, dayOffset))) : null,
           weeklyStreams,
           dailyStreams,
           totalStreams,
           streamHistory,
+          salesCount: Math.max(0, Math.round(toFiniteNum(s.salesCount, released ? Math.round(totalStreams / 150) : 0))),
+          salesHistory: Array.isArray(s.salesHistory)
+            ? s.salesHistory.map((n) => Math.max(0, Math.round(toFiniteNum(n, 0))))
+            : (released && totalStreams > 0 ? [Math.round(totalStreams / 150)] : []),
           bestWeekStreams: Math.max(weeklyStreams, Math.round(toFiniteNum(s.bestWeekStreams, weeklyStreams))),
           revenueEarned: Math.max(0, toFiniteNum(s.revenueEarned, 0)),
           peakChartPos: Number.isFinite(Number(s.peakChartPos)) ? Number(s.peakChartPos) : null,
@@ -11126,16 +11301,28 @@
         const validFmt = PROJECT_FORMAT_RULES.some((r) => r.format === fmt) ? fmt : 'album';
         const tIds = Array.isArray(p.trackIds) ? p.trackIds : [];
         const projStreams = Math.max(0, Math.round(toFiniteNum(p.totalStreams, 0)));
+        const projSales = Math.max(0, Math.round(toFiniteNum(p.salesCount, Math.round(projStreams / 150))));
         return Object.assign({}, p, {
           id: p.id || 'proj_mig_' + idx + '_' + Date.now(),
           title: String(p.title || p.name || ('Projet #' + (idx + 1))),
           format: validFmt,
           genre: GENRES.some((g) => g.id === p.genre) ? p.genre : genre,
           trackIds: tIds,
+          baseTrackIds: Array.isArray(p.baseTrackIds) ? p.baseTrackIds : [],
+          platforms: Array.isArray(p.platforms) ? p.platforms : [],
+          promoMethod: typeof p.promoMethod === 'string' ? p.promoMethod : '',
+          coverUrl: typeof p.coverUrl === 'string' ? p.coverUrl : '',
           parentAlbumId: p.parentAlbumId || null,
           quality: clamp(Math.round(toFiniteNum(p.quality, 65)), 30, 99),
           releaseWeek: Math.max(1, Math.round(toFiniteNum(p.releaseWeek, weeksActive))),
           totalStreams: projStreams,
+          streamHistory: Array.isArray(p.streamHistory)
+            ? p.streamHistory.map((n) => Math.max(0, Math.round(toFiniteNum(n, 0))))
+            : (projStreams > 0 ? [projStreams] : []),
+          salesCount: projSales,
+          salesHistory: Array.isArray(p.salesHistory)
+            ? p.salesHistory.map((n) => Math.max(0, Math.round(toFiniteNum(n, 0))))
+            : (projSales > 0 ? [projSales] : []),
           revenueEarned: Math.max(0, toFiniteNum(p.revenueEarned, 0)),
           certification: p.certification || computeCertification(projStreams),
         });
@@ -11246,6 +11433,9 @@
     if (window.StarzEmpireEngine) {
       window.StarzEmpireEngine.ensureEmpireState(parsed);
     }
+    if (window.DramaEngine) {
+      window.DramaEngine.ensureDramaState(parsed);
+    }
     if (!parsed.eventSettings || typeof parsed.eventSettings !== 'object') {
       parsed.eventSettings = { enabled: true, monthlyChance: 0.28 };
     }
@@ -11310,7 +11500,33 @@
     if (!gameState) return;
     const su = ensureSocialUniverse(gameState);
     if (su) su.lastSimulatedAt = Date.now();
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(gameState)); } catch (_) {}
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(gameState));
+    } catch (err) {
+      // Recover gracefully from mobile WebView QuotaExceededError by trimming ephemeral caches only
+      try {
+        if (Array.isArray(gameState.socialPosts) && gameState.socialPosts.length > 50) {
+          gameState.socialPosts.length = 50;
+        }
+        if (gameState.studioPro && Array.isArray(gameState.studioPro.activityLog) && gameState.studioPro.activityLog.length > 20) {
+          gameState.studioPro.activityLog.length = 20;
+        }
+        if (gameState.industryMemory && Array.isArray(gameState.industryMemory.events) && gameState.industryMemory.events.length > 100) {
+          gameState.industryMemory.events.length = 100;
+        }
+        if (gameState.dramaEngine) {
+          if (Array.isArray(gameState.dramaEngine.history) && gameState.dramaEngine.history.length > 20) {
+            gameState.dramaEngine.history.length = 20;
+          }
+          if (gameState.dramaEngine.activeMajor && Array.isArray(gameState.dramaEngine.activeMajor.generated_posts) && gameState.dramaEngine.activeMajor.generated_posts.length > 20) {
+            gameState.dramaEngine.activeMajor.generated_posts.length = 20;
+          }
+        }
+        localStorage.setItem(SAVE_KEY, JSON.stringify(gameState));
+      } catch (retryErr) {
+        console.warn('AllStarz saveGame skipped:', retryErr && retryErr.message ? retryErr.message : retryErr);
+      }
+    }
   }
 
   function extractCertifiedMilestones(state) {
@@ -11585,6 +11801,11 @@
     const tpGlobal = ensureTourProGlobal(gameState);
     const newsItems = [];
 
+    if (window.StarzDramaUI && typeof window.StarzDramaUI.buildNewsItem === 'function') {
+      const dramaNews = window.StarzDramaUI.buildNewsItem(gameState);
+      if (dramaNews) newsItems.push(dramaNews);
+    }
+
     if (fm && fm.pendingSocialEvent) {
       newsItems.push({
         title: `${fm.pendingSocialEvent.platform} · ${fm.pendingSocialEvent.title}`,
@@ -11742,7 +11963,7 @@
 
             ${newsItems.length > 0 ? `
               <div class="accueil-feed-list">
-                ${newsItems.slice(0, 8).map((item) => `
+                ${newsItems.slice(0, 8).map((item) => item.isDramaCard && window.StarzDramaUI ? window.StarzDramaUI.renderNewsCardHtml(item, escapeHtml) : `
                   <button type="button" class="glass-subtle accueil-feed-row ${item.tone === 'accent' ? 'is-priority' : ''} btn-interactive" data-action="${escapeHtml(item.action)}" ${item.attr || ''}>
                     <div class="accueil-feed-row-main">
                       <div class="accueil-feed-row-title">${escapeHtml(item.title)}</div>
@@ -12032,9 +12253,9 @@
     };
     const caps = window.Starz3DStage && window.Starz3DStage.getCapabilities ? window.Starz3DStage.getCapabilities() : { supported: true, isSoftwareGl: false };
     const presetCards = [
-      { id: 'performance', title: 'Performance', sub: 'Fluide 60fps · Batterie max · Sans ombres' },
+      { id: 'performance', title: 'Performance', sub: 'Réactivité maximale · Effets allégés · Sans ombres' },
       { id: 'balanced', title: 'Balanced', sub: 'Équilibre mobile optimal · Textures HD' },
-      { id: 'ultra', title: 'Ultra', sub: 'Reflets max · Textures 1024px · Ombres' },
+      { id: 'ultra', title: 'Advanced', sub: 'Animations complètes · Reflets & ombres max' },
     ];
     return `
       <section class="glass card-pad stack-md" id="gfx-perf-settings">
@@ -14949,6 +15170,8 @@
           }).join('')}
         </div>
 
+        ${window.StarzDramaUI ? `<div style="padding:0 12px">${window.StarzDramaUI.renderAppBannerHtml(gameState, escapeHtml, 'allgram')}</div>` : ''}
+
         <div class="allgram-filter-row">
           <div class="allgram-feed-tabs" role="tablist" aria-label="Filtres du fil">
             ${[
@@ -15573,6 +15796,8 @@
 
     if (ui.allxNav === 'search') {
       const trends = ['#AllStarz', '#Top200', '#Chronographe', '#Tournée', '#Alltify'];
+      const dramaActive = gameState.dramaEngine && (gameState.dramaEngine.activeMajor || gameState.dramaEngine.activeMinor);
+      if (dramaActive && dramaActive.hashtag) trends.unshift(dramaActive.hashtag);
       bodyHtml = `
         <div class="card-pad-sm stack-sm" style="border-bottom:1px solid var(--hairline)">
           <input id="allx-search-inp" class="allgram-search-input" type="search" value="${escapeHtml(ui.allxSearch)}" placeholder="Rechercher sur AllX..." aria-label="Rechercher sur AllX" />
@@ -15728,6 +15953,7 @@
                 <div class="text-xs">${escapeHtml(trend.headline)}</div>
               </div>
             ` : ''}
+            ${window.StarzDramaUI ? `<div style="margin:10px 12px 0">${window.StarzDramaUI.renderAppBannerHtml(gameState, escapeHtml, 'allx')}</div>` : ''}
           `;
         })()}
 
@@ -19946,21 +20172,42 @@
       formatCurrency,
       formatFullNumber,
       formatCompactNumber,
+      formatShortDate,
       getGenreLabel,
       getProjectFormatLabel,
       getCertificationLabel,
       getLifecycleLabel,
       getEligiblePlaylistsForSong,
+      computeCertification,
       CERT_TIERS,
       PROMO_CAMPAIGNS,
       CLIP_OPTIONS,
+      RADIO_STATIONS,
+      STUDIO_TIERS,
       svgIcon,
       addFinanceEntry,
+      addStreamNews,
+      addNotification,
+      applyPopularityDelta,
+      recalculateCharts,
+      ensureSocialState,
+      generateOrganicSocialPost,
+      releaseSongWithPromo,
+      promoteReleasedSong,
+      promoteProject,
+      createMusicVideoForSong,
+      submitToRadio,
+      scheduleNewRelease,
+      cancelScheduledRelease,
       releaseProjectFromVault,
       PROJECT_FORMAT_RULES,
       GENRES,
       SONG_MOODS,
+      SONG_THEMES,
+      VOCAL_STYLES,
       FEATURING_ARTISTS,
+      RIVAL_ARTISTS,
+      saveGame,
       commit,
       renderApp,
       showToast,
@@ -21404,6 +21651,8 @@
           </div>
         ` : ''}
 
+        ${window.StarzDramaUI ? `<div style="padding:0 14px">${window.StarzDramaUI.renderAppBannerHtml(gameState, escapeHtml, 'alltify')}</div>` : ''}
+
         ${mainBody}
 
         <div class="alltify-bottom-dock">
@@ -22131,6 +22380,7 @@
         </header>
 
         <div class="${isImmersiveStage ? 'alltok-stage-body' : 'realapp-body'}">
+          ${!isImmersiveStage && window.StarzDramaUI ? `<div style="padding:8px 12px 0">${window.StarzDramaUI.renderAppBannerHtml(gameState, escapeHtml, 'alltok')}</div>` : ''}
           ${bodyHtml}
         </div>
 
@@ -22228,6 +22478,7 @@
             </div>
           ` : `
             <div class="stack-sm">
+              ${window.StarzDramaUI ? window.StarzDramaUI.renderAppBannerHtml(gameState, escapeHtml, 'allpress') : ''}
               <h3 style="font-size:16px;font-weight:800">${nav === 'reviews' ? 'Toutes les critiques /10' : 'Dernières critiques & dépêches'}</h3>
               ${filteredReviews.map((r) => `
                 <div class="glass-subtle card-pad-sm flex-between">
@@ -23102,6 +23353,7 @@
         </header>
 
         <div class="realapp-body">
+          ${window.StarzDramaUI ? window.StarzDramaUI.renderAppBannerHtml(gameState, escapeHtml, 'allbank') : ''}
           <div class="allbank-card">
             <div class="flex-between">
               <span class="text-xs font-extrabold" style="letter-spacing:0.12em">ALL STARZ BLACK CARD</span>
@@ -24318,6 +24570,8 @@
 
         ${renderPalmaresSection()}
 
+        ${window.StarzDramaUI ? window.StarzDramaUI.renderProfileSectionHtml(getStudioBridge(), gameState) : ''}
+
         ${renderAvatar3dCustomizerHtml(a)}
 
         ${renderGraphicsSettingsSectionHtml()}
@@ -24330,7 +24584,7 @@
             <div class="avatar-picker">
               ${ARTIST_AVATARS.map((av) => `
                 <button type="button" class="avatar-option btn-interactive ${a.avatarUrl === av.url ? 'selected' : ''}" data-action="profile-avatar" data-url="${av.url}">
-                  <img class="avatar-img" src="${av.url}" alt="${escapeHtml(av.label)}" />
+                  <img class="avatar-img" src="${av.url}" alt="${escapeHtml(av.label)}" loading="lazy" decoding="async" />
                   <span class="text-xs font-bold">${escapeHtml(av.label)}</span>
                 </button>
               `).join('')}
@@ -24592,6 +24846,11 @@
 
   function renderModalsCore(root) {
     if (!root || !gameState) { if (root) root.innerHTML = ''; return; }
+
+    if (ui.showDramaModal && window.StarzDramaUI) {
+      root.innerHTML = window.StarzDramaUI.renderModalHtml(getStudioBridge(), gameState, ui);
+      return;
+    }
 
     // 0. Animated Time Transition & Period Summary Overlay
     if (ui.timeTransition) {
@@ -25537,7 +25796,8 @@
     ];
 
     let bodyHtml = '';
-    const isFullComposer = ui.tab === 'music' && ui.activeComposer === 'studio';
+    const isStudioImmersive = ui.tab === 'music' && !ui.activeComposer && window.StarzStudio213 && typeof window.StarzStudio213.shouldHideGlobalNav === 'function' && window.StarzStudio213.shouldHideGlobalNav(ui);
+    const isFullComposer = (ui.tab === 'music' && ui.activeComposer === 'studio') || isStudioImmersive;
     if (ui.tab === 'accueil') bodyHtml = renderAccueil();
     else if (ui.tab === 'music') {
       if (ui.activeComposer === 'studio') bodyHtml = renderStudioWorkspace();
@@ -25611,8 +25871,50 @@
 
     const didNavigate = !!ui.justNavigated;
     ui.justNavigated = false;
-    if (didNavigate && typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
-      window.scrollTo(0, 0);
+    const getPersistentNavKey = () => {
+      if (!isImmersiveApp) return '';
+      const app = ui.activeApp;
+      if (app === 'allgram') return `${app}:${ui.allgramViewArtist ? 'artist' : (ui.allgramTab || 'feed')}`;
+      if (app === 'allx') return `${app}:${ui.allxNav || 'home'}:${ui.allxFeedTab || 'foryou'}`;
+      if (app === 'alltub') return `${app}:${ui.alltubNav || 'home'}`;
+      if (app === 'alltify') return `${app}:${ui.alltifyViewArtist ? 'artist' : (ui.alltifyViewReleaseId ? 'release' : (ui.alltifyViewPlaylistId ? 'playlist' : (ui.alltifyNav || 'home')))}`;
+      if (app === 'allcloud') return `${app}:${ui.allcloudNav || 'feed'}`;
+      if (app === 'alltok') return `${app}:${ui.alltokNav || 'home'}`;
+      if (app === 'allpress') return `${app}:${ui.allpressNav || 'today'}`;
+      if (app === 'allzam') return `${app}:${ui.allzamNav || 'scan'}`;
+      if (app === 'allgenius') return `${app}:${ui.allgeniusNav || 'top'}`;
+      if (app === 'alltwitch') return `${app}:${ui.alltwitchNav || 'following'}`;
+      if (app === 'alltickets' || app === 'tours') return `${app}:${ui.at31AppMode || 'organizer'}:${ui.at31ActiveTab || 'concept'}`;
+      if (app === 'allcharts') return `${app}:${ui.achTab || 'home'}`;
+      if (app === 'alldeals') return `${app}:${ui.adealTab || 'dashboard'}`;
+      if (app === 'allradio') return `${app}:${ui.aradTab || 'home'}`;
+      if (app === 'allawards') return `${app}:${ui.aawdTab || 'home'}`;
+      if (app === 'allindustry') return `${app}:${ui.aindTab || 'feed'}`;
+      if (app === 'starzbrands') return `${app}:${ui.sbrandTab || 'dashboard'}`;
+      if (app === 'allforbes') return `${app}:${ui.aforbTab || 'home'}`;
+      if (app === 'igoogle') return `${app}:${ui.igooCat || 'all'}`;
+      if (app === 'snapstarz') return `${app}:${ui.snapTab || 'cam'}`;
+      return '';
+    };
+    const nextNavKey = getPersistentNavKey();
+    const prevNavKey = ui._lastPersistentNavKey || '';
+    const sameAppNavSwitch = !didNavigate && nextNavKey && prevNavKey && nextNavKey !== prevNavKey && nextNavKey.split(':')[0] === prevNavKey.split(':')[0];
+    ui._lastPersistentNavKey = nextNavKey;
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      if (didNavigate) {
+        window.scrollTo(0, 0);
+      } else if (ui._pendingNavScrollToTop) {
+        ui._pendingNavScrollToTop = false;
+        try {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        } catch (_) {
+          window.scrollTo(0, 0);
+        }
+      } else if (sameAppNavSwitch) {
+        const mem = ui._navScrollCache || (ui._navScrollCache = {});
+        const targetY = Number(mem[nextNavKey] || 0);
+        requestAnimationFrame(() => window.scrollTo(0, targetY));
+      }
     }
     renderModals();
     const chatBox = document.getElementById('chat-scroll-box');
@@ -25807,6 +26109,16 @@
     const target = hasClosest ? rawTarget.closest('[data-action]') : null;
     if (!target) return;
     const action = target.getAttribute('data-action');
+    if (action && /^(allgram-tab|allx-nav|alltub-nav|alltify-nav|allcloud-nav|alltok-nav|allpress-nav|allzam-nav|allgenius-nav|alltwitch-nav|at31-black-tab|ach-tab|adl-tab|arad-tab|aawd-tab|aind-tab|sbrd-tab|aforb-tab|snap-tab|igoo-cat)$/.test(action)) {
+      const mem = ui._navScrollCache || (ui._navScrollCache = {});
+      const prevKey = ui._lastPersistentNavKey || '';
+      if (prevKey && typeof window !== 'undefined') {
+        mem[prevKey] = Number(window.scrollY || 0);
+      }
+      if (target.classList.contains('active') && !target.closest('.allgram-post-author')) {
+        ui._pendingNavScrollToTop = true;
+      }
+    }
     if (window.StarzAllTicketUI && gameState && window.StarzAllTicketUI.handleAction(action, target, getTourBridge(), gameState, ui)) {
       return;
     }
@@ -25826,6 +26138,9 @@
       return;
     }
     if (window.StarzStageUI && gameState && window.StarzStageUI.handleAction(action, target, getStudioBridge(), gameState, ui)) {
+      return;
+    }
+    if (window.StarzDramaUI && gameState && window.StarzDramaUI.handleAction(action, target, getStudioBridge(), gameState, ui)) {
       return;
     }
 
@@ -25970,7 +26285,7 @@
       const preset = target.getAttribute('data-preset') || 'balanced';
       if (window.StarzGraphicsPrefs) window.StarzGraphicsPrefs.applyPreset(preset);
       applyPerfMode(preset === 'performance' ? 'lite' : 'full');
-      showToast(`Profil graphique « ${preset === 'performance' ? 'Performance' : preset === 'ultra' ? 'Ultra' : 'Balanced'} » activé`, 'ok');
+      showToast(`Profil graphique « ${preset === 'performance' ? 'Performance' : preset === 'ultra' ? 'Advanced' : 'Balanced'} » activé`, 'ok');
       renderApp();
     } else if (action === 'gfx-toggle') {
       const key = target.getAttribute('data-key');
@@ -29159,6 +29474,10 @@
       e.preventDefault();
       return;
     }
+    if (window.StarzDramaUI && gameState && window.StarzDramaUI.handleSubmit(form, getStudioBridge(), gameState, ui)) {
+      e.preventDefault();
+      return;
+    }
     if (form.id === 'onboarding-form') {
       e.preventDefault();
       const nameInp = document.getElementById('onb-name-input');
@@ -31001,8 +31320,9 @@
     OnlineRTDB.init();
     if (gameState) {
       const offlineRes = simulateOfflineSocialUniverse(gameState, Date.now());
+      const dramaOffline = window.DramaEngine ? window.DramaEngine.applyOfflineProgress(gameState, getStudioBridge()) : null;
       recalculateCharts(gameState);
-      if (offlineRes && offlineRes.simulated) saveGame();
+      if ((offlineRes && offlineRes.simulated) || dramaOffline) saveGame();
       if (window.StarzChatEngine && typeof window.StarzChatEngine.flushDuePendingReplies === 'function') {
         const initFlushed = window.StarzChatEngine.flushDuePendingReplies(gameState, '');
         if (initFlushed.length > 0) saveGame();
@@ -31010,12 +31330,20 @@
       LiveWorldSync.syncPlayer(gameState);
       OnlineRTDB.syncPlayer(gameState, true);
     }
+    let liveSyncTimer = 0;
     LiveWorldSync.subscribe(() => {
       if (!gameState) return;
-      const activeTag = document.activeElement ? document.activeElement.tagName : '';
-      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
-      recalculateCharts(gameState);
-      renderApp();
+      if (ui.tab === 'settings' || (ui.tab === 'apps' && ui.activeApp === 'allstage')) return;
+      if (liveSyncTimer) return;
+      liveSyncTimer = setTimeout(() => {
+        liveSyncTimer = 0;
+        if (!gameState) return;
+        const activeTag = document.activeElement ? document.activeElement.tagName : '';
+        if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
+        if (ui.tab === 'settings' || (ui.tab === 'apps' && ui.activeApp === 'allstage')) return;
+        recalculateCharts(gameState);
+        renderApp();
+      }, 180);
     });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && gameState) {
@@ -31032,8 +31360,9 @@
         }
       }
     });
-    setInterval(() => {
-      if (!gameState) return;
+    if (window._starzBgPollTimer) clearInterval(window._starzBgPollTimer);
+    window._starzBgPollTimer = setInterval(() => {
+      if (!gameState || (typeof document !== 'undefined' && document.hidden)) return;
       const beefDone = processCompletedBeefs(gameState);
       const flushedPoll = (window.StarzChatEngine && typeof window.StarzChatEngine.flushDuePendingReplies === 'function')
         ? window.StarzChatEngine.flushDuePendingReplies(gameState, ui.chatViewMode === 'thread' ? ui.chatContactId : '')

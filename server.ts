@@ -117,17 +117,34 @@ function loadWorldState(): WorldState {
 let worldState: WorldState = loadWorldState();
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
+let isPersisting = false;
+let pendingPersist = false;
+
 function schedulePersist(): void {
   if (saveTimer) return;
   saveTimer = setTimeout(() => {
     saveTimer = null;
-    try {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-      fs.writeFileSync(DATA_FILE, JSON.stringify(worldState), 'utf8');
-    } catch (err) {
-      console.error('[AllStarz Multiplayer] Persist failed:', err);
+    if (isPersisting) {
+      pendingPersist = true;
+      return;
     }
-  }, 150);
+    isPersisting = true;
+    const tmpFile = DATA_FILE + '.tmp';
+    const serialized = JSON.stringify(worldState);
+    fs.promises.mkdir(DATA_DIR, { recursive: true })
+      .then(() => fs.promises.writeFile(tmpFile, serialized, 'utf8'))
+      .then(() => fs.promises.rename(tmpFile, DATA_FILE))
+      .catch((err) => {
+        console.error('[AllStarz Multiplayer] Persist failed:', err);
+      })
+      .finally(() => {
+        isPersisting = false;
+        if (pendingPersist) {
+          pendingPersist = false;
+          schedulePersist();
+        }
+      });
+  }, 180);
 }
 
 function getWorldSnapshot(onlineCount: number) {
@@ -162,11 +179,19 @@ const server = http.createServer((req, res) => {
 
   if (rawUrl.startsWith('/api/world/') && req.method === 'POST') {
     let body = '';
+    let aborted = false;
     req.on('data', (chunk) => {
+      if (aborted) return;
       body += chunk;
-      if (body.length > 512_000) req.destroy();
+      if (body.length > 512_000) {
+        aborted = true;
+        res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: 'Payload too large' }));
+        req.destroy();
+      }
     });
     req.on('end', () => {
+      if (aborted) return;
       try {
         const payload = body ? JSON.parse(body) : {};
         if (rawUrl === '/api/world/sync-artist') handleArtistSync(payload);
@@ -191,20 +216,28 @@ const server = http.createServer((req, res) => {
   }
 
   // Static files
-  let safePath = decodeURIComponent(rawUrl);
+  let safePath = '/';
+  try {
+    safePath = decodeURIComponent(rawUrl);
+  } catch (_) {
+    res.writeHead(400);
+    res.end('Bad Request');
+    return;
+  }
   if (safePath === '/') safePath = '/index.html';
   const resolved = path.resolve(ROOT_DIR, '.' + safePath);
-  if (!resolved.startsWith(ROOT_DIR)) {
+  if (resolved !== ROOT_DIR && !resolved.startsWith(ROOT_DIR + path.sep)) {
     res.writeHead(403);
     res.end('Forbidden');
     return;
   }
 
   let targetFile = resolved;
+  const publicRoot = path.join(ROOT_DIR, 'public');
   if (!fs.existsSync(targetFile) || fs.statSync(targetFile).isDirectory()) {
     // Also check public/ fallback (e.g. /assets/aistudio/...)
-    const publicFallback = path.resolve(ROOT_DIR, 'public', '.' + safePath);
-    if (publicFallback.startsWith(path.join(ROOT_DIR, 'public')) && fs.existsSync(publicFallback) && !fs.statSync(publicFallback).isDirectory()) {
+    const publicFallback = path.resolve(publicRoot, '.' + safePath);
+    if ((publicFallback === publicRoot || publicFallback.startsWith(publicRoot + path.sep)) && fs.existsSync(publicFallback) && !fs.statSync(publicFallback).isDirectory()) {
       targetFile = publicFallback;
     } else if (safePath !== '/index.html' && !path.extname(safePath)) {
       targetFile = path.join(ROOT_DIR, 'index.html');
@@ -217,9 +250,11 @@ const server = http.createServer((req, res) => {
 
   const ext = path.extname(targetFile).toLowerCase();
   const mime = MIME_TYPES[ext] || 'application/octet-stream';
+  const isStaticAsset = safePath.startsWith('/assets/') && ['.png', '.jpg', '.jpeg', '.webp', '.svg', '.ico', '.js', '.mjs'].includes(ext);
   res.writeHead(200, {
     'Content-Type': mime,
-    'Cache-Control': 'no-store, no-cache, must-revalidate',
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': isStaticAsset ? 'public, max-age=604800, stale-while-revalidate=86400' : 'no-store, no-cache, must-revalidate',
   });
   fs.createReadStream(targetFile).pipe(res);
 });

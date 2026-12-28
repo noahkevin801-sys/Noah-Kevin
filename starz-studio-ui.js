@@ -55,6 +55,11 @@
     if (!ui.spNewMin) ui.spNewMin = 3;
     if (!ui.spNewSec) ui.spNewSec = 15;
     if (!ui.sp3dKind) ui.sp3dKind = 'studio_console';
+    if (!ui.spVaultStatusFilter) ui.spVaultStatusFilter = 'all';
+    if (!ui.spVaultProjFilter) ui.spVaultProjFilter = 'all';
+    if (!ui.spStageApproach) ui.spStageApproach = {};
+    if (!ui.spVersionTypePick) ui.spVersionTypePick = 'revised';
+    if (!ui.spVaultTargetPick) ui.spVaultTargetPick = {};
     return ui;
   }
 
@@ -377,13 +382,147 @@
     }).join('');
   }
 
+  function renderTrackStagesCompactStrip(prod, trk, esc) {
+    var stages = D().PRODUCTION_STAGES || [];
+    var map = trk.stages || {};
+    var doneCount = 0;
+    var pills = stages.map(function (st) {
+      var info = map[st.id] || {};
+      var done = info.status === 'completed';
+      if (done) doneCount += 1;
+      return '<span class="text-xs mono" style="padding:2px 6px;border-radius:6px;border:1px solid ' + (done ? 'rgba(16,185,129,0.55)' : 'rgba(255,255,255,0.12)') + ';background:' + (done ? 'rgba(16,185,129,0.14)' : 'rgba(255,255,255,0.03)') + ';color:' + (done ? '#6ee7b7' : '#94a3b8') + '">' + st.order + '. ' + esc(st.label.split(' ')[0]) + (done ? ' ✓' : '') + '</span>';
+    }).join('');
+    return [
+      '<div class="stack-xs" style="padding:8px 10px;border-radius:10px;background:rgba(255,255,255,0.02);border:1px solid var(--hairline)">',
+      '  <div class="flex-between flex-wrap" style="gap:6px">',
+      '    <span class="text-xs font-bold">Pipeline 8 étapes (' + doneCount + '/' + stages.length + ')' + (trk.paused ? ' · EN PAUSE' : '') + '</span>',
+      '    <button type="button" class="btn btn-sm btn-subtle" data-action="sp-inspect-track" data-prod="' + esc(prod.id) + '" data-track="' + esc(trk.id) + '">Gérer étapes, identité & versions</button>',
+      '  </div>',
+      '  <div class="flex-row flex-wrap" style="gap:5px">' + pills + '</div>',
+      '</div>',
+    ].join('');
+  }
+
+  function renderIdentityMatrix(identity, esc) {
+    if (!identity) return '<div class="text-xs text-muted">Identité calculée automatiquement dès l’ouverture du morceau.</div>';
+    var axes = D().SONG_IDENTITY_AXES || [];
+    return [
+      '<div class="sp-grid-2" style="gap:8px">',
+      axes.map(function (ax) {
+        var val = clamp(toInt(identity[ax.id], 0), 0, 100);
+        return [
+          '<div class="stack-xs" style="padding:7px 9px;border-radius:8px;background:rgba(255,255,255,0.025);border:1px solid var(--hairline)">',
+          '  <div class="flex-between text-xs"><span class="text-muted">' + esc(ax.label) + '</span><span class="mono font-bold" style="color:' + ax.color + '">' + val + '/100</span></div>',
+          '  <div class="sp-progress-track" style="height:5px"><div class="sp-progress-fill" style="width:' + val + '%;background:' + ax.color + '"></div></div>',
+          '</div>',
+        ].join('');
+      }).join(''),
+      '</div>',
+    ].join('');
+  }
+
+  function renderTrackStagesPanel(bridge, state, ui, prod, trk) {
+    var esc = bridge.escapeHtml;
+    var fmtC = bridge.formatCurrency;
+    var stages = D().PRODUCTION_STAGES || [];
+    var approachesMap = D().STAGE_APPROACHES || {};
+    var durFactor = D().computeDurationFactor(trk.durationSec || 195);
+    var tStages = trk.stages || {};
+    var uiApproach = ui.spStageApproach || {};
+
+    return [
+      '<div class="stack-xs">',
+      '  <div class="flex-between flex-wrap" style="gap:6px">',
+      '    <div class="sp-eyebrow">Workflow de production (8 étapes réelles)</div>',
+      '    <div class="flex-row" style="gap:6px">',
+      (trk.paused
+        ? '<button type="button" class="btn btn-sm btn-emerald" data-action="sp-resume-track" data-prod="' + esc(prod.id) + '" data-track="' + esc(trk.id) + '">Reprendre</button>'
+        : '<button type="button" class="btn btn-sm btn-subtle" data-action="sp-pause-track" data-prod="' + esc(prod.id) + '" data-track="' + esc(trk.id) + '">Mettre en pause</button>'),
+      '      <button type="button" class="btn btn-sm btn-subtle" data-action="sp-archive-track" data-prod="' + esc(prod.id) + '" data-track="' + esc(trk.id) + '" data-vstatus="' + (trk.vaultSongId ? 'ready' : (trk.productionStarted ? 'archived' : 'demo')) + '">Archiver au Coffre</button>',
+      '    </div>',
+      '  </div>',
+      (trk.paused ? '<div class="text-xs text-amber font-bold">Production suspendue' + (trk.pauseReason ? (' : ' + esc(trk.pauseReason)) : '') + '. Clique sur « Reprendre » pour continuer.</div>' : ''),
+      '  <div class="sp-row-list">',
+      stages.map(function (st) {
+        var info = tStages[st.id] || { status: 'pending', cost: 0, attempts: 0 };
+        var isDone = info.status === 'completed';
+        var appList = approachesMap[st.id] || [];
+        var pickKey = trk.id + '::' + st.id;
+        var chosenAppId = uiApproach[pickKey] || info.approachId || (appList[0] ? appList[0].id : '');
+        var chosenApp = appList.find(function (a) { return a.id === chosenAppId; }) || appList[0] || null;
+        var estCost = Math.round((st.baseCost || 0) * ((chosenApp && chosenApp.costMult) || 1) * durFactor.costMult);
+        return [
+          '<div class="sp-row flex-wrap" style="gap:8px;align-items:center">',
+          '  <div class="min-w-0 flex-1">',
+          '    <div class="text-sm font-bold">' + st.order + '. ' + esc(st.label) + ' ' + (isDone ? '<span class="text-xs text-emerald">✓ Terminée</span>' : '<span class="text-xs text-muted">· À faire</span>') + '</div>',
+          '    <div class="text-xs text-muted">' + esc(st.desc) + ' · Coût est. ' + (estCost > 0 ? fmtC(estCost) : 'variable/inclus') + ' · -' + (st.energyCost || 0) + ' énergie' + (info.cost ? (' · Payé ' + fmtC(info.cost)) : '') + '</div>',
+          '  </div>',
+          '  <div class="flex-row flex-wrap" style="gap:6px;align-items:center">',
+          (appList.length > 0
+            ? '<select class="select-field sp-stage-approach-sel" style="min-height:32px;max-width:190px;font-size:11px" data-key="' + esc(pickKey) + '">' + appList.map(function (a) { return '<option value="' + esc(a.id) + '" ' + (a.id === chosenAppId ? 'selected' : '') + '>' + esc(a.label) + '</option>'; }).join('') + '</select>'
+            : ''),
+          '    <button type="button" class="btn btn-sm ' + (isDone ? 'btn-subtle' : 'btn-primary') + '" data-action="sp-stage-done" data-prod="' + esc(prod.id) + '" data-track="' + esc(trk.id) + '" data-stage="' + esc(st.id) + '" data-approach="' + esc(chosenAppId) + '"' + (trk.paused ? ' disabled' : '') + '>' + (isDone ? 'Refaire' : 'Valider') + '</button>',
+          '  </div>',
+          '</div>',
+        ].join('');
+      }).join(''),
+      '  </div>',
+      '</div>',
+    ].join('');
+  }
+
+  function renderVersionManager(bridge, state, ui, prod, trk) {
+    var esc = bridge.escapeHtml;
+    var fmtC = bridge.formatCurrency;
+    var vTypes = D().SONG_VERSION_TYPES || [];
+    var versions = Array.isArray(trk.versions) ? trk.versions : [];
+    var activeId = trk.activeVersionId;
+    var pick = ui.spVersionTypePick || 'revised';
+    return [
+      '<div class="stack-xs">',
+      '  <div class="flex-between flex-wrap" style="gap:8px">',
+      '    <div class="sp-eyebrow">Versions immuables (' + versions.length + ')</div>',
+      '    <div class="flex-row flex-wrap" style="gap:6px">',
+      '      <select id="sp-ver-type-sel" class="select-field" style="min-height:34px;max-width:185px;font-size:12px">',
+      vTypes.map(function (vt) {
+        return '<option value="' + esc(vt.id) + '" ' + (vt.id === pick ? 'selected' : '') + '>' + esc(vt.label) + (vt.cost > 0 ? (' · ' + fmtC(vt.cost)) : ' · Gratuit') + '</option>';
+      }).join(''),
+      '      </select>',
+      '      <button type="button" class="btn btn-sm btn-primary" data-action="sp-create-version" data-prod="' + esc(prod.id) + '" data-track="' + esc(trk.id) + '">+ Créer version</button>',
+      '    </div>',
+      '  </div>',
+      '  <div class="sp-row-list">',
+      versions.map(function (v) {
+        var isAct = v.id === activeId;
+        var vMeta = D().getVersionTypeMeta(v.type);
+        return [
+          '<div class="sp-row flex-wrap" style="gap:8px;' + (isAct ? 'border-color:rgba(16,185,129,0.5)' : '') + '">',
+          '  <div class="min-w-0 flex-1">',
+          '    <div class="text-sm font-bold">' + esc(v.label) + ' <span class="text-xs mono text-muted">[' + esc(vMeta.short) + ' · v' + (v.versionNumber || 1) + ']</span>' + (isAct ? ' <span class="text-xs text-emerald font-bold">· Active</span>' : '') + '</div>',
+          '    <div class="text-xs text-muted mono">' + D().formatDurationMMSS(v.durationSec || trk.durationSec) + ' · ' + (v.bpm || trk.bpm || 120) + ' BPM · Q ' + (v.quality || trk.quality || 0) + '/100' + (v.parentVersionId ? ' · Dérivée' : ' · Source') + (v.cost ? (' · ' + fmtC(v.cost)) : '') + '</div>',
+          '  </div>',
+          (!isAct
+            ? '<button type="button" class="btn btn-sm btn-subtle" data-action="sp-select-version" data-prod="' + esc(prod.id) + '" data-track="' + esc(trk.id) + '" data-version="' + esc(v.id) + '">Activer</button>'
+            : '<span class="text-xs text-emerald font-bold">Sélectionnée</span>'),
+          '</div>',
+        ].join('');
+      }).join(''),
+      '  </div>',
+      '</div>',
+    ].join('');
+  }
+
   function renderTrackActionBar(prod, trk, esc) {
     return [
       '<div class="flex-row flex-wrap" style="gap:6px">',
       (!trk.productionStarted ? '<button type="button" class="btn btn-sm btn-primary" data-action="sp-start-track" data-prod="' + esc(prod.id) + '" data-track="' + esc(trk.id) + '">Lancer production</button>' : ''),
+      (trk.paused
+        ? '<button type="button" class="btn btn-sm btn-emerald" data-action="sp-resume-track" data-prod="' + esc(prod.id) + '" data-track="' + esc(trk.id) + '">Reprendre</button>'
+        : '<button type="button" class="btn btn-sm btn-subtle" data-action="sp-pause-track" data-prod="' + esc(prod.id) + '" data-track="' + esc(trk.id) + '">Pause</button>'),
       '<button type="button" class="btn btn-sm btn-subtle" data-action="sp-jump-record" data-prod="' + esc(prod.id) + '" data-track="' + esc(trk.id) + '">Enregistrer</button>',
       '<button type="button" class="btn btn-sm btn-subtle" data-action="sp-jump-mix" data-prod="' + esc(prod.id) + '" data-track="' + esc(trk.id) + '">Mix & Master</button>',
       '<button type="button" class="btn btn-sm btn-subtle" data-action="sp-inspect-track" data-prod="' + esc(prod.id) + '" data-track="' + esc(trk.id) + '">Fiche</button>',
+      '<button type="button" class="btn btn-sm btn-subtle" data-action="sp-archive-track" data-prod="' + esc(prod.id) + '" data-track="' + esc(trk.id) + '" data-vstatus="' + (trk.productionStarted ? 'archived' : 'demo') + '">Coffre</button>',
       (!trk.vaultSongId ? '<button type="button" class="btn btn-sm btn-emerald" data-action="sp-finalize-track" data-prod="' + esc(prod.id) + '" data-track="' + esc(trk.id) + '">Finaliser</button>' : '<span class="text-xs text-emerald font-bold">Au catalogue ✓</span>'),
       '</div>',
     ].join('');
@@ -458,6 +597,7 @@
       '    <button type="button" class="btn btn-sm btn-subtle" data-action="sp-jump-collab" data-prod="' + esc(prod.id) + '" data-track="' + esc(trk.id) + '">Gérer collaborations</button>',
       '  </div>',
 
+      renderTrackStagesCompactStrip(prod, trk, esc),
       renderTrackActionBar(prod, trk, esc),
       (!prod.releasedProjectId ? '<button type="button" class="btn btn-primary w-full" data-action="sp-publish-prod" data-prod="' + esc(prod.id) + '">Publier ce Single sur Alltify & Chartz</button>' : '<div class="text-xs text-emerald font-bold">Single publié sur Alltify & Chartz ✓</div>'),
       '</div>',
@@ -1112,32 +1252,41 @@
     ].join('');
   }
 
-  function renderTrackDetailModalHtml(bridge, state, sp, refStr) {
+  function renderTrackDetailModalHtml(bridge, state, ui, sp, refStr) {
     var parts = String(refStr || '').split('::');
     var prod = sp.productions.find(function (p) { return p.id === parts[0]; });
     var trk = prod ? prod.tracks.find(function (t) { return t.id === parts[1]; }) : null;
     if (!prod || !trk) return '';
     var esc = bridge.escapeHtml;
     var fmtC = bridge.formatCurrency;
+    E().ensureTrackStages(trk, state);
+    E().ensureTrackVersions(trk, state, prod);
     var bd = trk.qualityBreakdown || E().computeTrackQualityBreakdown(state, prod, trk);
+    var identity = trk.identity || E().computeSongIdentity(state, prod, trk, bd);
     var p = D().getProducerById(trk.producerId);
 
     return [
       '<div class="sp-card stack-md" style="border-color:rgba(139,92,246,0.4)">',
       '  <div class="flex-between flex-wrap" style="gap:8px">',
       '    <div>',
-      '      <div class="sp-eyebrow">Fiche détaillée du morceau</div>',
+      '      <div class="sp-eyebrow">Fiche détaillée du morceau' + (trk.paused ? ' · EN PAUSE' : '') + '</div>',
       '      <h3 class="sp-title-lg">' + esc(trk.title) + '</h3>',
-      '      <div class="text-xs text-muted mono">' + esc(prod.title) + ' · ' + D().formatDurationMMSS(trk.durationSec) + ' · ' + esc(p.name) + ' · Coût ' + fmtC(trk.actualCost || 0) + '</div>',
+      '      <div class="text-xs text-muted mono">' + esc(prod.title) + ' · ' + D().formatDurationMMSS(trk.durationSec) + ' · ' + (trk.bpm || 120) + ' BPM · ' + esc(p.name) + ' · Coût ' + fmtC(trk.actualCost || 0) + '</div>',
       '    </div>',
       '    <button type="button" class="btn btn-sm btn-subtle" data-action="sp-close-inspect">Fermer</button>',
       '  </div>',
       '  <div class="sp-kpi-strip">',
       '    <div class="sp-kpi-cell"><span class="sp-kpi-label">Qualité globale</span><span class="sp-kpi-val text-amber">' + bd.total + '/100</span></div>',
-      '    <div class="sp-kpi-cell"><span class="sp-kpi-label">Production</span><span class="sp-kpi-val">' + bd.production + '</span></div>',
-      '    <div class="sp-kpi-cell"><span class="sp-kpi-label">Enregistrement</span><span class="sp-kpi-val">' + bd.recording + '</span></div>',
-      '    <div class="sp-kpi-cell"><span class="sp-kpi-label">Mix / Master</span><span class="sp-kpi-val">' + bd.mixing + ' / ' + bd.mastering + '</span></div>',
+      '    <div class="sp-kpi-cell"><span class="sp-kpi-label">Potentiel commercial</span><span class="sp-kpi-val">' + identity.commercialPotential + '/100</span></div>',
+      '    <div class="sp-kpi-cell"><span class="sp-kpi-label">Potentiel mondial</span><span class="sp-kpi-val">' + identity.internationalPotential + '/100</span></div>',
+      '    <div class="sp-kpi-cell"><span class="sp-kpi-label">Versions</span><span class="sp-kpi-val">' + (trk.versions ? trk.versions.length : 1) + '</span></div>',
       '  </div>',
+      renderTrackStagesPanel(bridge, state, ui, prod, trk),
+      '  <div class="stack-xs">',
+      '    <div class="sp-eyebrow">Identité musicale (12 axes actifs en simulation)</div>',
+      renderIdentityMatrix(identity, esc),
+      '  </div>',
+      renderVersionManager(bridge, state, ui, prod, trk),
       '  <div class="sp-row">',
       '    <span class="text-xs"><strong>Partager l’annonce :</strong></span>',
       '    <div class="flex-row flex-wrap" style="gap:6px">',
@@ -1368,9 +1517,76 @@
       ].join('');
     }
 
+    var vaultMatches = E().searchVaultItems(state, {
+      query: q,
+      status: ui.spVaultStatusFilter || 'all',
+      projectId: ui.spVaultProjFilter || 'all',
+      sort: sortBy === 'quality' || sortBy === 'title' ? sortBy : 'recent',
+    });
+
+    function renderVaultArchivesPanel() {
+      var vStatuses = D().VAULT_STATUSES || [];
+      var targetPickMap = ui.spVaultTargetPick || {};
+      var openProds = (sp.productions || []).filter(function (p) { return !p.releasedProjectId; });
+      if ((sp.vaultItems || []).length === 0 && catF !== 'vault') return '';
+      return [
+        '  <div class="sp-card stack-sm">',
+        '    <div class="flex-between flex-wrap" style="gap:8px">',
+        '      <div>',
+        '        <div class="sp-eyebrow">Coffre inédit persistant (démos, pauses & archives)</div>',
+        '        <h3 class="sp-title-md">Archives musicales (' + vaultMatches.length + ' / ' + (sp.vaultItems || []).length + ')</h3>',
+        '      </div>',
+        '      <div class="flex-row flex-wrap" style="gap:6px">',
+        '        <select id="sp-vault-status-sel" class="select-field" style="width:142px;min-height:36px">',
+        '          <option value="all" ' + ((ui.spVaultStatusFilter || 'all') === 'all' ? 'selected' : '') + '>Tous statuts</option>',
+        vStatuses.map(function (vs) {
+          return '<option value="' + esc(vs.id) + '" ' + (ui.spVaultStatusFilter === vs.id ? 'selected' : '') + '>' + esc(vs.label) + '</option>';
+        }).join(''),
+        '        </select>',
+        '        <select id="sp-vault-proj-sel" class="select-field" style="width:162px;min-height:36px">',
+        '          <option value="all" ' + ((ui.spVaultProjFilter || 'all') === 'all' ? 'selected' : '') + '>Tous projets</option>',
+        (sp.productions || []).map(function (pr) {
+          return '<option value="' + esc(pr.id) + '" ' + (ui.spVaultProjFilter === pr.id ? 'selected' : '') + '>' + esc(pr.title) + '</option>';
+        }).join(''),
+        '        </select>',
+        '      </div>',
+        '    </div>',
+        vaultMatches.length === 0
+          ? '<div class="text-xs text-muted">Aucune archive dans ce filtre. Utilise le bouton « Coffre » sur un morceau en production pour conserver une démo ou une piste en pause sans perte.</div>'
+          : '<div class="sp-row-list">' + vaultMatches.map(function (vi) {
+              var stMeta = D().getVaultStatusMeta(vi.status);
+              var verCount = Array.isArray(vi.versions) ? vi.versions.length : 1;
+              var pickedTarget = targetPickMap[vi.id] || '';
+              return [
+                '<div class="sp-catalog-card stack-xs">',
+                '  <div class="flex-between flex-wrap" style="gap:8px">',
+                '    <div class="min-w-0 flex-1">',
+                '      <div class="text-xs font-bold text-' + stMeta.tone + '">' + esc(stMeta.label) + ' · ' + esc(getGenreName(vi.genre)) + ' · ' + verCount + ' version(s)</div>',
+                '      <div class="text-sm font-extrabold truncate">' + esc(vi.title) + '</div>',
+                '      <div class="text-xs text-muted mono">Origine : ' + esc(vi.originProdTitle || '—') + ' · Q ' + (vi.quality || 0) + '/100 · ' + D().formatDurationMMSS(vi.durationSec || 195) + '</div>',
+                '    </div>',
+                '    <div class="flex-row flex-wrap" style="gap:6px">',
+                '      <select class="select-field sp-vault-target-sel" data-vault="' + esc(vi.id) + '" style="min-height:32px;max-width:155px;font-size:11px">',
+                '        <option value="">Nouveau single</option>',
+                openProds.map(function (op) {
+                  return '<option value="' + esc(op.id) + '" ' + (pickedTarget === op.id ? 'selected' : '') + '>Vers : ' + esc(op.title) + '</option>';
+                }).join(''),
+                '      </select>',
+                '      <button type="button" class="btn btn-sm btn-primary" data-action="sp-vault-resume" data-vault="' + esc(vi.id) + '">Reprendre</button>',
+                (vi.status !== 'ready' ? '<button type="button" class="btn btn-sm btn-emerald" data-action="sp-vault-promote" data-vault="' + esc(vi.id) + '">Finaliser</button>' : ''),
+                (vi.status !== 'abandoned' ? '<button type="button" class="btn btn-sm btn-rose" data-action="sp-vault-abandon" data-vault="' + esc(vi.id) + '">Abandonner</button>' : ''),
+                '    </div>',
+                '  </div>',
+                '</div>',
+              ].join('');
+            }).join('') + '</div>',
+        '  </div>',
+      ].join('');
+    }
+
     return [
       '<div class="stack-md">',
-      (ui.spInspectTrackRef ? renderTrackDetailModalHtml(bridge, state, sp, ui.spInspectTrackRef) : ''),
+      (ui.spInspectTrackRef ? renderTrackDetailModalHtml(bridge, state, ui, sp, ui.spInspectTrackRef) : ''),
       renderDraftsStrip(bridge, state),
       '  <div class="sp-card stack-sm">',
       '    <div class="flex-between flex-wrap" style="gap:8px">',
@@ -1393,7 +1609,7 @@
       [
         { id: 'all', label: 'Tous (' + counts.all + ')' },
         { id: 'inprod', label: 'En prod (' + counts.inprod + ')' },
-        { id: 'vault', label: 'Coffre (' + counts.vault + ')' },
+        { id: 'vault', label: 'Coffre (' + (counts.vault + (sp.vaultItems || []).length) + ')' },
         { id: 'singles', label: 'Singles (' + counts.singles + ')' },
         { id: 'albums', label: 'Albums (' + counts.albums + ')' },
         { id: 'deluxe', label: 'Deluxe (' + counts.deluxe + ')' },
@@ -1405,6 +1621,7 @@
         ? '<div class="sp-empty"><div class="text-sm font-bold">Aucun élément dans ce filtre</div><div class="text-xs text-muted">Lance une nouvelle production ou écris un titre pour remplir ton catalogue.</div><div class="flex-row" style="gap:8px"><button type="button" class="btn btn-sm btn-primary" data-action="sp-open-new">Nouvelle production</button><button type="button" class="btn btn-sm btn-subtle" data-action="sp-open-lyrics">Atelier paroles</button></div></div>'
         : '<div class="sp-row-list">' + filtered.map(renderEntryHtml).join('') + '</div>',
       '  </div>',
+      ((catF === 'vault' || catF === 'all') ? renderVaultArchivesPanel() : ''),
       '</div>',
     ].join('');
   }
@@ -1480,6 +1697,9 @@
 
   function renderStudioCenter(bridge, state, ui) {
     getUi(ui);
+    if (global.StarzStudio213) {
+      return global.StarzStudio213.render(bridge, state, ui);
+    }
     var sp = E().ensureStudioState(state);
     var esc = bridge.escapeHtml;
     var tab = ui.spTab || 'overview';
@@ -1510,6 +1730,9 @@
   }
 
   function handleAction(action, target, bridge, state, ui) {
+    if (global.StarzStudio213 && global.StarzStudio213.handleAction(action, target, bridge, state, ui)) {
+      return true;
+    }
     if (!action || action.indexOf('sp-') !== 0) return false;
     getUi(ui);
     var sp = E().ensureStudioState(state);
@@ -1789,6 +2012,70 @@
       bridge.commit(false);
       return true;
     }
+    if (action === 'sp-stage-done') {
+      var sgRes = E().completeTrackStage(state, bridge, target.getAttribute('data-prod'), target.getAttribute('data-track'), target.getAttribute('data-stage'), {
+        approachId: target.getAttribute('data-approach') || undefined,
+      });
+      bridge.showToast(sgRes.msg, sgRes.ok ? 'ok' : 'error');
+      bridge.commit(false);
+      return true;
+    }
+    if (action === 'sp-pause-track') {
+      var pzRes = E().pauseTrackProduction(state, target.getAttribute('data-prod'), target.getAttribute('data-track'), 'Mise en pause depuis le Studio');
+      bridge.showToast(pzRes.msg, pzRes.ok ? 'ok' : 'error');
+      bridge.commit(false);
+      return true;
+    }
+    if (action === 'sp-resume-track') {
+      var rzRes = E().resumeTrackProduction(state, target.getAttribute('data-prod'), target.getAttribute('data-track'));
+      bridge.showToast(rzRes.msg, rzRes.ok ? 'ok' : 'error');
+      bridge.commit(false);
+      return true;
+    }
+    if (action === 'sp-archive-track') {
+      var arRes = E().archiveTrackToVault(state, bridge, target.getAttribute('data-prod'), target.getAttribute('data-track'), {
+        status: target.getAttribute('data-vstatus') || undefined,
+      });
+      bridge.showToast(arRes.msg, arRes.ok ? 'ok' : 'error');
+      bridge.commit(false);
+      return true;
+    }
+    if (action === 'sp-create-version') {
+      var cvRes = E().createTrackVersion(state, bridge, target.getAttribute('data-prod'), target.getAttribute('data-track'), ui.spVersionTypePick || 'revised', {});
+      bridge.showToast(cvRes.msg, cvRes.ok ? 'ok' : 'error');
+      bridge.commit(false);
+      return true;
+    }
+    if (action === 'sp-select-version') {
+      var svRes = E().selectActiveTrackVersion(state, target.getAttribute('data-prod'), target.getAttribute('data-track'), target.getAttribute('data-version'));
+      bridge.showToast(svRes.msg, svRes.ok ? 'ok' : 'error');
+      bridge.commit(false);
+      return true;
+    }
+    if (action === 'sp-vault-resume') {
+      var vid = target.getAttribute('data-vault');
+      var tProd = (ui.spVaultTargetPick && ui.spVaultTargetPick[vid]) || null;
+      var vrRes = E().resumeVaultItemToProduction(state, bridge, vid, tProd);
+      bridge.showToast(vrRes.msg, vrRes.ok ? 'ok' : 'error');
+      if (vrRes.ok && vrRes.production) {
+        ui.spActiveProdId = vrRes.production.id;
+        ui.spTab = 'productions';
+      }
+      bridge.commit(false);
+      return true;
+    }
+    if (action === 'sp-vault-promote') {
+      var vpRes = E().promoteVaultItemToFinal(state, bridge, target.getAttribute('data-vault'));
+      bridge.showToast(vpRes.msg, vpRes.ok ? 'ok' : 'error');
+      bridge.commit(false);
+      return true;
+    }
+    if (action === 'sp-vault-abandon') {
+      var vaRes = E().abandonVaultItem(state, target.getAttribute('data-vault'), 'Abandonné depuis le Coffre (historique conservé).');
+      bridge.showToast(vaRes.msg, vaRes.ok ? 'ok' : 'error');
+      bridge.commit(false);
+      return true;
+    }
     return false;
   }
 
@@ -1860,6 +2147,9 @@
   }
 
   function handleChange(el, bridge, state, ui) {
+    if (global.StarzStudio213 && global.StarzStudio213.handleChange(el, bridge, state, ui)) {
+      return true;
+    }
     if (!el) return false;
     getUi(ui);
     var sp = E().ensureStudioState(state);
@@ -1871,6 +2161,20 @@
     if (el.id === 'sp-cat-sort') { ui.spCatSort = el.value; bridge.renderApp(); return true; }
     if (el.id === 'sp-fin-cat-sel') { ui.spFinCat = el.value; bridge.renderApp(); return true; }
     if (el.id === 'sp-ses-studio') { ui.spRecStudioId = el.value; return true; }
+    if (el.id === 'sp-ver-type-sel') { ui.spVersionTypePick = el.value || 'revised'; return true; }
+    if (el.id === 'sp-vault-status-sel') { ui.spVaultStatusFilter = el.value || 'all'; bridge.renderApp(); return true; }
+    if (el.id === 'sp-vault-proj-sel') { ui.spVaultProjFilter = el.value || 'all'; bridge.renderApp(); return true; }
+    if (el.classList && el.classList.contains('sp-stage-approach-sel')) {
+      if (!ui.spStageApproach) ui.spStageApproach = {};
+      ui.spStageApproach[el.getAttribute('data-key')] = el.value;
+      bridge.renderApp();
+      return true;
+    }
+    if (el.classList && el.classList.contains('sp-vault-target-sel')) {
+      if (!ui.spVaultTargetPick) ui.spVaultTargetPick = {};
+      ui.spVaultTargetPick[el.getAttribute('data-vault')] = el.value || '';
+      return true;
+    }
 
     if (el.classList && (el.classList.contains('sp-dur-min') || el.classList.contains('sp-dur-sec'))) {
       var isNew = el.getAttribute('data-new') === '1';
@@ -1933,6 +2237,9 @@
   }
 
   function handleInput(el, state, ui, renderApp, saveGame) {
+    if (global.StarzStudio213 && global.StarzStudio213.handleInput(el, state, ui, renderApp)) {
+      return true;
+    }
     if (!el) return false;
     getUi(ui);
     var sp = E().ensureStudioState(state);

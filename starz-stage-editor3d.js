@@ -1014,6 +1014,13 @@
       rafId = 0;
       if (disposed) return;
       var now = ts || Date.now();
+      if (typeof document !== 'undefined' && document.hidden) {
+        lastFrameTs = now;
+        if (motionState.playing) {
+          rafId = requestAnimationFrame(tick);
+        }
+        return;
+      }
       var dt = lastFrameTs ? Math.min(0.1, (now - lastFrameTs) / 1000) : 0.016;
       lastFrameTs = now;
 

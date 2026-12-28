@@ -322,7 +322,7 @@
       '    <button type="button" class="' + (tab === 'archive' ? 'active' : '') + '" data-action="ach-tab" data-tab="archive">Archives</button>',
       '    <button type="button" class="' + (tab === 'records' ? 'active' : '') + '" data-action="ach-tab" data-tab="records">Records</button>',
       '  </nav>',
-      '  <main class="ach-main">' + body + '</main>',
+      '  <main class="ach-main">' + (global.StarzDramaUI ? global.StarzDramaUI.renderAppBannerHtml(state, esc, 'allcharts') : '') + body + '</main>',
       '</div>',
     ].join('');
   }

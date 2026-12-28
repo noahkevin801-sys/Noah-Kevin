@@ -580,9 +580,16 @@
     }
   }
 
+  var lastDomLangMap = hasWeakMap ? new WeakMap() : null;
+
   function applyToDom(root) {
     var container = root || (typeof document !== 'undefined' ? document.body : null);
     if (!container || typeof document === 'undefined') return;
+    if (lastDomLangMap && activeLang === 'fr' && (!lastDomLangMap.has(container) || lastDomLangMap.get(container) === 'fr')) {
+      lastDomLangMap.set(container, 'fr');
+      return;
+    }
+    if (lastDomLangMap) lastDomLangMap.set(container, activeLang);
 
     var keyEls = container.querySelectorAll ? container.querySelectorAll('[data-i18n]') : [];
     for (var k = 0; k < keyEls.length; k++) {

@@ -52,15 +52,149 @@
     return [
       el.getAttribute('data-three-type') || '',
       el.getAttribute('data-three-kind') || '',
+      el.getAttribute('data-stage-id') || '',
       el.getAttribute('data-three-config') || '',
     ].join('|');
   }
 
+  function buildStageBlueprintSvg(cfg, accent) {
+    var st = cfg && cfg.stageScene;
+    var els = st && Array.isArray(st.elements) ? st.elements : [];
+    var W = 200;
+    var H = 112;
+    if (!st || cfg.explicitEmpty || els.length === 0) {
+      var emptyMsg = cfg && cfg.missingLocal ? 'Scène supprimée' : 'Aucune scène';
+      return (
+        '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" fill="none">' +
+          '<rect x="14" y="14" width="' + (W - 28) + '" height="' + (H - 28) + '" rx="8" stroke="rgba(148,163,184,0.35)" stroke-width="1.2" stroke-dasharray="4 4"/>' +
+          '<line x1="100" y1="22" x2="100" y2="90" stroke="rgba(148,163,184,0.16)" stroke-width="1"/>' +
+          '<line x1="28" y1="56" x2="172" y2="56" stroke="rgba(148,163,184,0.16)" stroke-width="1"/>' +
+          '<text x="100" y="59" text-anchor="middle" fill="rgba(203,213,225,0.72)" font-size="10" font-family="system-ui,sans-serif">' + escapeBasic(emptyMsg) + '</text>' +
+        '</svg>'
+      );
+    }
+
+    var minX = Infinity;
+    var maxX = -Infinity;
+    var minZ = Infinity;
+    var maxZ = -Infinity;
+    var i;
+    for (i = 0; i < els.length; i++) {
+      var e = els[i];
+      if (!e) continue;
+      var halfW = Math.max(0.25, (Number(e.w) || 1) * 0.5);
+      var halfD = Math.max(0.25, (Number(e.d) || 1) * 0.5);
+      var ex = Number(e.x) || 0;
+      var ez = Number(e.z) || 0;
+      var ry = ((Number(e.ry) || 0) * Math.PI) / 180;
+      var cr = Math.abs(Math.cos(ry));
+      var sr = Math.abs(Math.sin(ry));
+      var extX = halfW * cr + halfD * sr;
+      var extZ = halfW * sr + halfD * cr;
+      if (ex - extX < minX) minX = ex - extX;
+      if (ex + extX > maxX) maxX = ex + extX;
+      if (ez - extZ < minZ) minZ = ez - extZ;
+      if (ez + extZ > maxZ) maxZ = ez + extZ;
+    }
+    if (!Number.isFinite(minX)) {
+      minX = -8;
+      maxX = 8;
+      minZ = -5;
+      maxZ = 5;
+    }
+    var spanX = Math.max(4, maxX - minX);
+    var spanZ = Math.max(4, maxZ - minZ);
+    var cx = (minX + maxX) * 0.5;
+    var cz = (minZ + maxZ) * 0.5;
+    var padX = 16;
+    var padY = 14;
+    var scale = Math.min((W - padX * 2) / spanX, (H - padY * 2) / spanZ);
+
+    function px(wx) { return Math.round((W * 0.5 + (wx - cx) * scale) * 10) / 10; }
+    function py(wz) { return Math.round((H * 0.5 + (wz - cz) * scale) * 10) / 10; }
+
+    var ordered = els.slice().sort(function (a, b) {
+      var ay = (a.isFloor ? -10 : 0) + (Number(a.y) || 0);
+      var by = (b.isFloor ? -10 : 0) + (Number(b.y) || 0);
+      return ay - by;
+    });
+
+    var parts = [];
+    parts.push('<rect x="8" y="8" width="' + (W - 16) + '" height="' + (H - 16) + '" rx="6" fill="rgba(15,23,42,0.52)" stroke="rgba(148,163,184,0.22)" stroke-width="1"/>');
+    for (i = 0; i < ordered.length; i++) {
+      var item = ordered[i];
+      if (!item) continue;
+      var ix = px(Number(item.x) || 0);
+      var iy = py(Number(item.z) || 0);
+      var iw = Math.max(2.4, Math.round((Number(item.w) || 1) * scale * 10) / 10);
+      var id = Math.max(2.4, Math.round((Number(item.d) || 1) * scale * 10) / 10);
+      var rot = Math.round(Number(item.ry) || 0);
+      var shape = String(item.shape || 'box');
+      var col = String(item.ledColorA || item.color || accent || '#38bdf8');
+      var op = Number.isFinite(Number(item.opacity)) ? clamp(Number(item.opacity), 0.25, 1) : 1;
+      var tr = rot ? ' transform="rotate(' + rot + ' ' + ix + ' ' + iy + ')"' : '';
+
+      if (shape === 'cylinder' || shape === 'screen_circle') {
+        var r = Math.max(2.2, Math.min(iw, id) * 0.5);
+        parts.push('<circle cx="' + ix + '" cy="' + iy + '" r="' + r + '" fill="' + escapeBasic(col) + '" fill-opacity="' + (0.28 * op).toFixed(2) + '" stroke="' + escapeBasic(col) + '" stroke-width="1.4"' + tr + '/>');
+      } else if (shape === 'ring_stage' || shape === 'screen_ring') {
+        var rr = Math.max(4, Math.min(iw, id) * 0.44);
+        parts.push('<circle cx="' + ix + '" cy="' + iy + '" r="' + rr + '" fill="none" stroke="' + escapeBasic(col) + '" stroke-width="' + Math.max(2.5, rr * 0.22).toFixed(1) + '" stroke-opacity="' + (0.75 * op).toFixed(2) + '"' + tr + '/>');
+      } else if (shape === 'polygon') {
+        var pr = Math.max(3, Math.min(iw, id) * 0.5);
+        var pts = [];
+        for (var p = 0; p < 6; p++) {
+          var ang = (Math.PI / 3) * p - Math.PI / 2;
+          pts.push((ix + Math.cos(ang) * pr).toFixed(1) + ',' + (iy + Math.sin(ang) * pr).toFixed(1));
+        }
+        parts.push('<polygon points="' + pts.join(' ') + '" fill="' + escapeBasic(col) + '" fill-opacity="' + (0.28 * op).toFixed(2) + '" stroke="' + escapeBasic(col) + '" stroke-width="1.3"' + tr + '/>');
+      } else if (shape === 'runway_t') {
+        var barH = Math.max(2.8, id * 0.28);
+        var stemW = Math.max(2.6, iw * 0.32);
+        parts.push(
+          '<g' + tr + '>' +
+            '<rect x="' + (ix - stemW * 0.5).toFixed(1) + '" y="' + (iy - id * 0.5).toFixed(1) + '" width="' + stemW.toFixed(1) + '" height="' + id.toFixed(1) + '" fill="' + escapeBasic(col) + '" fill-opacity="0.3" stroke="' + escapeBasic(col) + '" stroke-width="1.2"/>' +
+            '<rect x="' + (ix - iw * 0.5).toFixed(1) + '" y="' + (iy + id * 0.5 - barH).toFixed(1) + '" width="' + iw.toFixed(1) + '" height="' + barH.toFixed(1) + '" fill="' + escapeBasic(col) + '" fill-opacity="0.38" stroke="' + escapeBasic(col) + '" stroke-width="1.2"/>' +
+          '</g>'
+        );
+      } else if (shape === 'runway_cross') {
+        var armW = Math.max(2.6, iw * 0.28);
+        var armD = Math.max(2.6, id * 0.28);
+        parts.push(
+          '<g' + tr + '>' +
+            '<rect x="' + (ix - armW * 0.5).toFixed(1) + '" y="' + (iy - id * 0.5).toFixed(1) + '" width="' + armW.toFixed(1) + '" height="' + id.toFixed(1) + '" fill="' + escapeBasic(col) + '" fill-opacity="0.3" stroke="' + escapeBasic(col) + '" stroke-width="1.2"/>' +
+            '<rect x="' + (ix - iw * 0.5).toFixed(1) + '" y="' + (iy - armD * 0.5).toFixed(1) + '" width="' + iw.toFixed(1) + '" height="' + armD.toFixed(1) + '" fill="' + escapeBasic(col) + '" fill-opacity="0.3" stroke="' + escapeBasic(col) + '" stroke-width="1.2"/>' +
+          '</g>'
+        );
+      } else if (item.isLight || shape === 'spotlight' || shape === 'followspot' || shape === 'fx_beam' || shape === 'volumetric' || shape === 'fog') {
+        parts.push('<circle cx="' + ix + '" cy="' + iy + '" r="2.2" fill="' + escapeBasic(col) + '" fill-opacity="' + (item.lightEnabled !== false ? '0.92' : '0.32') + '"/>');
+      } else if (shape.indexOf('screen') === 0) {
+        parts.push('<rect x="' + (ix - iw * 0.5).toFixed(1) + '" y="' + (iy - id * 0.5).toFixed(1) + '" width="' + iw.toFixed(1) + '" height="' + Math.max(2.6, id).toFixed(1) + '" rx="1.2" fill="' + escapeBasic(col) + '" fill-opacity="0.72" stroke="#f8fafc" stroke-opacity="0.55" stroke-width="0.9"' + tr + '/>');
+      } else if (shape === 'truss' || shape === 'rig' || shape === 'monumental_frame' || shape === 'tower' || shape === 'light_tower') {
+        parts.push('<rect x="' + (ix - iw * 0.5).toFixed(1) + '" y="' + (iy - id * 0.5).toFixed(1) + '" width="' + iw.toFixed(1) + '" height="' + id.toFixed(1) + '" fill="none" stroke="' + escapeBasic(col) + '" stroke-width="1.1" stroke-dasharray="2.4 1.8"' + tr + '/>');
+      } else {
+        var fillOp = item.isFloor ? (0.34 * op).toFixed(2) : (0.5 * op).toFixed(2);
+        parts.push('<rect x="' + (ix - iw * 0.5).toFixed(1) + '" y="' + (iy - id * 0.5).toFixed(1) + '" width="' + iw.toFixed(1) + '" height="' + id.toFixed(1) + '" rx="1.2" fill="' + escapeBasic(col) + '" fill-opacity="' + fillOp + '" stroke="' + escapeBasic(col) + '" stroke-width="1.15"' + tr + '/>');
+      }
+    }
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" fill="none">' + parts.join('') + '</svg>';
+  }
+
   function render2DFallback(el, type, kind, cfg, reasonText) {
-    var title = (cfg && cfg.title) || (cfg && cfg.profile && (cfg.profile.name || cfg.profile.stageName)) || 'All Starz';
+    var title = (cfg && cfg.stageName) || (cfg && cfg.title) || (cfg && cfg.profile && (cfg.profile.name || cfg.profile.stageName)) || 'All Starz';
     var accent = (cfg && cfg.accentColor) || '#8b5cf6';
+    var isCustomStageBp = kind === 'concert_stage' && cfg && (cfg.stageScene || cfg.explicitEmpty);
     var iconSvg = '';
-    if (type === 'avatar') {
+    var subText = reasonText || 'Aperçu 2D actif';
+    if (isCustomStageBp) {
+      iconSvg = buildStageBlueprintSvg(cfg, accent);
+      var stm = cfg.stageScene && cfg.stageScene.metrics;
+      if (stm && (stm.width || stm.depth)) {
+        subText = stm.width + '×' + stm.depth + '×' + (stm.height || 0) + 'm · ' + (cfg.stageScene.elements ? cfg.stageScene.elements.length : 0) + ' obj';
+      } else if (cfg.explicitEmpty) {
+        subText = 'Aucune scène sélectionnée';
+      }
+    } else if (type === 'avatar') {
       iconSvg = '<svg viewBox="0 0 64 64" width="46" height="46" fill="none"><circle cx="32" cy="22" r="11" stroke="' + accent + '" stroke-width="2.6"/><path d="M14 54c2-11 9-17 18-17s16 6 18 17" stroke="#f8fafc" stroke-width="2.6" stroke-linecap="round"/><circle cx="32" cy="32" r="28" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/></svg>';
     } else if (kind === 'trophy') {
       iconSvg = '<svg viewBox="0 0 64 64" width="46" height="46" fill="none"><path d="M20 14h24v13c0 7-5 13-12 13s-12-6-12-13V14Z" stroke="#facc15" stroke-width="2.6"/><path d="M20 19h-6c0 7 3 11 6 12M44 19h6c0 7-3 11-6 12M32 40v10M22 52h20" stroke="#facc15" stroke-width="2.6" stroke-linecap="round"/></svg>';
@@ -80,13 +214,14 @@
       iconSvg = '<svg viewBox="0 0 64 64" width="46" height="46" fill="none"><rect x="10" y="18" width="44" height="28" rx="5" stroke="' + accent + '" stroke-width="2.4"/><path d="M18 38h28M20 26h6M30 26h6M40 26h6" stroke="#f8fafc" stroke-width="2.4" stroke-linecap="round"/></svg>';
     }
 
+    var stageAttr = isCustomStageBp ? ' data-blueprint-stage-id="' + escapeBasic((cfg && cfg.selectedStageId) || '') + '"' : '';
     el.innerHTML =
-      '<div class="three-fallback-card btn-interactive" role="button" tabindex="0">' +
+      '<div class="three-fallback-card btn-interactive' + (isCustomStageBp ? ' is-stage-blueprint' : '') + '" role="button" tabindex="0"' + stageAttr + '>' +
         '<div class="three-fallback-glow" style="--fb-accent:' + accent + '"></div>' +
-        '<div class="three-fallback-icon">' + iconSvg + '</div>' +
+        '<div class="three-fallback-icon"' + (isCustomStageBp ? ' style="width:100%;height:76%;max-width:240px"' : '') + '>' + iconSvg + '</div>' +
         '<div class="three-fallback-meta">' +
           '<span class="three-fallback-title">' + escapeBasic(title) + '</span>' +
-          '<span class="three-fallback-sub">' + escapeBasic(reasonText || 'Aperçu 2D actif') + '</span>' +
+          '<span class="three-fallback-sub">' + escapeBasic(subText) + '</span>' +
         '</div>' +
       '</div>';
 
@@ -126,8 +261,15 @@
           }
           var mats = Array.isArray(obj.material) ? obj.material : [obj.material];
           for (var i = 0; i < mats.length; i++) {
-            if (mats[i] && typeof mats[i].dispose === 'function') {
-              try { mats[i].dispose(); } catch (_) {}
+            var mat = mats[i];
+            if (!mat) continue;
+            ['map', 'roughnessMap', 'metalnessMap', 'normalMap', 'bumpMap', 'emissiveMap', 'alphaMap', 'aoMap'].forEach(function (texKey) {
+              if (mat[texKey] && typeof mat[texKey].dispose === 'function') {
+                try { mat[texKey].dispose(); } catch (_) {}
+              }
+            });
+            if (typeof mat.dispose === 'function') {
+              try { mat.dispose(); } catch (_) {}
             }
           }
         }
@@ -244,6 +386,9 @@
     }
 
     if (!subject) {
+      if (envRT && typeof envRT.dispose === 'function') {
+        try { envRT.dispose(); } catch (_) {}
+      }
       renderer.dispose();
       render2DFallback(el, type, kind, cfg, 'Objet 3D en chargement');
       return null;
@@ -270,9 +415,14 @@
     var size = new THREE.Vector3();
     box.getCenter(center);
     box.getSize(size);
+    var isCustomStage = !!(subject.userData && subject.userData.isCustomStage);
     var maxDim = Math.max(size.x, size.y, size.z, 1.0);
     var dist = (maxDim * 0.72) / Math.tan((36 * Math.PI) / 360);
-    camera.position.set(0, center.y + maxDim * 0.14, clamp(dist * 1.18, 2.4, 5.2));
+    if (isCustomStage) {
+      camera.position.set(0, center.y + maxDim * 0.42, clamp(dist * 1.24, 2.6, 6.8));
+    } else {
+      camera.position.set(0, center.y + maxDim * 0.14, clamp(dist * 1.18, 2.4, 5.2));
+    }
     camera.lookAt(center.x, center.y, center.z);
 
     var rec = {
@@ -281,6 +431,7 @@
       type: type,
       kind: kind,
       cfg: cfg,
+      selectedStageId: (subject.userData && subject.userData.selectedStageId) || el.getAttribute('data-stage-id') || '',
       sig: buildMountSignature(el),
       priority: priority,
       renderer: renderer,
@@ -299,8 +450,8 @@
       elapsed: 0,
       yaw: cfg.initialYaw !== undefined ? Number(cfg.initialYaw) : -0.22,
       targetYaw: cfg.initialYaw !== undefined ? Number(cfg.initialYaw) : -0.22,
-      pitch: 0.06,
-      targetPitch: 0.06,
+      pitch: isCustomStage ? 0.14 : 0.06,
+      targetPitch: isCustomStage ? 0.14 : 0.06,
       dragging: false,
       tapSpring: 0,
       slowFrames: 0,
@@ -393,15 +544,23 @@
         return;
       }
 
+      var curPrefs = cachedGfxPrefs;
+      // Throttle WebGL to ~30fps on performance preset to save mobile battery/GPU
+      if (curPrefs.preset === 'performance' && !rec.dragging && now - rec.lastTime < 32) {
+        return;
+      }
+
       // Dynamic resize if container shifted
       var cw = el.clientWidth;
       var ch = el.clientHeight;
+      var didResize = false;
       if (cw > 20 && ch > 20 && (Math.abs(cw - rec.w) > 2 || Math.abs(ch - rec.h) > 2)) {
         rec.w = cw;
         rec.h = ch;
         rec.camera.aspect = cw / ch;
         rec.camera.updateProjectionMatrix();
         rec.renderer.setSize(cw, ch, false);
+        didResize = true;
       }
 
       var rawDt = (now - rec.lastTime) * 0.001;
@@ -414,8 +573,7 @@
         rec.slowFrames++;
         if (rec.slowFrames > 45 && window.StarzGraphicsPrefs) {
           rec.slowFrames = 0;
-          var gp = window.StarzGraphicsPrefs.get();
-          if (gp.preset === 'ultra' || gp.shadows) {
+          if (curPrefs.preset === 'ultra' || curPrefs.shadows) {
             window.StarzGraphicsPrefs.update({
               preset: 'performance',
               shadows: false,
@@ -427,7 +585,12 @@
         rec.slowFrames = Math.max(0, rec.slowFrames - 1);
       }
 
-      var curPrefs = window.StarzGraphicsPrefs ? window.StarzGraphicsPrefs.get() : { animations: true };
+      var isMoving = rec.dragging || rec.tapSpring > 0.001 || Math.abs(rec.targetYaw - rec.yaw) > 0.001 || Math.abs(rec.targetPitch - rec.pitch) > 0.001;
+      if (!curPrefs.animations && !isMoving && !didResize && rec.hasRenderedOnce) {
+        return;
+      }
+      rec.hasRenderedOnce = true;
+
       var audioInfo = window.StarzAnimations ? window.StarzAnimations.sampleAudioSpectrum(12, now) : { playing: false, beatPulse: 0 };
 
       // Smooth damped drag rotation + gentle auto-showcase
@@ -551,10 +714,18 @@
     }
   }
 
+  var syncTimer = 0;
   function scheduleSync() {
     if (syncScheduled) return;
     syncScheduled = true;
-    requestAnimationFrame(syncMountsNow);
+    // Yield one frame + short micro-delay so the 2D screen structure (e.g. Paramètres) paints instantaneously before WebGL shader compile.
+    requestAnimationFrame(function () {
+      if (syncTimer) clearTimeout(syncTimer);
+      syncTimer = setTimeout(function () {
+        syncTimer = 0;
+        syncMountsNow();
+      }, 32);
+    });
   }
 
   function rebuildAllMounts() {
@@ -565,8 +736,15 @@
     scheduleSync();
   }
 
+  var cachedGfxPrefs = window.StarzGraphicsPrefs ? window.StarzGraphicsPrefs.get() : { preset: 'balanced', animations: true, shadows: true, enable3D: true, textureQuality: 'medium' };
+  var last3dSig = '';
   if (window.StarzGraphicsPrefs) {
-    window.StarzGraphicsPrefs.subscribe(function () {
+    last3dSig = [cachedGfxPrefs.preset, cachedGfxPrefs.enable3D, cachedGfxPrefs.shadows, cachedGfxPrefs.textureQuality].join('|');
+    window.StarzGraphicsPrefs.subscribe(function (np) {
+      cachedGfxPrefs = np;
+      var nextSig = [np.preset, np.enable3D, np.shadows, np.textureQuality].join('|');
+      if (nextSig === last3dSig) return;
+      last3dSig = nextSig;
       rebuildAllMounts();
     });
   }
@@ -580,5 +758,12 @@
     rebuildAll: rebuildAllMounts,
     getCapabilities: detectWebGLCapabilities,
     getActiveCount: function () { return activeMounts.length; },
+    getActiveMountInfo: function () {
+      return activeMounts.map(function (r) {
+        return { kind: r.kind, selectedStageId: r.selectedStageId || '', sig: r.sig };
+      });
+    },
+    buildStageBlueprintSvg: buildStageBlueprintSvg,
+    buildMountSignature: buildMountSignature,
   };
 })();
