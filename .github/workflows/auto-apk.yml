@@ -41,18 +41,17 @@ jobs:
       - name: Decode Keystore
         run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > release-key.jks
 
-      - name: Sign Release APK
-        uses: r0adkll/sign-android-release@v1
-        id: sign_apk
-        with:
-          releaseDirectory: app/build/outputs/apk/release
-          signingKeyBase64: ${{ secrets.KEYSTORE_BASE64 }}
-          alias: ${{ secrets.KEY_ALIAS }}
-          keyStorePassword: ${{ secrets.KEYSTORE_PASSWORD }}
-          keyPassword: ${{ secrets.KEY_PASSWORD }}
-
-      - name: Sign Release AAB
+      - name: Sign Release APK & AAB
         run: |
+          BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | tail -n 1)
+          APK_UNSIGNED=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          "$BUILD_TOOLS/zipalign" -v -p 4 "$APK_UNSIGNED" app-aligned.apk
+          "$BUILD_TOOLS/apksigner" sign --ks release-key.jks \
+            --ks-pass "pass:${{ secrets.KEYSTORE_PASSWORD }}" \
+            --ks-key-alias "${{ secrets.KEY_ALIAS }}" \
+            --key-pass "pass:${{ secrets.KEY_PASSWORD }}" \
+            --out All-Starz-Native-Release.apk app-aligned.apk
+
           jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 \
             -keystore release-key.jks \
             -storepass "${{ secrets.KEYSTORE_PASSWORD }}" \
@@ -64,7 +63,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: All-Starz-Native-APK
-          path: ${{ steps.sign_apk.outputs.signedReleaseFile }}
+          path: All-Starz-Native-Release.apk
 
       - name: Upload Signed AAB
         uses: actions/upload-artifact@v4
