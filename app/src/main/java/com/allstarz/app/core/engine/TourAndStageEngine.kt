@@ -227,6 +227,13 @@ object TourAndStageEngine {
         return rows.sortedByDescending { it.score }.mapIndexed { i, row -> row.copy(rank = i + 1) }
     }
 
+    /**
+     * AllTicket ticket demand multiplier combining active drama/reputation modifiers.
+     */
+    fun getTicketMultiplier(state: AllStarzGameState): Double {
+        return DramaEngine.getTicketDemandMultiplier(state).coerceIn(0.75, 1.25)
+    }
+
     fun bookAndPlayShow(
         state: AllStarzGameState,
         city: WorldCitySeed,
@@ -245,8 +252,9 @@ object TourAndStageEngine {
         val priceAvg = (standardPrice * 0.62) + (premiumPrice * 0.22) + (vipPrice * 0.11) + (backstagePrice * 0.05)
         val demandBase = (state.artist.fans * 0.85) + (state.artist.fame * 180.0) + (state.artist.hype * 28.0) + (stageMetrics.visualImpact * 14.0)
         val pricePenalty = ((priceAvg - 48.0) / 140.0).coerceIn(-0.18, 0.55)
-        val dramaMult = DramaEngine.getTicketMultiplier(state)
-        val rawDemand = max(45.0, demandBase * (1.0 - pricePenalty) * dramaMult * (0.9 + Random.nextDouble() * 0.24))
+        val dramaMult: Double = getTicketMultiplier(state)
+        val randomFactor: Double = 0.9 + Random.nextDouble() * 0.24
+        val rawDemand: Double = max(45.0, demandBase * (1.0 - pricePenalty) * dramaMult * randomFactor)
         val ticketsSold = rawDemand.roundToInt().coerceIn(25, venue.capacity)
         val sellRatio = ticketsSold.toDouble() / max(1, venue.capacity)
 

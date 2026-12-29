@@ -702,18 +702,19 @@ object DramaEngine {
                 state
             )
         }
-        val score = selectedClueIds.sumOf { id ->
-            if (!fake.clueIds.contains(id)) 0
+        val score: Long = selectedClueIds.sumOf { id ->
+            val pts: Long = if (!fake.clueIds.contains(id)) 0L
             else when (id) {
-                "fake_content" -> 3
-                "uncertified", "recent_account" -> 1
-                else -> 2
+                "fake_content" -> 3L
+                "uncertified", "recent_account" -> 1L
+                else -> 2L
             }
+            pts
         }
-        val verified = score >= 4
+        val verified = score >= 4L
         val next = state.copy(
             dramaEngine = state.dramaEngine.copy(
-                activeMinor = ev.copy(verificationDone = verified, verificationScore = score)
+                activeMinor = ev.copy(verificationDone = verified, verificationScore = score.toInt())
             )
         )
         val msg = if (verified) {
