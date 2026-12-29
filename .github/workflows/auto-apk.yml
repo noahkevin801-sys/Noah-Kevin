@@ -1,8 +1,8 @@
-name: Build Signed Release APK
+name: Build Native Android APK & AAB
 
 on:
   push:
-    branches: [ main ]
+    branches: [ migration-native ]
   workflow_dispatch:
 
 jobs:
@@ -10,91 +10,67 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      - name: Setup Java 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '21'
-
-      - name: Install dependencies & Build Web App
+      - name: Extract Native Project ZIP
         run: |
-          npm install
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/camera@6 @capacitor/haptics@6
-          npm run build || true
-
-      - name: Prepare Web Assets & Configure Android
-        run: |
-          rm -rf android www
-          if [ -d "dist" ] && [ -f "dist/index.html" ]; then
-            cp -r dist www
-          elif [ -d "build" ] && [ -f "build/index.html" ]; then
-            cp -r build www
-          else
-            mkdir -p www
-            rsync -av --exclude='www' --exclude='android' --exclude='node_modules' --exclude='.git' --exclude='.github' . www/
+          if [ -f "aura-stage-29-d-c-2026-14-49-02.zip" ]; then
+            unzip -o aura-stage-29-d-c-2026-14-49-02.zip -x ".aistudio/*"
           fi
 
-          rm -f capacitor.config.json capacitor.config.ts
-          npx cap init "All Starz" "com.allstarz.app" --web-dir="www"
-          npx cap add android
-          npx cap sync android
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: 'gradle'
 
-          # Auto-incrementation automatique du versionCode et versionName
-          VERSION_CODE=$((100 + ${{ github.run_number }}))
-          VERSION_NAME="1.0.${{ github.run_number }}"
-          sed -i "s/versionCode [0-9]*/versionCode $VERSION_CODE/" android/app/build.gradle
-          sed -i "s/versionName \".*\"/versionName \"$VERSION_NAME\"/" android/app/build.gradle
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
 
-          mkdir -p android/app/src/main/res/values
-          cat << 'EOF' > android/app/src/main/res/values/styles.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <style name="AppTheme" parent="Theme.AppCompat.NoActionBar">
-                  <item name="colorPrimary">#050508</item>
-                  <item name="colorPrimaryDark">#050508</item>
-                  <item name="colorAccent">#8B5CF6</item>
-                  <item name="android:statusBarColor">#050508</item>
-                  <item name="android:navigationBarColor">#050508</item>
-                  <item name="android:windowLightStatusBar">false</item>
-              </style>
-              <style name="AppTheme.NoActionBar" parent="AppTheme">
-                  <item name="windowActionBar">false</item>
-                  <item name="windowNoTitle">true</item>
-                  <item name="android:background">#050508</item>
-              </style>
-              <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-                  <item name="android:background">#050508</item>
-              </style>
-          </resources>
-          EOF
-
-      - name: Restore Keystore & Build Signed Release APK
-        working-directory: ./android
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      - name: Generate Gradle Wrapper
         run: |
-          echo "$KEYSTORE_BASE64" | base64 -d > release-key.jks
-
+          if [ ! -f "gradlew" ]; then
+            gradle wrapper --gradle-version 8.11.1
+          fi
           chmod +x gradlew
-          ./gradlew assembleRelease \
-            -Pandroid.injected.signing.store.file=${PWD}/release-key.jks \
-            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
-            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
-            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
 
-      - name: Upload Release APK Artifact
+      - name: Build Release APK & AAB
+        run: |
+          ./gradlew assembleRelease
+          ./gradlew bundleRelease
+
+      - name: Decode Keystore
+        run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > release-key.jks
+
+      - name: Sign Release APK
+        uses: r0adkll/sign-android-release@v1
+        id: sign_apk
+        with:
+          releaseDirectory: app/build/outputs/apk/release
+          signingKeyBase64: ${{ secrets.KEYSTORE_BASE64 }}
+          alias: ${{ secrets.KEY_ALIAS }}
+          keyStorePassword: ${{ secrets.KEYSTORE_PASSWORD }}
+          keyPassword: ${{ secrets.KEY_PASSWORD }}
+
+      - name: Sign Release AAB
+        run: |
+          jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 \
+            -keystore release-key.jks \
+            -storepass "${{ secrets.KEYSTORE_PASSWORD }}" \
+            -keypass "${{ secrets.KEY_PASSWORD }}" \
+            app/build/outputs/bundle/release/app-release.aab \
+            "${{ secrets.KEY_ALIAS }}"
+
+      - name: Upload Signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: All-Starz-Release-v${{ github.run_number }}
-          path: android/app/build/outputs/apk/release/app-release.apk
+          name: All-Starz-Native-APK
+          path: ${{ steps.sign_apk.outputs.signedReleaseFile }}
+
+      - name: Upload Signed AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: All-Starz-Native-AAB
+          path: app/build/outputs/bundle/release/app-release.aab
