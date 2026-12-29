@@ -1,0 +1,6 @@
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-keep class kotlinx.serialization.** { *; }
+-keep class com.allstarz.app.domain.model.** { *; }
+-keepclassmembers class com.allstarz.app.domain.model.** { *; }
+-dontwarn com.google.firebase.**
+-dontwarn org.jetbrains.kotlinx.**

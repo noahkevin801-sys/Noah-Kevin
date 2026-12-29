@@ -1,0 +1,920 @@
+package com.allstarz.app.ui.core
+
+import android.app.Application
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.allstarz.app.core.data.AllStarzDatabase
+import com.allstarz.app.core.data.BundledCatalogsLoader
+import com.allstarz.app.core.data.GameRepository
+import com.allstarz.app.core.data.LoadedAllStarzCatalogs
+import com.allstarz.app.core.data.WorldCitySeed
+import com.allstarz.app.core.data.WorldVenueSeed
+import com.allstarz.app.core.design.AllStarzColorTheme
+import com.allstarz.app.core.design.AllStarzUiStyle
+import com.allstarz.app.core.engine.ChatAiEngine
+import com.allstarz.app.core.engine.DramaEngine
+import com.allstarz.app.core.engine.EmpireEngine
+import com.allstarz.app.core.engine.IndustryBus
+import com.allstarz.app.core.engine.StudioEngine
+import com.allstarz.app.core.engine.TourAndStageEngine
+import com.allstarz.app.core.model.AllStarzGameState
+import com.allstarz.app.core.model.ArtistSkills
+import com.allstarz.app.core.model.ArtistState
+import com.allstarz.app.core.model.AwardWinRecord
+import com.allstarz.app.core.model.ChatMessageRecord
+import com.allstarz.app.core.model.ChatThreadRecord
+import com.allstarz.app.core.model.RadioPitchRecord
+import com.allstarz.app.core.model.RivalArtistState
+import com.allstarz.app.core.model.SnapStoryRecord
+import com.allstarz.app.core.model.SocialPostRecord
+import com.allstarz.app.core.model.StageDesignState
+import com.allstarz.app.core.model.StreamNewsRecord
+import com.allstarz.app.core.network.FirebaseRtdbRepository
+import com.allstarz.app.ui.lot1.Lot1ArtistSkills
+import com.allstarz.app.ui.lot1.Lot1ArtistState
+import com.allstarz.app.ui.lot1.Lot1Catalog
+import com.allstarz.app.ui.lot1.Lot1NewsItem
+import com.allstarz.app.ui.lot1.Lot1NewsTarget
+import com.allstarz.app.ui.lot1.Lot1NotificationBadges
+import com.allstarz.app.ui.lot1.Lot1TimeDeltaSummary
+import com.allstarz.app.ui.lot1.Lot1TimeTransitionState
+import com.allstarz.app.ui.lot1.Lot1UiState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.util.UUID
+import kotlin.math.max
+import kotlin.math.roundToLong
+import kotlin.random.Random
+
+private val Context.allStarzThemePrefs by preferencesDataStore(name = "all_starz_theme_prefs_v2")
+
+/**
+ * LOT 2 Full Core Simulation ViewModel.
+ * Backs the UI with:
+ * - Room Database (`AllStarzDatabase`) for full career, finance, industry bus & drama history
+ * - DataStore for theme/style/dark mode
+ * - Bundled `assets/data/world-state.json` seed rivals
+ * - `EmpireEngine`, `DramaEngine` (AllDrama 1.1), `IndustryBus`
+ * - Offline-safe `FirebaseRtdbRepository` (`all-starz-online` 13 nodes)
+ * - Legacy Web JSON save importer
+ */
+class AllStarzCoreViewModel(application: Application) : AndroidViewModel(application) {
+    private object ThemeKeys {
+        val COLOR_THEME = stringPreferencesKey("color_theme")
+        val DARK_MODE = booleanPreferencesKey("dark_mode")
+        val UI_STYLE = stringPreferencesKey("ui_style")
+    }
+
+    private val database = AllStarzDatabase.getInstance(application)
+    private val repository = GameRepository(application, database)
+    private val themePrefs = application.allStarzThemePrefs
+
+    private val _gameState = MutableStateFlow(AllStarzGameState())
+    val gameState: StateFlow<AllStarzGameState> = _gameState.asStateFlow()
+
+    private val _catalogs = MutableStateFlow(LoadedAllStarzCatalogs())
+    val catalogs: StateFlow<LoadedAllStarzCatalogs> = _catalogs.asStateFlow()
+
+    private val _uiState = MutableStateFlow(Lot1UiState())
+    val uiState: StateFlow<Lot1UiState> = _uiState.asStateFlow()
+
+    val firebaseConnected: StateFlow<Boolean> = FirebaseRtdbRepository.isConnected
+
+    private var firebaseUnsubPlayers: (() -> Unit)? = null
+
+    init {
+        FirebaseRtdbRepository.initializeIfAvailable()
+
+        viewModelScope.launch {
+            val prefs = themePrefs.data.first()
+            val colorTheme = AllStarzColorTheme.fromId(prefs[ThemeKeys.COLOR_THEME])
+            val uiStyle = AllStarzUiStyle.fromId(prefs[ThemeKeys.UI_STYLE])
+            val darkMode = prefs[ThemeKeys.DARK_MODE] ?: true
+
+            val loadedCatalogs = BundledCatalogsLoader.loadAll(application)
+            _catalogs.value = loadedCatalogs
+
+            val bundledRivals = repository.loadBundledWorldStateRivals()
+            val catalogRivals = loadedCatalogs.appsCatalog.rivals.map { r ->
+                RivalArtistState(
+                    id = r.id,
+                    name = r.name,
+                    handle = r.handle,
+                    genreId = r.genreId,
+                    personality = r.personality,
+                    city = r.city,
+                    fame = r.fame,
+                    popularity = r.popularity,
+                    fans = r.fans,
+                    monthlyListeners = r.monthlyListeners,
+                    totalStreams = r.totalStreams
+                )
+            }
+            val mergedRivals = (bundledRivals + catalogRivals).distinctBy { it.id }
+
+            val defaultThreads = loadedCatalogs.appsCatalog.contacts.map { c ->
+                ChatThreadRecord(
+                    contactId = c.id,
+                    contactName = c.name,
+                    contactRole = c.role,
+                    handle = c.handle,
+                    archetype = c.archetype,
+                    relationship = 45,
+                    messages = emptyList()
+                )
+            }
+
+            val defaultStage = TourAndStageEngine.applyStageTemplate("arena_mainstream", loadedCatalogs.stageCatalog)
+
+            val loaded = repository.loadGameState()
+            val initialGame = when {
+                loaded != null -> {
+                    loaded.copy(
+                        rivals = if (loaded.rivals.isEmpty()) mergedRivals else loaded.rivals,
+                        chatThreads = if (loaded.chatThreads.isEmpty()) defaultThreads else loaded.chatThreads,
+                        stageDesign = if (loaded.stageDesign.elements.isEmpty()) defaultStage else loaded.stageDesign
+                    )
+                }
+                else -> EmpireEngine.initializeEmpire(
+                    AllStarzGameState(
+                        playerId = "plr_${UUID.randomUUID().toString().take(8)}",
+                        rivals = mergedRivals,
+                        chatThreads = defaultThreads,
+                        stageDesign = defaultStage
+                    )
+                )
+            }
+
+            _gameState.value = initialGame
+            syncUiFromGame(
+                game = initialGame,
+                colorTheme = colorTheme,
+                darkMode = darkMode,
+                uiStyle = uiStyle,
+                isHydrated = true
+            )
+
+            // Subscribe online players cache when Firebase is ready
+            firebaseUnsubPlayers = FirebaseRtdbRepository.subscribePlayers { onlinePlayers ->
+                viewModelScope.launch {
+                    repository.cacheOnlinePlayers(onlinePlayers)
+                }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        firebaseUnsubPlayers?.invoke()
+    }
+
+    private fun syncUiFromGame(
+        game: AllStarzGameState,
+        colorTheme: AllStarzColorTheme = _uiState.value.colorTheme,
+        darkMode: Boolean = _uiState.value.darkMode,
+        uiStyle: AllStarzUiStyle = _uiState.value.uiStyle,
+        isHydrated: Boolean = true,
+        timeTransition: Lot1TimeTransitionState = _uiState.value.timeTransition,
+        feedbackBanner: String? = _uiState.value.feedbackBanner
+    ) {
+        val a = game.artist
+        val maxSongStreams = game.songs.maxOfOrNull { it.totalStreams } ?: 0L
+        val mappedArtist = Lot1ArtistState(
+            stageName = a.stageName,
+            genreId = a.genreId,
+            originId = a.originId,
+            avatarUrl = a.avatarUrl,
+            startAge = a.startAge,
+            dayOffset = a.dayOffset,
+            weeksActive = a.weeksActive,
+            cash = a.cash,
+            energy = a.energy,
+            maxEnergy = a.maxEnergy,
+            inspiration = a.inspiration,
+            hype = a.hype,
+            fame = a.fame,
+            reputation = a.reputation,
+            fans = a.fans,
+            monthlyListeners = a.monthlyListeners,
+            onlineFollowerCount = a.onlineFollowerCount,
+            playerPostCount = a.playerPostCount,
+            totalRevenue = a.totalRevenue,
+            concertsPlayed = a.concertsPlayed,
+            songsRecorded = game.songs.size,
+            songsReleased = game.songs.count { it.released },
+            projectsReleased = game.projects.count { it.format != "single" },
+            maxSongStreams = maxSongStreams,
+            bestChartRank = a.bestChartRank,
+            skills = Lot1ArtistSkills(a.skills.vocals, a.skills.writing, a.skills.production, a.skills.stage)
+        )
+
+        val newsList = mutableListOf<Lot1NewsItem>()
+        val majorDrama = game.dramaEngine.activeMajor
+        val minorDrama = game.dramaEngine.activeMinor
+        if (majorDrama != null) {
+            newsList += Lot1NewsItem(
+                id = "drama_major_${majorDrama.eventId}",
+                title = "AllDrama · ${majorDrama.title}",
+                subtitle = "${majorDrama.hashtag} · Phase ${majorDrama.currentPhase}/4",
+                meta = "Buzz ${majorDrama.buzzMeter}",
+                priority = true,
+                target = Lot1NewsTarget.FAN_MODAL // Intercepted in NavHost to open AllDrama modal
+            )
+        } else if (minorDrama != null) {
+            newsList += Lot1NewsItem(
+                id = "drama_minor_${minorDrama.eventId}",
+                title = "Usurpation · ${minorDrama.title}",
+                subtitle = minorDrama.fakeAccount?.handle ?: "Compte suspect",
+                meta = "Vérifier",
+                priority = true,
+                target = Lot1NewsTarget.FAN_MODAL
+            )
+        }
+
+        game.streamNews.take(4).forEach { n ->
+            newsList += Lot1NewsItem(
+                id = n.id,
+                title = n.title,
+                subtitle = n.detail,
+                meta = n.deltaText.ifBlank { n.dateLabel },
+                priority = n.category == "drama",
+                target = if (n.category == "drama" && (majorDrama != null || minorDrama != null)) Lot1NewsTarget.FAN_MODAL else Lot1NewsTarget.ALLPRESS
+            )
+        }
+
+        val unreadAlerts = game.notifications.count { !it.read }.coerceAtMost(9)
+        _uiState.value = Lot1UiState(
+            hasStartedCareer = game.hasStartedCareer,
+            isHydrated = isHydrated,
+            colorTheme = colorTheme,
+            darkMode = darkMode,
+            uiStyle = uiStyle,
+            artist = mappedArtist,
+            claimedMissionIds = game.claimedMissionIds,
+            streamNews = newsList,
+            badges = Lot1NotificationBadges(
+                chat = 0,
+                apps = unreadAlerts,
+                music = 0
+            ),
+            timeTransition = timeTransition,
+            feedbackBanner = feedbackBanner
+        )
+    }
+
+    private fun commitGame(next: AllStarzGameState, feedback: String? = _uiState.value.feedbackBanner) {
+        _gameState.value = next
+        syncUiFromGame(next, feedbackBanner = feedback)
+        viewModelScope.launch {
+            repository.saveGameState(next)
+            if (next.hasStartedCareer) {
+                FirebaseRtdbRepository.syncPlayer(next.playerId, next.artist)
+                next.dramaEngine.activeMajor?.let { FirebaseRtdbRepository.publishDramaEvent(next.playerId, it) }
+            }
+        }
+    }
+
+    private fun persistTheme(theme: AllStarzColorTheme, dark: Boolean, style: AllStarzUiStyle) {
+        viewModelScope.launch {
+            themePrefs.edit { p ->
+                p[ThemeKeys.COLOR_THEME] = theme.id
+                p[ThemeKeys.DARK_MODE] = dark
+                p[ThemeKeys.UI_STYLE] = style.id
+            }
+        }
+    }
+
+    fun startCareer(stageName: String, genreId: String, originId: String, avatarUrl: String) {
+        val origin = Lot1Catalog.ORIGINS.firstOrNull { it.id == originId } ?: Lot1Catalog.ORIGINS.first()
+        val cleanName = stageName.trim().ifBlank { "Nova" }.take(28)
+        val pid = _gameState.value.playerId.ifBlank { "plr_${UUID.randomUUID().toString().take(8)}" }
+
+        val artist = ArtistState(
+            stageName = cleanName,
+            genreId = genreId,
+            originId = origin.id,
+            avatarUrl = avatarUrl.ifBlank { Lot1Catalog.ARTIST_AVATARS.first().assetPath },
+            startAge = 16,
+            dayOffset = 0,
+            weeksActive = 1,
+            cash = origin.startingCash,
+            energy = 100,
+            maxEnergy = 100,
+            inspiration = 82,
+            hype = origin.startingHype,
+            fame = origin.startingFame,
+            popularity = 0,
+            reputation = 45,
+            fans = origin.startingFans,
+            monthlyListeners = 0L,
+            skills = ArtistSkills(origin.vocals, origin.writing, origin.production, origin.stage)
+        )
+
+        var next = EmpireEngine.initializeEmpire(
+            AllStarzGameState(
+                playerId = pid,
+                hasStartedCareer = true,
+                updatedAt = System.currentTimeMillis(),
+                artist = artist,
+                rivals = _gameState.value.rivals,
+                chatThreads = _gameState.value.chatThreads,
+                stageDesign = _gameState.value.stageDesign,
+                streamNews = listOf(
+                    StreamNewsRecord(
+                        id = "launch_${System.currentTimeMillis()}",
+                        title = "$cleanName lance sa carrière",
+                        detail = "${origin.name} · AllPress",
+                        dateLabel = "Jour 1",
+                        category = "press",
+                        deltaText = Lot1Catalog.formatCurrencyEuro(origin.startingCash)
+                    )
+                )
+            )
+        )
+        next = IndustryBus.emit(next, "career.started", "CoreEngine", "start_$pid", "$cleanName (${origin.name})").first
+        commitGame(next, "Carrière lancée avec ${Lot1Catalog.formatCurrencyEuro(origin.startingCash)} !")
+    }
+
+    fun resetCareer() {
+        viewModelScope.launch {
+            repository.clearAll()
+            val bundledRivals = repository.loadBundledWorldStateRivals()
+            val fresh = EmpireEngine.initializeEmpire(
+                AllStarzGameState(
+                    playerId = "plr_${UUID.randomUUID().toString().take(8)}",
+                    hasStartedCareer = false,
+                    rivals = bundledRivals
+                )
+            )
+            _gameState.value = fresh
+            syncUiFromGame(fresh, timeTransition = Lot1TimeTransitionState(), feedbackBanner = null)
+        }
+    }
+
+    fun importLegacySaveJson(rawJson: String) {
+        val parsed = repository.parseLegacyWebSaveJson(rawJson)
+        parsed.onSuccess { imported ->
+            val initialized = EmpireEngine.initializeEmpire(
+                imported.copy(rivals = _gameState.value.rivals)
+            )
+            commitGame(initialized, "Sauvegarde Web importée : ${initialized.artist.stageName} !")
+        }.onFailure { err ->
+            _uiState.update { it.copy(feedbackBanner = "Import invalide : ${err.message ?: "JSON incorrect"}") }
+        }
+    }
+
+    fun setColorTheme(theme: AllStarzColorTheme) {
+        val newDark = when (theme) {
+            AllStarzColorTheme.LIGHT -> false
+            AllStarzColorTheme.DARK -> true
+            else -> _uiState.value.darkMode
+        }
+        persistTheme(theme, newDark, _uiState.value.uiStyle)
+        syncUiFromGame(_gameState.value, colorTheme = theme, darkMode = newDark)
+    }
+
+    fun setDarkMode(dark: Boolean) {
+        val cur = _uiState.value.colorTheme
+        val nextTheme = when {
+            dark && cur == AllStarzColorTheme.LIGHT -> AllStarzColorTheme.DARK
+            !dark && cur == AllStarzColorTheme.DARK -> AllStarzColorTheme.LIGHT
+            else -> cur
+        }
+        persistTheme(nextTheme, dark, _uiState.value.uiStyle)
+        syncUiFromGame(_gameState.value, colorTheme = nextTheme, darkMode = dark)
+    }
+
+    fun setUiStyle(style: AllStarzUiStyle) {
+        persistTheme(_uiState.value.colorTheme, _uiState.value.darkMode, style)
+        syncUiFromGame(_gameState.value, uiStyle = style)
+    }
+
+    fun setAvatarUrl(url: String) {
+        if (url.isBlank()) return
+        val next = _gameState.value.copy(artist = _gameState.value.artist.copy(avatarUrl = url))
+        commitGame(next, "Photo de profil mise à jour.")
+    }
+
+    fun clearFeedback() {
+        _uiState.update { it.copy(feedbackBanner = null) }
+    }
+
+    fun dismissTimeTransition() {
+        _uiState.update { it.copy(timeTransition = Lot1TimeTransitionState()) }
+    }
+
+    fun trainSkill(skillKey: String) {
+        var cur = _gameState.value
+        val a = cur.artist
+        if (skillKey == "rest") {
+            val restCost = if (a.cash >= 90L) 90L else 0L
+            cur = cur.copy(
+                artist = a.copy(
+                    energy = (a.energy + 38).coerceAtMost(a.maxEnergy),
+                    inspiration = (a.inspiration + 24).coerceAtMost(100)
+                )
+            )
+            if (restCost > 0L) {
+                cur = EmpireEngine.addFinanceEntry(cur, "Repos & récupération", "life", -restCost)
+            }
+            commitGame(cur, if (restCost > 0L) "Repos terminé (-90 €) : +38 Vie · +24 Insp." else "Repos gratuit : +38 Vie · +24 Insp.")
+            return
+        }
+
+        if (a.cash < 80L) {
+            _uiState.update { it.copy(feedbackBanner = "Il te faut 80 € pour une séance de coaching.") }
+            return
+        }
+        if (a.energy < 15) {
+            _uiState.update { it.copy(feedbackBanner = "Vie insuffisante (15 requis). Repose-toi d'abord !") }
+            return
+        }
+
+        fun boost(v: Int): Int = (v + when {
+            v < 50 -> 4
+            v < 80 -> 3
+            else -> 2
+        }).coerceAtMost(100)
+
+        val (skills, label) = when (skillKey) {
+            "vocals" -> a.skills.copy(vocals = boost(a.skills.vocals)) to "Voix"
+            "writing" -> a.skills.copy(writing = boost(a.skills.writing)) to "Plume"
+            "production" -> a.skills.copy(production = boost(a.skills.production)) to "Prod"
+            "stage" -> a.skills.copy(stage = boost(a.skills.stage)) to "Scène"
+            else -> return
+        }
+        cur = EmpireEngine.addFinanceEntry(cur, "Coaching $label", "training", -80L)
+        cur = cur.copy(
+            artist = cur.artist.copy(
+                energy = (cur.artist.energy - 15).coerceAtLeast(0),
+                inspiration = (cur.artist.inspiration + 5).coerceAtMost(100),
+                skills = skills
+            )
+        )
+        commitGame(cur, "Coaching $label réussi (-80 € · -15 Vie · +5 Insp.) !")
+    }
+
+    fun claimMission(missionId: String) {
+        val mission = _uiState.value.missions.firstOrNull { it.id == missionId } ?: return
+        if (!mission.completed || mission.claimed) return
+        var cur = EmpireEngine.addFinanceEntry(_gameState.value, "Objectif : ${mission.title}", "event", mission.rewardCash)
+        cur = cur.copy(
+            artist = cur.artist.copy(
+                hype = (cur.artist.hype + mission.rewardHype).coerceIn(0, 100),
+                fame = (cur.artist.fame + 2).coerceIn(0, 100)
+            ),
+            claimedMissionIds = cur.claimedMissionIds + missionId
+        )
+        commitGame(cur, "Objectif validé : +${Lot1Catalog.formatCurrencyEuro(mission.rewardCash)} !")
+    }
+
+    fun advanceTime(mode: String) {
+        if (_uiState.value.timeTransition.isRunning) return
+        val (days, label) = when (mode) {
+            "day" -> 1 to "Passage au jour suivant…"
+            "week" -> 7 to "Simulation de la semaine…"
+            else -> 30 to "Simulation du mois…"
+        }
+        _uiState.update {
+            it.copy(timeTransition = Lot1TimeTransitionState(isRunning = true, label = label))
+        }
+
+        viewModelScope.launch {
+            delay(if (days == 1) 420L else if (days == 7) 580L else 720L)
+            val before = _gameState.value
+            val beforeArtist = before.artist
+            var cur = before
+
+            val newDay = beforeArtist.dayOffset + days
+            val prevWeek = beforeArtist.weeksActive.coerceAtLeast(1)
+            val newWeek = max(1, (newDay / 7) + 1)
+
+            // Energy / Inspiration gentle daily recovery
+            val eGain = when (days) { 1 -> 12; 7 -> 28; else -> 40 }
+            val iGain = when (days) { 1 -> 6; 7 -> 14; else -> 22 }
+            cur = cur.copy(
+                artist = cur.artist.copy(
+                    dayOffset = newDay,
+                    weeksActive = newWeek,
+                    energy = (cur.artist.energy + eGain).coerceAtMost(cur.artist.maxEnergy),
+                    inspiration = (cur.artist.inspiration + iGain).coerceAtMost(100)
+                )
+            )
+
+            // Simulate weekly engine ticks for every crossed week
+            val weeksToTick = (newWeek - prevWeek).coerceAtLeast(0)
+            if (days == 1) {
+                cur = DramaEngine.tickDay(cur)
+                cur = EmpireEngine.simulateIndustryCompetition(cur, isWeek = false)
+            } else {
+                val ticks = max(1, weeksToTick)
+                repeat(ticks) {
+                    val dramaMult = DramaEngine.getStreamMultiplier(cur)
+                    val (afterStreams, _) = EmpireEngine.simulateWeeklyStreams(cur, dramaMult)
+                    cur = afterStreams
+                    cur = EmpireEngine.tickEmpireWeek(cur)
+                    cur = DramaEngine.tickWeek(cur)
+                }
+            }
+
+            // Organic fan drift
+            val organicFans = if (cur.artist.fans > 0L) {
+                max(1L, ((cur.artist.fans * 0.008) * days * (0.85 + Random.nextDouble() * 0.35)).roundToLong())
+            } else 0L
+            if (organicFans > 0L) {
+                cur = cur.copy(
+                    artist = cur.artist.copy(fans = cur.artist.fans + organicFans)
+                )
+            }
+
+            // Monthly living expenses
+            if (days >= 30) {
+                cur = EmpireEngine.addFinanceEntry(cur, "Frais personnels mensuels", "life", -180L)
+            }
+
+            val newDate = Lot1Catalog.formatAccueilDateSingle(newDay)
+            val cashDelta = cur.artist.cash - beforeArtist.cash
+            val fansDelta = cur.artist.fans - beforeArtist.fans
+            val listenersDelta = cur.artist.monthlyListeners - beforeArtist.monthlyListeners
+
+            val highlight = when {
+                cur.dramaEngine.activeMajor != null -> "Alerte AllDrama active : ${cur.dramaEngine.activeMajor!!.hashtag} !"
+                days >= 30 -> "Mois simulé · Frais : -180 € · Royalties & industrie mises à jour."
+                days == 7 -> "Semaine simulée · Marché, rivaux & jauges actualisés."
+                else -> "Nouvelle journée au calendrier."
+            }
+
+            cur = cur.copy(
+                streamNews = (listOf(
+                    StreamNewsRecord(
+                        id = "tick_${System.currentTimeMillis()}",
+                        title = when (days) {
+                            1 -> "Journée du $newDate"
+                            7 -> "Bilan hebdo · S$newWeek"
+                            else -> "Bilan mensuel · $newDate"
+                        },
+                        detail = highlight,
+                        dateLabel = "J${newDay + 1}",
+                        category = "news",
+                        deltaText = if (cashDelta != 0L) "${if (cashDelta > 0) "+" else ""}${Lot1Catalog.formatCurrencyEuro(cashDelta)}" else ""
+                    )
+                ) + cur.streamNews).take(40)
+            )
+            cur = IndustryBus.emit(cur, "time.advanced", "CoreEngine", summary = "+$days jour(s) → $newDate").first
+
+            val summary = Lot1TimeDeltaSummary(
+                periodLabel = when (days) { 1 -> "+1 Jour"; 7 -> "+1 Semaine"; else -> "+1 Mois" },
+                daysAdvanced = days,
+                newDateLabel = newDate,
+                cashDelta = cashDelta,
+                energyDelta = cur.artist.energy - beforeArtist.energy,
+                inspirationDelta = cur.artist.inspiration - beforeArtist.inspiration,
+                fansDelta = fansDelta,
+                listenersDelta = listenersDelta,
+                highlightNote = highlight
+            )
+
+            _gameState.value = cur
+            syncUiFromGame(
+                game = cur,
+                timeTransition = Lot1TimeTransitionState(isRunning = false, label = "", summary = summary)
+            )
+            repository.saveGameState(cur)
+            if (cur.hasStartedCareer) {
+                FirebaseRtdbRepository.syncPlayer(cur.playerId, cur.artist)
+            }
+        }
+    }
+
+    // AllDrama 1.1 public actions
+    fun dramaChooseEscalation(optionId: String) {
+        val res = DramaEngine.chooseEscalationDecision(_gameState.value, optionId)
+        commitGame(res.state, res.message)
+    }
+
+    fun dramaChoosePeak(optionId: String) {
+        val res = DramaEngine.choosePeakDecision(_gameState.value, optionId)
+        commitGame(res.state, res.message)
+    }
+
+    fun dramaSubmitStatement(toneId: String, text: String) {
+        val res = DramaEngine.submitOfficialStatement(_gameState.value, toneId, text)
+        commitGame(res.state, res.message)
+    }
+
+    fun dramaVerifyClues(clueIds: Set<String>) {
+        val res = DramaEngine.verifyImpersonationClues(_gameState.value, clueIds)
+        commitGame(res.state, res.message)
+    }
+
+    fun dramaResolveImpersonation(optionId: String) {
+        val res = DramaEngine.resolveImpersonationAction(_gameState.value, optionId)
+        commitGame(res.state, res.message)
+    }
+
+    // LOT 3 Studio 2.1.3 actions
+    fun studioCreateSingle(
+        title: String,
+        genreId: String,
+        subGenres: List<String>,
+        themes: List<String>,
+        durationSec: Int,
+        explicit: Boolean,
+        isCollab: Boolean,
+        featuringName: String,
+        coverColorHex: String,
+        releaseNow: Boolean
+    ) {
+        val res = StudioEngine.createSingle(
+            state = _gameState.value,
+            title = title,
+            genreId = genreId,
+            subGenres = subGenres,
+            themes = themes,
+            durationSec = durationSec,
+            explicit = explicit,
+            isCollab = isCollab,
+            featuringName = featuringName,
+            coverColorHex = coverColorHex,
+            releaseImmediately = releaseNow
+        )
+        commitGame(res.state, res.message)
+    }
+
+    fun studioCreateAlbum(title: String, trackIds: List<String>, coverColorHex: String, releaseNow: Boolean) {
+        val res = StudioEngine.createAlbum(_gameState.value, title, trackIds, coverColorHex, releaseNow)
+        commitGame(res.state, res.message)
+    }
+
+    fun studioReleaseSingle(songId: String) {
+        val res = StudioEngine.releaseSingle(_gameState.value, songId)
+        commitGame(res.state, res.message)
+    }
+
+    fun studioUpgradeMixMaster(songId: String, tierId: String) {
+        val res = StudioEngine.upgradeMixMaster(_gameState.value, songId, tierId)
+        commitGame(res.state, res.message)
+    }
+
+    fun studioShootVideo(songId: String) {
+        val res = StudioEngine.shootMusicVideo(_gameState.value, songId)
+        commitGame(res.state, res.message)
+    }
+
+    fun studioLaunchPromo(songId: String, promoId: String) {
+        val res = StudioEngine.launchPromo(_gameState.value, songId, promoId)
+        commitGame(res.state, res.message)
+    }
+
+    fun studioSelectOrBuyStudio(studioId: String) {
+        val res = StudioEngine.selectOrBuyStudio(_gameState.value, studioId)
+        commitGame(res.state, res.message)
+    }
+
+    fun studioBuyEquipment(equipId: String) {
+        val res = StudioEngine.buyEquipment(_gameState.value, equipId)
+        commitGame(res.state, res.message)
+    }
+
+    fun studioSelectProducer(producerId: String) {
+        val res = StudioEngine.selectProducer(_gameState.value, producerId)
+        commitGame(res.state, res.message)
+    }
+
+    // LOT 4 AllTicket & AllStage actions
+    fun tourPlayShow(
+        city: WorldCitySeed,
+        venue: WorldVenueSeed,
+        stdPrice: Int,
+        premPrice: Int,
+        vipPrice: Int,
+        backPrice: Int,
+        openerName: String,
+        openerCost: Long,
+        sponsorName: String,
+        sponsorBonus: Long
+    ) {
+        val (next, msg) = TourAndStageEngine.bookAndPlayShow(
+            state = _gameState.value,
+            city = city,
+            venue = venue,
+            standardPrice = stdPrice,
+            premiumPrice = premPrice,
+            vipPrice = vipPrice,
+            backstagePrice = backPrice,
+            openerName = openerName,
+            openerCost = openerCost,
+            sponsorName = sponsorName,
+            sponsorBonus = sponsorBonus,
+            stageCatalog = _catalogs.value.stageCatalog
+        )
+        commitGame(next, msg)
+    }
+
+    fun stageUpdateDesign(design: StageDesignState) {
+        commitGame(_gameState.value.copy(stageDesign = design), "Scène AllStage sauvegardée.")
+    }
+
+    // LOT 5 Apps & Chat actions
+    fun appPublishPost(platform: String, text: String, hashtag: String) {
+        val cur = _gameState.value
+        val likes = max(12, ((cur.artist.fans / 12L) + Random.nextLong(8, 120)).toInt())
+        val post = SocialPostRecord(
+            id = "pst_${UUID.randomUUID().toString().take(8)}",
+            platform = platform,
+            authorName = cur.artist.stageName,
+            authorHandle = "@${cur.artist.stageName.lowercase().replace(" ", "")}",
+            isPlayer = true,
+            verified = cur.artist.fame >= 25,
+            text = text,
+            hashtag = hashtag,
+            likes = likes,
+            reposts = max(2, likes / 6),
+            comments = max(1, likes / 8),
+            dayOffset = cur.artist.dayOffset
+        )
+        val gainFans = max(5L, (likes / 8).toLong())
+        val next = cur.copy(
+            socialPosts = listOf(post) + cur.socialPosts,
+            artist = cur.artist.copy(
+                playerPostCount = cur.artist.playerPostCount + 1,
+                hype = (cur.artist.hype + 3).coerceIn(0, 100),
+                fans = cur.artist.fans + gainFans
+            )
+        )
+        commitGame(next, "Post publié sur ${platform.uppercase()} (+$gainFans fans) !")
+    }
+
+    fun appLaunchViralChallenge(songId: String) {
+        val cur = _gameState.value
+        val song = cur.songs.firstOrNull { it.id == songId } ?: return
+        val boost = max(260L, (song.quality * 16L) + Random.nextLong(120, 650))
+        val next = cur.copy(
+            viralChallengesCount = cur.viralChallengesCount + 1,
+            songs = cur.songs.map {
+                if (it.id == songId) it.copy(
+                    viralScore = (it.viralScore + 14).coerceAtMost(100),
+                    weeklyStreams = it.weeklyStreams + boost,
+                    totalStreams = it.totalStreams + boost
+                ) else it
+            },
+            artist = cur.artist.copy(
+                hype = (cur.artist.hype + 7).coerceIn(0, 100),
+                fans = cur.artist.fans + max(25L, boost / 10L),
+                totalStreams = cur.artist.totalStreams + boost
+            )
+        )
+        commitGame(next, "Challenge AllTok lancé (+$boost streams) !")
+    }
+
+    fun appPitchPlaylist(playlistId: String) {
+        val cur = _gameState.value
+        val pl = _catalogs.value.appsCatalog.playlists.firstOrNull { it.id == playlistId } ?: return
+        val streamGain = max(350L, (pl.boostPct * 45L))
+        val next = cur.copy(
+            pitchedPlaylistIds = cur.pitchedPlaylistIds + playlistId,
+            artist = cur.artist.copy(
+                monthlyListeners = cur.artist.monthlyListeners + streamGain,
+                totalStreams = cur.artist.totalStreams + streamGain,
+                hype = (cur.artist.hype + 4).coerceIn(0, 100)
+            )
+        )
+        commitGame(next, "Playlist ${pl.name} pitchée (+$streamGain écoutes) !")
+    }
+
+    fun appPitchRadio(stationId: String, songId: String) {
+        val cur = _gameState.value
+        val st = _catalogs.value.appsCatalog.radioStations.firstOrNull { it.id == stationId } ?: return
+        val song = cur.songs.firstOrNull { it.id == songId } ?: return
+        if (cur.artist.cash < st.fee) {
+            _uiState.update { it.copy(feedbackBanner = "Budget insuffisant (${st.fee} € requis pour ${st.name}).") }
+            return
+        }
+        val accepted = (song.quality + cur.artist.fame) >= (st.minPop + 42) || Random.nextInt(100) < 58
+        val gain = if (accepted) max(800L, st.reach / 450L) else 0L
+        var next = EmpireEngine.addFinanceEntry(cur, "Pitch radio ${st.name}", "promo", -st.fee)
+        next = next.copy(
+            radioPitches = listOf(
+                RadioPitchRecord("rp_${UUID.randomUUID().toString().take(6)}", st.id, st.name, song.id, song.title, accepted, gain, cur.artist.dayOffset)
+            ) + next.radioPitches,
+            songs = next.songs.map {
+                if (it.id == songId && accepted) it.copy(radioAirplay = it.radioAirplay + gain, totalStreams = it.totalStreams + (gain / 3L)) else it
+            },
+            artist = next.artist.copy(
+                hype = (next.artist.hype + if (accepted) 6 else 1).coerceIn(0, 100),
+                monthlyListeners = next.artist.monthlyListeners + (gain / 2L)
+            )
+        )
+        commitGame(next, if (accepted) "${st.name} ajoute \"${song.title}\" en rotation !" else "${st.name} décline pour l'instant.")
+    }
+
+    fun appEnterAward(ceremonyId: String, categoryId: String) {
+        val cur = _gameState.value
+        val cer = _catalogs.value.appsCatalog.awardCeremonies.firstOrNull { it.id == ceremonyId } ?: return
+        val cat = cer.categories.firstOrNull { it.id == categoryId } ?: return
+        val score = cur.artist.fame + cur.artist.hype + (cur.songs.maxOfOrNull { it.quality } ?: 40)
+        val won = score >= (cer.prestige + 45) || Random.nextInt(100) < 42
+        val year = 2026 + (cur.artist.dayOffset / 365)
+        var next = cur.copy(
+            awardWins = listOf(
+                AwardWinRecord("awd_${UUID.randomUUID().toString().take(6)}", cer.id, cer.name, cat.name, year, won)
+            ) + cur.awardWins
+        )
+        if (won) {
+            next = EmpireEngine.addFinanceEntry(next, "Prix ${cer.shortName} · ${cat.name}", "event", 5000L)
+            next = next.copy(
+                artist = next.artist.copy(
+                    fame = (next.artist.fame + 8).coerceIn(0, 100),
+                    reputation = (next.artist.reputation + 6).coerceIn(0, 100),
+                    hype = (next.artist.hype + 12).coerceIn(0, 100)
+                )
+            )
+        }
+        commitGame(next, if (won) "🏆 Victoire ${cer.shortName} : ${cat.name} (+5 000 €) !" else "Nomination ${cer.shortName} : pas remporté cette année.")
+    }
+
+    fun appSignDeal(dealId: String) {
+        val cur = _gameState.value
+        val d = _catalogs.value.appsCatalog.dealMarketplace.firstOrNull { it.id == dealId } ?: return
+        if (dealId in cur.signedDealIds) return
+        var next = EmpireEngine.addFinanceEntry(cur, "Deal ${d.partner}", "contract", d.baseAmount)
+        next = next.copy(
+            signedDealIds = next.signedDealIds + dealId,
+            artist = next.artist.copy(
+                fame = (next.artist.fame + 2).coerceIn(0, 100),
+                reputation = (next.artist.reputation + 3).coerceIn(0, 100)
+            )
+        )
+        commitGame(next, "Contrat signé avec ${d.partner} (+${Lot1Catalog.formatCurrencyEuro(d.baseAmount)}) !")
+    }
+
+    fun appAcceptJob(jobId: String) {
+        val cur = _gameState.value
+        val job = _catalogs.value.appsCatalog.jobs.firstOrNull { it.id == jobId } ?: return
+        if (jobId in cur.completedJobIds) return
+        var next = EmpireEngine.addFinanceEntry(cur, "Mission ${job.company}", "contract", job.budget)
+        next = next.copy(completedJobIds = next.completedJobIds + jobId)
+        commitGame(next, "Opportunité validée (+${Lot1Catalog.formatCurrencyEuro(job.budget)}) !")
+    }
+
+    fun appSignBrand(brandId: String) {
+        val cur = _gameState.value
+        val b = _catalogs.value.appsCatalog.brands.firstOrNull { it.id == brandId } ?: return
+        if (brandId in cur.signedBrandIds) return
+        var next = EmpireEngine.addFinanceEntry(cur, "Contrat ${b.name}", "brand", b.budget)
+        next = next.copy(
+            signedBrandIds = next.signedBrandIds + brandId,
+            artist = next.artist.copy(
+                fame = (next.artist.fame + 4).coerceIn(0, 100),
+                hype = (next.artist.hype + 5).coerceIn(0, 100)
+            )
+        )
+        commitGame(next, "Ambassadeur ${b.name} (+${Lot1Catalog.formatCurrencyEuro(b.budget)}) !")
+    }
+
+    fun appPostSnap(caption: String, filterId: String, sticker: String) {
+        val cur = _gameState.value
+        val views = max(45, ((cur.artist.fans / 8L) + Random.nextLong(20, 260)).toInt())
+        val story = SnapStoryRecord(
+            id = "snp_${UUID.randomUUID().toString().take(6)}",
+            authorName = cur.artist.stageName,
+            caption = caption,
+            filterId = filterId,
+            sticker = sticker,
+            views = views,
+            dayOffset = cur.artist.dayOffset
+        )
+        val next = cur.copy(
+            snapStories = listOf(story) + cur.snapStories,
+            artist = cur.artist.copy(hype = (cur.artist.hype + 2).coerceIn(0, 100))
+        )
+        commitGame(next, "Story Snap Starz publiée ($views vues) !")
+    }
+
+    fun chatSendMessage(contactId: String, text: String) {
+        val cur = _gameState.value
+        val thread = cur.chatThreads.firstOrNull { it.contactId == contactId } ?: return
+        val (replyText, relGain) = ChatAiEngine.buildContextualReply(thread.contactName, thread.archetype, text, cur)
+        val userMsg = ChatMessageRecord("m_${System.nanoTime()}", true, text, "À l'instant")
+        val replyMsg = ChatMessageRecord("r_${System.nanoTime()}", false, replyText, "À l'instant")
+        val nextThreads = cur.chatThreads.map { t ->
+            if (t.contactId == contactId) {
+                t.copy(
+                    relationship = (t.relationship + relGain).coerceIn(0, 100),
+                    messages = t.messages + userMsg + replyMsg
+                )
+            } else t
+        }
+        commitGame(cur.copy(chatThreads = nextThreads), null)
+    }
+}

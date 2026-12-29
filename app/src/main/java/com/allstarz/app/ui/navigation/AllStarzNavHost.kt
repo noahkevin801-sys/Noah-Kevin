@@ -1,0 +1,216 @@
+package com.allstarz.app.ui.navigation
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import com.allstarz.app.core.design.LiquidGlassBackground
+import com.allstarz.app.core.design.LocalStarzPalette
+import com.allstarz.app.core.engine.DramaEngine
+import com.allstarz.app.ui.apps.AppsEcosystemScreen
+import com.allstarz.app.ui.charts.ChartsAllTicketScreen
+import com.allstarz.app.ui.chat.ChatScreen
+import com.allstarz.app.ui.core.AllStarzCoreViewModel
+import com.allstarz.app.ui.home.AccueilScreen
+import com.allstarz.app.ui.home.AllDramaCrisisModal
+import com.allstarz.app.ui.lot1.Lot1UiState
+import com.allstarz.app.ui.onboarding.OnboardingLot1Screen
+import com.allstarz.app.ui.settings.ThemeSettingsPreviewScreen
+import com.allstarz.app.ui.studio.StudioScreen
+
+/**
+ * Root navigation shell connecting ALL 5 LOTS (100% Native Kotlin + Jetpack Compose):
+ * - LOT 1: Liquid Glass / Dark Premium theme, Onboarding, Accueil Dashboard, 2-island Floating Dock
+ * - LOT 2: Room DB, world-state.json, EmpireEngine, IndustryBus, AllDrama 1.1 Modal, Firebase RTDB
+ * - LOT 3: Complete Studio 2.1.3 (Singles/Albums wizards, stats, studios/producers, promo)
+ * - LOT 4: Weighted Charts (14 charts), AllTicket/Tournées (241 cities / 51 venues), AllStage (54 elements)
+ * - LOT 5: 14 Internal Smartphone Apps + Contextual Messaging / Chat AI
+ */
+@Composable
+fun AllStarzRootShell(
+    state: Lot1UiState,
+    viewModel: AllStarzCoreViewModel
+) {
+    val p = LocalStarzPalette.current
+    val gameState by viewModel.gameState.collectAsState()
+    val catalogs by viewModel.catalogs.collectAsState()
+
+    var currentRoute by remember { mutableStateOf(AllStarzRoute.ACCUEIL) }
+    var lastQuickAppHint by remember { mutableStateOf<String?>(null) }
+    var showDramaModal by remember { mutableStateOf(false) }
+
+    var studioImmersive by remember { mutableStateOf(false) }
+    var appsImmersive by remember { mutableStateOf(false) }
+    var chatImmersive by remember { mutableStateOf(false) }
+
+    val hasActiveDrama = gameState.dramaEngine.activeMajor != null || gameState.dramaEngine.activeMinor != null
+    val hideGlobalDock = shouldHideGlobalNav(
+        route = currentRoute.route,
+        activeStudioEditorOpen = currentRoute == AllStarzRoute.MUSIC && studioImmersive,
+        activeImmersiveApp = (currentRoute == AllStarzRoute.APPS && appsImmersive) ||
+            (currentRoute == AllStarzRoute.CHAT && chatImmersive)
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(p.bgPage)
+    ) {
+        if (!state.isHydrated) {
+            LiquidGlassBackground {
+                Box(modifier = Modifier.fillMaxSize())
+            }
+            return@Box
+        }
+
+        if (!state.hasStartedCareer) {
+            LiquidGlassBackground {
+                OnboardingLot1Screen(
+                    onStartCareer = { name, genre, origin, avatar ->
+                        viewModel.startCareer(name, genre, origin, avatar)
+                    }
+                )
+            }
+            return@Box
+        }
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            AnimatedContent(
+                targetState = currentRoute,
+                transitionSpec = {
+                    fadeIn(animationSpec = tween(180)) togetherWith fadeOut(animationSpec = tween(140))
+                },
+                label = "allstarz_route_transition",
+                modifier = Modifier.fillMaxSize()
+            ) { route ->
+                LiquidGlassBackground(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(p.bgPage)
+                ) {
+                    when (route) {
+                        AllStarzRoute.ACCUEIL -> AccueilScreen(
+                            state = state,
+                            onAdvanceTime = viewModel::advanceTime,
+                            onTrainSkill = viewModel::trainSkill,
+                            onClaimMission = viewModel::claimMission,
+                            onSelectAvatar = viewModel::setAvatarUrl,
+                            onDismissTimeSummary = viewModel::dismissTimeTransition,
+                            onClearFeedback = viewModel::clearFeedback,
+                            onNavigateTab = { target ->
+                                lastQuickAppHint = null
+                                currentRoute = target
+                            },
+                            onOpenQuickApp = { appId ->
+                                if (appId == "alldrama") {
+                                    showDramaModal = true
+                                } else {
+                                    lastQuickAppHint = appId
+                                    currentRoute = AllStarzRoute.APPS
+                                }
+                            },
+                            onOpenDrama = { showDramaModal = true },
+                            hasActiveDrama = hasActiveDrama
+                        )
+
+                        AllStarzRoute.MUSIC -> StudioScreen(
+                            gameState = gameState,
+                            onImmersiveChange = { studioImmersive = it },
+                            onCreateSingle = viewModel::studioCreateSingle,
+                            onCreateAlbum = viewModel::studioCreateAlbum,
+                            onReleaseSingle = viewModel::studioReleaseSingle,
+                            onUpgradeMixMaster = viewModel::studioUpgradeMixMaster,
+                            onShootVideo = viewModel::studioShootVideo,
+                            onLaunchPromo = viewModel::studioLaunchPromo,
+                            onSelectOrBuyStudio = viewModel::studioSelectOrBuyStudio,
+                            onBuyEquipment = viewModel::studioBuyEquipment,
+                            onSelectProducer = viewModel::studioSelectProducer
+                        )
+
+                        AllStarzRoute.CHARTS -> ChartsAllTicketScreen(
+                            gameState = gameState,
+                            catalogs = catalogs,
+                            onPlayShow = viewModel::tourPlayShow,
+                            onUpdateStage = viewModel::stageUpdateDesign
+                        )
+
+                        AllStarzRoute.APPS -> AppsEcosystemScreen(
+                            gameState = gameState,
+                            catalogs = catalogs,
+                            initialAppId = lastQuickAppHint,
+                            onImmersiveChange = { appsImmersive = it },
+                            onPublishPost = viewModel::appPublishPost,
+                            onLaunchViralChallenge = viewModel::appLaunchViralChallenge,
+                            onPitchPlaylist = viewModel::appPitchPlaylist,
+                            onPitchRadio = viewModel::appPitchRadio,
+                            onEnterAward = viewModel::appEnterAward,
+                            onSignDeal = viewModel::appSignDeal,
+                            onSignBrand = viewModel::appSignBrand,
+                            onAcceptJob = viewModel::appAcceptJob,
+                            onPostSnap = viewModel::appPostSnap,
+                            onOpenDramaModal = { showDramaModal = true }
+                        )
+
+                        AllStarzRoute.CHAT -> ChatScreen(
+                            gameState = gameState,
+                            onImmersiveChange = { chatImmersive = it },
+                            onSendMessage = viewModel::chatSendMessage
+                        )
+
+                        AllStarzRoute.SETTINGS -> ThemeSettingsPreviewScreen(
+                            state = state,
+                            onSelectTheme = viewModel::setColorTheme,
+                            onToggleDarkMode = viewModel::setDarkMode,
+                            onSelectUiStyle = viewModel::setUiStyle,
+                            onResetCareer = {
+                                currentRoute = AllStarzRoute.ACCUEIL
+                                viewModel.resetCareer()
+                            },
+                            onImportLegacyJson = viewModel::importLegacySaveJson
+                        )
+                    }
+                }
+            }
+
+            if (!hideGlobalDock) {
+                AllStarzFloatingDock(
+                    currentRoute = currentRoute,
+                    badges = state.badges,
+                    onNavigate = { target ->
+                        lastQuickAppHint = null
+                        studioImmersive = false
+                        appsImmersive = false
+                        chatImmersive = false
+                        currentRoute = target
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
+            }
+        }
+    }
+
+    if (showDramaModal) {
+        AllDramaCrisisModal(
+            dramaState = gameState.dramaEngine,
+            commManagerHired = DramaEngine.getCommManagerProfile(gameState).hired,
+            onChooseEscalation = viewModel::dramaChooseEscalation,
+            onChoosePeak = viewModel::dramaChoosePeak,
+            onSubmitStatement = viewModel::dramaSubmitStatement,
+            onVerifyClues = viewModel::dramaVerifyClues,
+            onResolveImpersonation = viewModel::dramaResolveImpersonation,
+            onDismiss = { showDramaModal = false }
+        )
+    }
+}
