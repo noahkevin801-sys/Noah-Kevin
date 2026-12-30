@@ -692,6 +692,70 @@ fun StarzIcon(
                 }
                 drawPath(sPath, tint, style = stroke)
             }
+
+            "flash" -> {
+                val bolt = Path().apply {
+                    moveTo(13f * sx, 2f * sy)
+                    lineTo(4.5f * sx, 13f * sy)
+                    lineTo(11.5f * sx, 13f * sy)
+                    lineTo(10.5f * sx, 22f * sy)
+                    lineTo(19.5f * sx, 10.5f * sy)
+                    lineTo(12.5f * sx, 10.5f * sy)
+                    close()
+                }
+                drawPath(bolt, tint, style = stroke)
+            }
+
+            "flip_camera" -> {
+                val topArc = Path().apply {
+                    moveTo(4f * sx, 10f * sy)
+                    cubicTo(6f * sx, 4.5f * sy, 14f * sx, 3.5f * sy, 18.5f * sx, 8f * sy)
+                }
+                drawPath(topArc, tint, style = stroke)
+                drawLine(tint, pt(18.5f, 8f), pt(18.5f, 4.5f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(18.5f, 8f), pt(15f, 8f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                val botArc = Path().apply {
+                    moveTo(20f * sx, 14f * sy)
+                    cubicTo(18f * sx, 19.5f * sy, 10f * sx, 20.5f * sy, 5.5f * sx, 16f * sy)
+                }
+                drawPath(botArc, tint, style = stroke)
+                drawLine(tint, pt(5.5f, 16f), pt(5.5f, 19.5f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(5.5f, 16f), pt(9f, 16f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+
+            "cube" -> {
+                val cube = Path().apply {
+                    moveTo(12f * sx, 2.5f * sy)
+                    lineTo(20.5f * sx, 7.2f * sy)
+                    lineTo(20.5f * sx, 16.8f * sy)
+                    lineTo(12f * sx, 21.5f * sy)
+                    lineTo(3.5f * sx, 16.8f * sy)
+                    lineTo(3.5f * sx, 7.2f * sy)
+                    close()
+                }
+                drawPath(cube, tint, style = stroke)
+                drawLine(tint, pt(3.5f, 7.2f), pt(12f, 12f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(20.5f, 7.2f), pt(12f, 12f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(12f, 12f), pt(12f, 21.5f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+
+            "video" -> {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = pt(2.5f, 6f),
+                    size = Size(13f * sx, 12f * sy),
+                    cornerRadius = CornerRadius(2.5f * sx, 2.5f * sy),
+                    style = stroke
+                )
+                val lens = Path().apply {
+                    moveTo(15.5f * sx, 10f * sy)
+                    lineTo(21.5f * sx, 6.8f * sy)
+                    lineTo(21.5f * sx, 17.2f * sy)
+                    lineTo(15.5f * sx, 14f * sy)
+                    close()
+                }
+                drawPath(lens, tint, style = stroke)
+            }
         }
     }
 }

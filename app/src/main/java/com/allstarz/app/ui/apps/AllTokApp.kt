@@ -40,6 +40,9 @@ import com.allstarz.app.core.design.LiquidGlassCard
 import com.allstarz.app.core.design.LiquidGlassSubtleCard
 import com.allstarz.app.core.design.LocalStarzPalette
 import com.allstarz.app.core.design.StarzIcon
+import com.allstarz.app.core.graphics.ArtworkKind
+import com.allstarz.app.core.graphics.StarzAnimatedEqualizer
+import com.allstarz.app.core.graphics.StarzGeneratedArtwork
 import com.allstarz.app.core.model.AllStarzGameState
 import com.allstarz.app.ui.lot1.Lot1Catalog
 import com.allstarz.app.ui.studio.parseHexColor
@@ -130,30 +133,49 @@ fun AllTokApp(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .clip(RoundedCornerShape(26.dp))
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(
-                                                parseHexColor(vid.accentHex, accent),
-                                                parseHexColor(vid.secondaryHex, Color(0xFF0F172A)),
-                                                Color(0xFF06070D)
+                                    .clickable { paused = !paused }
+                            ) {
+                                StarzGeneratedArtwork(
+                                    seed = "alltok_${vid.id}_${vid.soundTitle}",
+                                    title = vid.soundTitle,
+                                    subtitle = vid.authorHandle,
+                                    kind = ArtworkKind.BACKSTAGE,
+                                    accentHex = vid.accentHex,
+                                    secondaryHex = vid.secondaryHex,
+                                    widthPx = 540,
+                                    heightPx = 880,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(
+                                                    Color.Black.copy(alpha = 0.25f),
+                                                    Color.Transparent,
+                                                    Color.Black.copy(alpha = 0.80f)
+                                                )
                                             )
                                         )
-                                    )
-                                    .clickable { paused = !paused }
-                                    .padding(16.dp)
-                            ) {
-                                if (paused) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(64.dp)
-                                            .clip(CircleShape)
-                                            .background(Color.Black.copy(alpha = 0.45f))
-                                            .align(Alignment.Center),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        StarzIcon("play", Color.White, size = 28.dp)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(16.dp)
+                                ) {
+                                    if (paused) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(64.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.Black.copy(alpha = 0.48f))
+                                                .align(Alignment.Center),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            StarzIcon("play", Color.White, size = 28.dp)
+                                        }
                                     }
-                                }
 
                                 // Top badge
                                 Text(
@@ -211,10 +233,16 @@ fun AllTokApp(
                                     }
                                     Text(vid.caption, color = Color.White, fontSize = 13.sp, lineHeight = 18.sp)
                                     Text(vid.hashtag, color = Color(0xFFDDD6FE), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        StarzIcon("music", Color.White, size = 14.dp)
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        StarzAnimatedEqualizer(
+                                            isPlaying = !paused,
+                                            barColor = Color(0xFFDDD6FE),
+                                            barCount = 6,
+                                            modifier = Modifier.size(width = 26.dp, height = 13.dp)
+                                        )
                                         Text("${vid.soundTitle} · ${Lot1Catalog.formatCompactNumber(vid.soundUses.toLong())} vidéos", color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp)
                                     }
+                                }
                                 }
                             }
                         }

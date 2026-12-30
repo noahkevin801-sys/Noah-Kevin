@@ -558,7 +558,9 @@ data class StageElementInstance(
     val h: Float = 1f,
     val d: Float = 2f,
     val rotationDeg: Float = 0f,
-    val colorHex: String = "#38BDF8"
+    val colorHex: String = "#38BDF8",
+    val material: String = "matte_dark",
+    val shape: String = "box"
 )
 
 @Serializable
@@ -886,7 +888,31 @@ data class AllStarzGameState(
     val socialBio: String = "Artiste indépendant · Studio, scène et vision globale.",
     val artistLocation: String = "Paris, FR",
     val pendingSyncCount: Int = 0,
-    val lastCloudSyncAt: Long = 0L
+    val lastCloudSyncAt: Long = 0L,
+    // 2.1.3 Native 3D / Graphics / Locale / Profile extensions
+    val avatar3d: Avatar3dConfig = Avatar3dConfig(),
+    val graphicsSettings: GraphicsSettingsState = GraphicsSettingsState(),
+    val appLanguage: String = "fr"
+)
+
+@Serializable
+data class Avatar3dConfig(
+    val outfit: String = "streetwear_hoodie", // streetwear_hoodie | gala_suit | metallic_stage | cyber_night | varsity_retro
+    val hairstyle: String = "taper",          // taper | afro | locks | bob | mohawk | bun
+    val accessory: String = "stage_mic",      // none | sunglasses | gold_chain | studio_headphones | cap | stage_mic
+    val skinToneHex: String = "#C68642",
+    val neonAccentHex: String = "#8B5CF6",
+    val animation: String = "idle"            // idle | stage | victory
+)
+
+@Serializable
+data class GraphicsSettingsState(
+    val mode: String = "balanced",            // performance | balanced | advanced
+    val objects3dEnabled: Boolean = true,
+    val advancedAnimations: Boolean = true,
+    val depthEffects: Boolean = true,
+    val shadows3d: Boolean = true,
+    val textureQuality: String = "med"        // low | med | high
 )
 
 @Serializable

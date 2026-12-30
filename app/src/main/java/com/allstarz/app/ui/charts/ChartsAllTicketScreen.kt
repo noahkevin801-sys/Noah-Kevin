@@ -62,10 +62,14 @@ import com.allstarz.app.core.design.LocalStarzPalette
 import com.allstarz.app.core.design.StarzIcon
 import com.allstarz.app.core.engine.StudioData
 import com.allstarz.app.core.engine.TourAndStageEngine
+import com.allstarz.app.core.graphics.ArtworkKind
+import com.allstarz.app.core.graphics.StarzGeneratedArtwork
 import com.allstarz.app.core.model.AllStarzGameState
 import com.allstarz.app.core.model.StageDesignState
 import com.allstarz.app.core.model.StageElementInstance
 import com.allstarz.app.ui.lot1.Lot1Catalog
+import com.allstarz.app.ui.stage3d.AllStage3dViewport
+import com.allstarz.app.ui.stage3d.StageCameraPreset
 import com.allstarz.app.ui.studio.parseHexColor
 import java.util.UUID
 import kotlin.math.abs
@@ -458,6 +462,18 @@ private fun ChartsSection(
                                 fontWeight = FontWeight.ExtraBold
                             )
                         }
+                        StarzGeneratedArtwork(
+                            seed = "chart_${row.artistName}_${row.title}",
+                            title = row.title,
+                            subtitle = row.artistName,
+                            kind = if (row.isPlayer) ArtworkKind.COVER else ArtworkKind.CHART_BADGE,
+                            accentHex = if (row.rank <= 3) "#F59E0B" else if (row.isPlayer) "#8B5CF6" else null,
+                            widthPx = 140,
+                            heightPx = 140,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = row.title + if (row.isPlayer) " ★" else "",
@@ -1117,6 +1133,8 @@ private fun AllStageSection(
     val design = gameState.stageDesign
     var selectedElementId by remember { mutableStateOf(design.elements.firstOrNull()?.id) }
     var activeCategory by remember { mutableStateOf("structure") }
+    var cameraPreset by remember { mutableStateOf(StageCameraPreset.PANO) }
+    var presetTrigger by remember { mutableIntStateOf(0) }
 
     // Keep selection strictly valid whenever the stage design changes
     LaunchedEffect(design.elements) {
@@ -1129,11 +1147,7 @@ private fun AllStageSection(
         TourAndStageEngine.computeStageMetrics(design, stageCatalog)
     }
     val paletteSeed = stageCatalog.palettes.firstOrNull { it.id == design.paletteId }
-    val lightSeed = stageCatalog.lightingPresets.firstOrNull { it.id == design.lightingPresetId }
-    val envSeed = stageCatalog.showroomEnvs.firstOrNull { it.id == design.showroomEnvId }
     val accentCol = parseHexColor(paletteSeed?.accent ?: "#38BDF8", p.accentSky)
-    val secCol = parseHexColor(lightSeed?.secondaryColor ?: "#A855F7", p.accentPrimary)
-    val bgCol = parseHexColor(envSeed?.bg ?: "#0C1020", Color(0xFF0C1020))
 
     Column(
         modifier = modifier
@@ -1141,97 +1155,38 @@ private fun AllStageSection(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Synchronized Isometric Canvas Viewport with direct tap hit-testing
+        // Real-time 100% Native OpenGL ES 3D Stage Viewport
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(230.dp)
+                .height(265.dp)
                 .clip(RoundedCornerShape(24.dp))
-                .background(Brush.verticalGradient(listOf(bgCol, Color(0xFF05060C))))
+                .background(Color(0xFF060913))
                 .border(1.dp, p.glassBorder, RoundedCornerShape(24.dp))
-                .pointerInput(design.elements) {
-                    detectTapGestures { tap ->
-                        val cx = size.width / 2f
-                        val cy = size.height * 0.62f
-                        val hit = design.elements.sortedByDescending { it.z }.firstOrNull { el ->
-                            val px = cx + el.x * 11f
-                            val py = cy + el.z * 7.5f - el.y * 8f
-                            val rw = (el.w * 10f).coerceIn(24f, size.width * 0.62f)
-                            val rh = (el.h * 9f).coerceIn(18f, 68f)
-                            abs(tap.x - px) <= rw / 2f + 10f && abs(tap.y - py) <= rh / 2f + 10f
-                        }
-                        if (hit != null) selectedElementId = hit.id
-                    }
-                }
         ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val cx = size.width / 2f
-                val cy = size.height * 0.62f
-
-                val coneLeft = Path().apply {
-                    moveTo(size.width * 0.2f, 0f)
-                    lineTo(cx - size.width * 0.25f, cy + 20f)
-                    lineTo(cx + size.width * 0.05f, cy + 20f)
-                    close()
-                }
-                drawPath(coneLeft, accentCol.copy(alpha = 0.14f))
-                val coneRight = Path().apply {
-                    moveTo(size.width * 0.8f, 0f)
-                    lineTo(cx - size.width * 0.05f, cy + 20f)
-                    lineTo(cx + size.width * 0.25f, cy + 20f)
-                    close()
-                }
-                drawPath(coneRight, secCol.copy(alpha = 0.14f))
-
-                for (i in -5..5) {
-                    val xOff = i * (size.width / 11f)
-                    drawLine(
-                        color = Color.White.copy(alpha = 0.09f),
-                        start = Offset(cx + xOff * 0.4f, size.height * 0.34f),
-                        end = Offset(cx + xOff * 1.1f, size.height * 0.96f),
-                        strokeWidth = 1f
-                    )
-                }
-
-                design.elements.sortedBy { it.z }.forEach { el ->
-                    val px = cx + el.x * 11f
-                    val py = cy + el.z * 7.5f - el.y * 8f
-                    val rw = (el.w * 10f).coerceIn(18f, size.width * 0.62f)
-                    val rh = (el.h * 9f).coerceIn(12f, 68f)
-                    val col = parseHexColor(el.colorHex, accentCol)
-                    val isSel = el.id == selectedElementId
-
-                    drawRect(
-                        color = col.copy(alpha = if (isSel) 0.96f else 0.78f),
-                        topLeft = Offset(px - rw / 2f, py - rh / 2f),
-                        size = Size(rw, rh)
-                    )
-                    drawRect(
-                        color = Color.White.copy(alpha = if (isSel) 0.65f else 0.18f),
-                        topLeft = Offset(px - rw / 2f, py - rh / 2f),
-                        size = Size(rw, 4f)
-                    )
-                    if (isSel) {
-                        drawRect(
-                            color = Color.White,
-                            topLeft = Offset(px - rw / 2f - 3f, py - rh / 2f - 3f),
-                            size = Size(rw + 6f, rh + 6f),
-                            style = Stroke(width = 2.8f)
-                        )
-                    }
-                }
-            }
+            AllStage3dViewport(
+                design = design,
+                catalog = stageCatalog,
+                selectedId = selectedElementId,
+                cameraPreset = cameraPreset,
+                presetTrigger = presetTrigger,
+                graphics = gameState.graphicsSettings,
+                onSelectElement = { hitId ->
+                    if (hitId != null) selectedElementId = hitId
+                },
+                modifier = Modifier.fillMaxSize()
+            )
 
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(10.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(Color.Black.copy(alpha = 0.56f))
+                    .background(Color.Black.copy(alpha = 0.62f))
                     .padding(horizontal = 10.dp, vertical = 5.dp)
             ) {
                 Text(
-                    text = "${design.name} · ${design.elements.size} élém. · Impact ${metrics.visualImpact}",
+                    text = "3D · ${design.elements.size} élém. · Impact ${metrics.visualImpact}",
                     color = Color.White,
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.ExtraBold
@@ -1242,7 +1197,7 @@ private fun AllStageSection(
                     .align(Alignment.TopEnd)
                     .padding(10.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(p.accentPrimary.copy(alpha = 0.85f))
+                    .background(p.accentPrimary.copy(alpha = 0.88f))
                     .clickable { onJumpToAllTicket() }
                     .padding(horizontal = 10.dp, vertical = 5.dp)
             ) {
@@ -1257,6 +1212,34 @@ private fun AllStageSection(
                     .padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
                 Text(metrics.compatibilityNote, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        // 6 Orbital Camera Presets
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            StageCameraPreset.entries.forEach { preset ->
+                val active = cameraPreset == preset
+                LiquidGlassSubtleCard(
+                    cornerRadius = 999.dp,
+                    priority = active,
+                    onClick = {
+                        cameraPreset = preset
+                        presetTrigger += 1
+                    },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = preset.label,
+                        color = if (active) accentCol else p.textPrimary,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
             }
         }
 
@@ -1330,15 +1313,23 @@ private fun AllStageSection(
             }
         }
 
-        // Selected element inspector
+        // Selected element full 3D inspector (X, Y, Z, Rotation, Color, Material, Duplicate, Delete)
         val selectedEl = design.elements.firstOrNull { it.id == selectedElementId }
         if (selectedEl != null) {
+            val updateSelected: (StageElementInstance.() -> StageElementInstance) -> Unit = { transform ->
+                val updated = design.elements.map { if (it.id == selectedEl.id) it.transform() else it }
+                onUpdateStage(design.copy(elements = updated))
+            }
             LiquidGlassCard(cornerRadius = 18.dp, contentPadding = PaddingValues(12.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Sélection : ${selectedEl.label}", color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-                            Text("X ${selectedEl.x.roundToInt()} · Y ${selectedEl.y.roundToInt()} · Z ${selectedEl.z.roundToInt()}", color = p.textMuted, fontSize = 10.sp)
+                            Text("Sélection 3D : ${selectedEl.label}", color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(
+                                "X ${"%.1f".format(selectedEl.x)} · Y ${"%.1f".format(selectedEl.y)} · Z ${"%.1f".format(selectedEl.z)} · Rot ${selectedEl.rotY.roundToInt()}°",
+                                color = p.textMuted,
+                                fontSize = 10.sp
+                            )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Box(
@@ -1349,7 +1340,7 @@ private fun AllStageSection(
                                     .clickable {
                                         val dup = selectedEl.copy(
                                             id = "el_${UUID.randomUUID().toString().take(6)}",
-                                            x = (selectedEl.x + 2f).coerceIn(-10f, 10f)
+                                            x = (selectedEl.x + 2f).coerceIn(-16f, 16f)
                                         )
                                         selectedElementId = dup.id
                                         onUpdateStage(design.copy(elements = design.elements + dup))
@@ -1374,23 +1365,95 @@ private fun AllStageSection(
                             }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("←" to Pair(-1.5f, 0f), "→" to Pair(1.5f, 0f), "↑" to Pair(0f, -1.2f), "↓" to Pair(0f, 1.2f)).forEach { (lbl, delta) ->
+
+                    // Position X / Y / Z & Rotation Y sliders
+                    val sliderCols = SliderDefaults.colors(thumbColor = accentCol, activeTrackColor = accentCol)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("X", color = p.textSecondary, fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold)
+                        Slider(
+                            value = selectedEl.x.coerceIn(-16f, 16f),
+                            onValueChange = { nx -> updateSelected { copy(x = nx) } },
+                            valueRange = -16f..16f,
+                            colors = sliderCols,
+                            modifier = Modifier.weight(1f).height(26.dp)
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Y", color = p.textSecondary, fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold)
+                        Slider(
+                            value = selectedEl.y.coerceIn(0f, 12f),
+                            onValueChange = { ny -> updateSelected { copy(y = ny) } },
+                            valueRange = 0f..12f,
+                            colors = sliderCols,
+                            modifier = Modifier.weight(1f).height(26.dp)
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Z", color = p.textSecondary, fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold)
+                        Slider(
+                            value = selectedEl.z.coerceIn(-12f, 12f),
+                            onValueChange = { nz -> updateSelected { copy(z = nz) } },
+                            valueRange = -12f..12f,
+                            colors = sliderCols,
+                            modifier = Modifier.weight(1f).height(26.dp)
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Rot", color = p.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                        Slider(
+                            value = selectedEl.rotY.coerceIn(0f, 360f),
+                            onValueChange = { nr -> updateSelected { copy(rotY = nr) } },
+                            valueRange = 0f..360f,
+                            colors = sliderCols,
+                            modifier = Modifier.weight(1f).height(26.dp)
+                        )
+                    }
+
+                    // Neon color swatches for selected 3D element
+                    val neonColors = listOf("#38BDF8", "#A855F7", "#EC4899", "#10B981", "#F59E0B", "#EF4444", "#FFFFFF", "#1E293B")
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Couleur", color = p.textMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        neonColors.forEach { hex ->
+                            val isColorSel = selectedEl.colorHex.equals(hex, ignoreCase = true)
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(parseHexColor(hex))
+                                    .border(if (isColorSel) 2.5.dp else 1.dp, Color.White.copy(alpha = if (isColorSel) 1f else 0.35f), CircleShape)
+                                    .clickable { updateSelected { copy(colorHex = hex) } }
+                            )
+                        }
+                    }
+
+                    // PBR-inspired Material selector
+                    val materials = listOf(
+                        "matte_dark" to "Mat",
+                        "metal_brushed" to "Métal",
+                        "chrome_mirror" to "Chrome",
+                        "gold_luxe" to "Or",
+                        "led_panel" to "LED",
+                        "neon_emissive" to "Néon",
+                        "glass_acrylic" to "Verre"
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        materials.forEach { (matId, matLabel) ->
+                            val isMatSel = selectedEl.material == matId
                             LiquidGlassSubtleCard(
-                                modifier = Modifier.weight(1f),
-                                cornerRadius = 12.dp,
-                                onClick = {
-                                    val updated = design.elements.map {
-                                        if (it.id == selectedEl.id) it.copy(
-                                            x = (it.x + delta.first).coerceIn(-10f, 10f),
-                                            z = (it.z + delta.second).coerceIn(-7f, 7f)
-                                        ) else it
-                                    }
-                                    onUpdateStage(design.copy(elements = updated))
-                                },
-                                contentPadding = PaddingValues(vertical = 7.dp)
+                                cornerRadius = 999.dp,
+                                priority = isMatSel,
+                                onClick = { updateSelected { copy(material = matId) } },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)
                             ) {
-                                Text(lbl, color = p.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                                Text(matLabel, color = if (isMatSel) accentCol else p.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -1443,7 +1506,9 @@ private fun AllStageSection(
                         y = if (item.category == "screen") 2.6f else 0f,
                         z = if (item.category == "screen") -4.5f else 0f,
                         w = item.w, h = item.h, d = item.d,
-                        colorHex = paletteSeed?.accent ?: item.color
+                        colorHex = paletteSeed?.accent ?: item.color,
+                        material = item.material,
+                        shape = item.shape
                     )
                     selectedElementId = inst.id
                     onUpdateStage(design.copy(elements = design.elements + inst))

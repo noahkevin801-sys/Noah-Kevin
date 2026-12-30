@@ -139,7 +139,9 @@ object TourAndStageEngine {
                 label = s.label,
                 x = x, y = y, z = z,
                 w = s.w, h = s.h, d = s.d,
-                colorHex = color
+                colorHex = color,
+                material = s.material,
+                shape = s.shape
             )
         }
         when (templateId) {

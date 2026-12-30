@@ -33,7 +33,13 @@ import androidx.compose.ui.unit.sp
 import com.allstarz.app.core.design.LiquidGlassCard
 import com.allstarz.app.core.design.LiquidGlassSubtleCard
 import com.allstarz.app.core.design.LocalStarzPalette
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import com.allstarz.app.core.design.StarzIcon
+import com.allstarz.app.core.graphics.ArtworkKind
+import com.allstarz.app.core.graphics.StarzAnimatedEqualizer
+import com.allstarz.app.core.graphics.StarzGeneratedArtwork
+import com.allstarz.app.core.graphics.StarzGeneratedAvatar
 import com.allstarz.app.core.model.AllStarzGameState
 import com.allstarz.app.ui.lot1.Lot1Catalog
 import com.allstarz.app.ui.studio.parseHexColor
@@ -140,7 +146,7 @@ fun AllXApp(
                         LiquidGlassSubtleCard(cornerRadius = 18.dp, contentPadding = PaddingValues(12.dp)) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    InitialsAvatar(post.authorName, parseHexColor(post.accentHex, accent), 34)
+                                    StarzGeneratedAvatar(post.authorHandle, post.authorName, accentHex = post.accentHex, sizeDp = 36.dp)
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(post.authorName + if (post.verified) " ✓" else "", color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                                         Text(post.authorHandle, color = p.textMuted, fontSize = 10.5.sp)
@@ -157,6 +163,46 @@ fun AllXApp(
                                 }
                                 Text(post.text, color = p.textSecondary, fontSize = 13.sp, lineHeight = 18.sp)
                                 if (post.hashtag.isNotBlank()) Text(post.hashtag, color = accent, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                val hasMusicMedia = post.mediaLabel.isNotBlank() ||
+                                    post.text.contains("single", true) ||
+                                    post.text.contains("album", true) ||
+                                    post.text.contains("clip", true) ||
+                                    post.text.contains("sortie", true) ||
+                                    post.hashtag.contains("new", true)
+                                if (hasMusicMedia) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(108.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                    ) {
+                                        StarzGeneratedArtwork(
+                                            seed = "allx_${post.id}_${post.authorName}",
+                                            title = post.mediaLabel.ifBlank { post.hashtag.ifBlank { post.authorName } },
+                                            subtitle = "Audio / Actu",
+                                            kind = ArtworkKind.THUMBNAIL,
+                                            accentHex = post.accentHex,
+                                            widthPx = 480,
+                                            heightPx = 220,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .padding(8.dp)
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(Color.Black.copy(alpha = 0.56f))
+                                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        ) {
+                                            StarzAnimatedEqualizer(
+                                                isPlaying = true,
+                                                barColor = accent,
+                                                barCount = 6,
+                                                modifier = Modifier.size(width = 28.dp, height = 12.dp)
+                                            )
+                                        }
+                                    }
+                                }
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { replyingToId = if (replyingToId == post.id) null else post.id }) {
                                         StarzIcon("chat", p.textMuted, size = 15.dp)
@@ -257,7 +303,7 @@ fun AllXApp(
                     LiquidGlassCard(cornerRadius = 20.dp, contentPadding = PaddingValues(14.dp)) {
                         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                InitialsAvatar(gameState.artist.stageName, accent, 52)
+                                StarzGeneratedAvatar(gameState.playerId, gameState.artist.stageName, accentHex = "#0EA5E9", sizeDp = 52.dp)
                                 Column {
                                     Text(gameState.artist.stageName, color = p.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
                                     Text("@${gameState.artist.stageName.lowercase().replace(" ", "")}", color = accent, fontSize = 12.sp)

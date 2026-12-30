@@ -54,6 +54,7 @@ private val ALL_INTERNAL_APPS = listOf(
     StarzMiniApp("alltify", "Alltify", "Streaming & playlists", "music", "#10B981"),
     StarzMiniApp("allgram", "AllGram", "Feed, stories & profil", "camera", "#EC4899"),
     StarzMiniApp("alltok", "AllTok", "Vidéos & viralité", "play", "#8B5CF6"),
+    StarzMiniApp("alltub", "AllTub", "Clips & lives vidéo", "video", "#EF4444"),
     StarzMiniApp("allx", "AllX", "Actus & tendances", "megaphone", "#0EA5E9"),
     StarzMiniApp("allticket_nav", "AllTicket", "Tournées 7 étapes", "ticket", "#F59E0B"),
     StarzMiniApp("allbank", "AllFinance", "Banque & graphiques", "wallet", "#22C55E"),
@@ -152,7 +153,7 @@ fun AppsEcosystemScreen(
                             letterSpacing = (-0.4).sp
                         )
                         Text(
-                            text = "17 applications natives + AllDrama connectées au moteur.",
+                            text = "18 applications natives + AllDrama connectées au moteur.",
                             color = p.textSecondary,
                             fontSize = 12.sp
                         )
@@ -282,6 +283,12 @@ fun AppsEcosystemScreen(
                 onPublishVideo = onPublishTokVideo,
                 onToggleLikeVideo = onToggleLikePost,
                 onToggleFollow = onToggleFollow
+            )
+            "alltub" -> AllTubApp(
+                gameState = gameState,
+                isOnline = isOnline,
+                onBack = { activeAppId = null },
+                onPublishVideo = onPublishTokVideo
             )
             "allx" -> AllXApp(
                 gameState = gameState,

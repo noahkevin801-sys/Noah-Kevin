@@ -40,6 +40,10 @@ import com.allstarz.app.core.design.LiquidGlassCard
 import com.allstarz.app.core.design.LiquidGlassSubtleCard
 import com.allstarz.app.core.design.LocalStarzPalette
 import com.allstarz.app.core.design.StarzIcon
+import com.allstarz.app.core.graphics.ArtworkKind
+import com.allstarz.app.core.graphics.StarzAnimatedEqualizer
+import com.allstarz.app.core.graphics.StarzGeneratedArtwork
+import com.allstarz.app.core.graphics.StarzGeneratedAvatar
 import com.allstarz.app.core.model.AllGramStoryRecord
 import com.allstarz.app.core.model.AllStarzGameState
 import com.allstarz.app.ui.lot1.Lot1Catalog
@@ -97,29 +101,54 @@ fun AllGramApp(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Brush.verticalGradient(listOf(parseHexColor(story.accentHex, accent), Color(0xFF09090F))))
                     .clickable { viewingStory = null }
-                    .padding(22.dp)
             ) {
+                StarzGeneratedArtwork(
+                    seed = "story_${story.id}_${story.authorName}",
+                    title = story.caption,
+                    subtitle = story.authorName,
+                    kind = ArtworkKind.BACKSTAGE,
+                    accentHex = story.accentHex,
+                    widthPx = 540,
+                    heightPx = 920,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent, Color.Black.copy(alpha = 0.72f))))
+                )
                 Row(
-                    modifier = Modifier.align(Alignment.TopStart),
+                    modifier = Modifier.align(Alignment.TopStart).padding(20.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    InitialsAvatar(story.authorName, Color.White, 38)
+                    StarzGeneratedAvatar(story.authorHandle, story.authorName, accentHex = story.accentHex, sizeDp = 38.dp)
                     Column {
                         Text(story.authorName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-                        Text(story.timeLabel, color = Color.White.copy(alpha = 0.78f), fontSize = 11.sp)
+                        Text(story.timeLabel, color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp)
                     }
                 }
-                Text(
-                    text = story.caption,
-                    color = Color.White,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.align(Alignment.Center)
-                )
-                Text("Toucher pour fermer", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp, modifier = Modifier.align(Alignment.BottomCenter))
+                Column(
+                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = story.caption,
+                        color = Color.White,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                    StarzAnimatedEqualizer(
+                        isPlaying = true,
+                        barColor = Color.White,
+                        barCount = 9,
+                        modifier = Modifier.size(width = 56.dp, height = 18.dp)
+                    )
+                }
+                Text("Toucher pour fermer", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp))
             }
         } else {
             Column(
@@ -146,7 +175,7 @@ fun AllGramApp(
                                             .padding(3.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        InitialsAvatar(st.authorName, parseHexColor(st.accentHex, accent), 48)
+                                        StarzGeneratedAvatar(st.authorHandle, st.authorName, accentHex = st.accentHex, sizeDp = 48.dp)
                                     }
                                     Text(st.authorName.take(9), color = p.textSecondary, fontSize = 10.sp, maxLines = 1)
                                 }
@@ -163,7 +192,7 @@ fun AllGramApp(
                                 LiquidGlassCard(cornerRadius = 22.dp, contentPadding = PaddingValues(13.dp)) {
                                     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                            InitialsAvatar(post.authorName, parseHexColor(post.accentHex, accent), 36)
+                                            StarzGeneratedAvatar(post.authorHandle, post.authorName, accentHex = post.accentHex, sizeDp = 36.dp)
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(post.authorName + if (post.verified) " ✓" else "", color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                                                 Text(post.authorHandle, color = p.textMuted, fontSize = 10.5.sp)
@@ -178,18 +207,56 @@ fun AllGramApp(
                                                 )
                                             }
                                         }
-                                        // Stylized native media frame
+                                        // Generated native Canvas visual (Backstage / Cover)
+                                        val isMusicPost = post.text.contains("studio", true) ||
+                                            post.text.contains("single", true) ||
+                                            post.text.contains("album", true) ||
+                                            post.text.contains("son", true) ||
+                                            post.hashtag.contains("music", true) ||
+                                            post.hashtag.contains("drop", true)
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .height(170.dp)
+                                                .height(190.dp)
                                                 .clip(RoundedCornerShape(16.dp))
-                                                .background(Brush.linearGradient(listOf(parseHexColor(post.accentHex, accent), Color(0xFF111827)))),
-                                            contentAlignment = Alignment.Center
                                         ) {
-                                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                StarzIcon("camera", Color.White.copy(alpha = 0.85f), size = 34.dp)
-                                                Text(post.mediaLabel.ifBlank { post.hashtag.ifBlank { "AllGram Moment" } }, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                                            StarzGeneratedArtwork(
+                                                seed = "allgram_${post.id}_${post.authorName}",
+                                                title = post.mediaLabel.ifBlank { post.hashtag.ifBlank { "AllGram Moment" } },
+                                                subtitle = post.authorHandle,
+                                                kind = if (isMusicPost) ArtworkKind.COVER else ArtworkKind.BACKSTAGE,
+                                                accentHex = post.accentHex,
+                                                widthPx = 560,
+                                                heightPx = 380,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.62f))))
+                                            )
+                                            Row(
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomStart)
+                                                    .fillMaxWidth()
+                                                    .padding(11.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = post.mediaLabel.ifBlank { post.hashtag.ifBlank { "AllGram Moment" } },
+                                                    color = Color.White,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.ExtraBold
+                                                )
+                                                if (isMusicPost) {
+                                                    StarzAnimatedEqualizer(
+                                                        isPlaying = true,
+                                                        barColor = Color.White,
+                                                        barCount = 6,
+                                                        modifier = Modifier.size(width = 28.dp, height = 14.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -261,13 +328,31 @@ fun AllGramApp(
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(130.dp)
+                                            .height(140.dp)
                                             .clip(RoundedCornerShape(16.dp))
-                                            .background(Brush.linearGradient(listOf(parseHexColor(post.accentHex, accent), Color(0xFF0F172A))))
                                             .clickable { activeTab = "feed" }
-                                            .padding(10.dp)
                                     ) {
-                                        Text(post.hashtag.ifBlank { post.authorName }, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.align(Alignment.BottomStart))
+                                        StarzGeneratedArtwork(
+                                            seed = "explore_${post.id}",
+                                            title = post.hashtag.ifBlank { post.authorName },
+                                            kind = ArtworkKind.BACKSTAGE,
+                                            accentHex = post.accentHex,
+                                            widthPx = 300,
+                                            heightPx = 300,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f))))
+                                        )
+                                        Text(
+                                            post.hashtag.ifBlank { post.authorName },
+                                            color = Color.White,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            modifier = Modifier.align(Alignment.BottomStart).padding(10.dp)
+                                        )
                                     }
                                 }
                             }
@@ -362,7 +447,7 @@ fun AllGramApp(
                         LiquidGlassCard(cornerRadius = 22.dp, contentPadding = PaddingValues(14.dp)) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    InitialsAvatar(gameState.artist.stageName, accent, 58)
+                                    StarzGeneratedAvatar(gameState.playerId, gameState.artist.stageName, accentHex = "#EC4899", sizeDp = 58.dp)
                                     Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceAround) {
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                             Text("${posts.count { it.isPlayer }}", color = p.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)

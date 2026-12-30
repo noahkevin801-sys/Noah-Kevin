@@ -31,12 +31,14 @@ import com.allstarz.app.core.model.AllTokVideoRecord
 import com.allstarz.app.core.model.AlltifyPlaylistRecord
 import com.allstarz.app.core.model.ArtistSkills
 import com.allstarz.app.core.model.ArtistState
+import com.allstarz.app.core.model.Avatar3dConfig
 import com.allstarz.app.core.model.AwardVoteRecord
 import com.allstarz.app.core.model.AwardWinRecord
 import com.allstarz.app.core.model.BrandCampaignRecord
 import com.allstarz.app.core.model.ChatMessageRecord
 import com.allstarz.app.core.model.ChatThreadRecord
 import com.allstarz.app.core.model.DealNegotiationRecord
+import com.allstarz.app.core.model.GraphicsSettingsState
 import com.allstarz.app.core.model.OwnedBrandRecord
 import com.allstarz.app.core.model.RadioPitchRecord
 import com.allstarz.app.core.model.RivalArtistState
@@ -1427,4 +1429,51 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
         }
         commitGame(cur.copy(chatThreads = nextThreads), null)
     }
+
+    fun updateAvatar3d(cfg: Avatar3dConfig) {
+        commitGame(_gameState.value.copy(avatar3d = cfg), null)
+    }
+
+    fun updateGraphicsSettings(gfx: GraphicsSettingsState) {
+        commitGame(_gameState.value.copy(graphicsSettings = gfx), "Moteur graphique mis à jour (${gfx.preset.uppercase()}).")
+    }
+
+    fun setAppLanguage(code: String) {
+        val clean = code.trim().lowercase().ifBlank { "fr" }
+        commitGame(_gameState.value.copy(appLanguage = clean), "Langue mise à jour : ${clean.uppercase()}.")
+    }
+
+    fun updateArtistIdentity(stageName: String, genreId: String, bio: String) {
+        val cur = _gameState.value
+        val cleanName = stageName.trim().ifBlank { cur.artist.stageName }.take(28)
+        val cleanGenre = genreId.trim().ifBlank { cur.artist.genreId }
+        val cleanBio = bio.trim().take(180)
+        val next = cur.copy(
+            artist = cur.artist.copy(stageName = cleanName, genreId = cleanGenre),
+            socialBio = cleanBio
+        )
+        commitGame(next, "Identité de l'artiste sauvegardée : $cleanName.")
+    }
+
+    fun hirePublicist() {
+        val cur = _gameState.value
+        if (cur.artist.hiredStaffIds.contains("publicist")) {
+            _uiState.update { it.copy(feedbackBanner = "Ton Attaché de Presse est déjà actif.") }
+            return
+        }
+        val cost = 2500L
+        if (cur.artist.cash < cost) {
+            _uiState.update { it.copy(feedbackBanner = "Budget insuffisant (2 500 € requis pour recruter l'Attaché de Presse).") }
+            return
+        }
+        var next = EmpireEngine.addFinanceEntry(cur, "Recrutement Attaché de Presse", "staff", -cost)
+        next = next.copy(
+            artist = next.artist.copy(
+                hiredStaffIds = next.artist.hiredStaffIds + "publicist",
+                reputation = (next.artist.reputation + 5).coerceIn(0, 100)
+            )
+        )
+        commitGame(next, "Attaché de Presse recruté (-2 500 € · +5 Réputation) !")
+    }
 }
+

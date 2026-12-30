@@ -47,6 +47,10 @@ import com.allstarz.app.core.design.LiquidGlassSubtleCard
 import com.allstarz.app.core.design.LocalStarzPalette
 import com.allstarz.app.core.design.StarzIcon
 import com.allstarz.app.core.engine.StudioData
+import com.allstarz.app.core.graphics.ArtworkKind
+import com.allstarz.app.core.graphics.StarzAnimatedEqualizer
+import com.allstarz.app.core.graphics.StarzGeneratedArtwork
+import com.allstarz.app.core.graphics.StarzGeneratedAvatar
 import com.allstarz.app.core.model.AllStarzGameState
 import com.allstarz.app.ui.lot1.Lot1Catalog
 import com.allstarz.app.ui.studio.parseHexColor
@@ -138,14 +142,39 @@ fun AlltifyApp(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                val curSongHex = gameState.songs.firstOrNull { it.id == currentTrack.first }?.coverColorHex
                 Box(
                     modifier = Modifier
-                        .size(230.dp)
+                        .size(238.dp)
                         .clip(RoundedCornerShape(30.dp))
-                        .background(Brush.linearGradient(listOf(accent, Color(0xFF064E3B), Color(0xFF1E293B)))),
-                    contentAlignment = Alignment.Center
                 ) {
-                    StarzIcon("music", Color.White.copy(alpha = 0.85f), size = 76.dp, strokeWidthDp = 1.6f)
+                    StarzGeneratedArtwork(
+                        seed = "alltify_${currentTrack.first}",
+                        title = currentTrack.second,
+                        subtitle = currentTrack.third.first,
+                        kind = ArtworkKind.COVER,
+                        accentHex = curSongHex ?: "#10B981",
+                        widthPx = 480,
+                        heightPx = 480,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    if (isPlaying) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 12.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color.Black.copy(alpha = 0.56f))
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            StarzAnimatedEqualizer(
+                                isPlaying = true,
+                                barColor = accent,
+                                barCount = 12,
+                                modifier = Modifier.size(width = 76.dp, height = 18.dp)
+                            )
+                        }
+                    }
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(currentTrack.second, color = p.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
@@ -240,14 +269,30 @@ fun AlltifyApp(
                                     contentPadding = PaddingValues(11.dp)
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        val rowHex = gameState.songs.firstOrNull { it.id == tr.first }?.coverColorHex
                                         Box(
                                             modifier = Modifier
-                                                .size(40.dp)
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .background(accent.copy(alpha = 0.22f)),
+                                                .size(44.dp)
+                                                .clip(RoundedCornerShape(12.dp)),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            StarzIcon(if (i == safeIdx && isPlaying) "pause" else "play", accent, size = 16.dp)
+                                            StarzGeneratedArtwork(
+                                                seed = "alltify_${tr.first}",
+                                                title = tr.second,
+                                                kind = ArtworkKind.COVER,
+                                                accentHex = rowHex ?: "#10B981",
+                                                widthPx = 140,
+                                                heightPx = 140,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(Color.Black.copy(alpha = if (i == safeIdx && isPlaying) 0.48f else 0.28f)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                StarzIcon(if (i == safeIdx && isPlaying) "pause" else "play", Color.White, size = 15.dp)
+                                            }
                                         }
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(tr.second, color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -273,7 +318,7 @@ fun AlltifyApp(
                                         contentPadding = PaddingValues(12.dp)
                                     ) {
                                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                            InitialsAvatar(r.name, accent, 46)
+                                            StarzGeneratedAvatar(r.id, r.name, accentHex = "#10B981", sizeDp = 46.dp)
                                             Text(r.name, color = p.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                                             Text(
                                                 if (follow) "Suivi" else "Suivre",
@@ -431,19 +476,28 @@ fun AlltifyApp(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(
+                        val miniHex = gameState.songs.firstOrNull { it.id == currentTrack.first }?.coverColorHex
+                        StarzGeneratedArtwork(
+                            seed = "alltify_${currentTrack.first}",
+                            title = currentTrack.second,
+                            kind = ArtworkKind.COVER,
+                            accentHex = miniHex ?: "#10B981",
+                            widthPx = 120,
+                            heightPx = 120,
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(36.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(accent),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            StarzIcon("music", Color.White, size = 16.dp)
-                        }
+                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(currentTrack.second, color = p.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(currentTrack.third.first, color = p.textMuted, fontSize = 10.5.sp)
                         }
+                        StarzAnimatedEqualizer(
+                            isPlaying = isPlaying,
+                            barColor = accent,
+                            barCount = 6,
+                            modifier = Modifier.size(width = 28.dp, height = 16.dp)
+                        )
                         StarzIcon(
                             if (isPlaying) "pause" else "play",
                             accent,

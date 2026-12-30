@@ -206,6 +206,7 @@ fun AllStarzRootShell(
 
                         AllStarzRoute.SETTINGS -> ThemeSettingsPreviewScreen(
                             state = state,
+                            gameState = gameState,
                             onSelectTheme = viewModel::setColorTheme,
                             onToggleDarkMode = viewModel::setDarkMode,
                             onSelectUiStyle = viewModel::setUiStyle,
@@ -213,7 +214,14 @@ fun AllStarzRootShell(
                                 currentRoute = AllStarzRoute.ACCUEIL
                                 viewModel.resetCareer()
                             },
-                            onImportLegacyJson = viewModel::importLegacySaveJson
+                            onImportLegacyJson = viewModel::importLegacySaveJson,
+                            onUpdateAvatar3d = viewModel::updateAvatar3d,
+                            onUpdateGraphics = viewModel::updateGraphicsSettings,
+                            onSelectLanguage = viewModel::setAppLanguage,
+                            onUpdateIdentity = viewModel::updateArtistIdentity,
+                            onSelectAvatarPreset = viewModel::setAvatarUrl,
+                            onHirePublicist = viewModel::hirePublicist,
+                            onOpenDramaModal = { showDramaModal = true }
                         )
                     }
                 }
