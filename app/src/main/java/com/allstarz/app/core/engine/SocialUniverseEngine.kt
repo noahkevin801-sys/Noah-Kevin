@@ -1,6 +1,7 @@
 package com.allstarz.app.core.engine
 
 import com.allstarz.app.core.data.LoadedAllStarzCatalogs
+import com.allstarz.app.core.model.AllCordMessageRecord
 import com.allstarz.app.core.model.AllGptMessageRecord
 import com.allstarz.app.core.model.AllGptThreadRecord
 import com.allstarz.app.core.model.AllGramStoryRecord
@@ -9,6 +10,7 @@ import com.allstarz.app.core.model.AllStarzGameState
 import com.allstarz.app.core.model.AllTokVideoRecord
 import com.allstarz.app.core.model.AlltifyPlaylistRecord
 import com.allstarz.app.core.model.ChartSnapshotRecord
+import com.allstarz.app.core.model.SavedStageProject
 import com.allstarz.app.core.model.SocialCommentRecord
 import com.allstarz.app.core.model.SocialPostRecord
 import com.allstarz.app.ui.lot1.Lot1Catalog
@@ -69,6 +71,39 @@ object SocialUniverseEngine {
             )
         )
         val seedSnapshots = if (state.chartSnapshots.isNotEmpty()) state.chartSnapshots else buildInitialSnapshots(state)
+        val seedStageProjects = if (state.stageProjects.isNotEmpty()) {
+            state.stageProjects
+        } else {
+            listOf(
+                SavedStageProject(
+                    id = "stg_default_main",
+                    design = state.stageDesign,
+                    isFavorite = true,
+                    collection = "Tournée 2026",
+                    updatedDay = state.artist.dayOffset
+                ),
+                SavedStageProject(
+                    id = "stg_default_dome",
+                    design = TourAndStageEngine.applyStageTemplate("dome_360", catalogs.stageCatalog).copy(name = "Dôme 360° Arena"),
+                    isFavorite = false,
+                    collection = "Scènes Pro",
+                    updatedDay = state.artist.dayOffset
+                )
+            )
+        }
+        val activeStageId = state.activeStageProjectId.ifBlank { seedStageProjects.first().id }
+        val seedCord = if (state.allCordMessages.isNotEmpty()) {
+            state.allCordMessages
+        } else {
+            listOf(
+                AllCordMessageRecord("ac_1", "room_global", "Mila Vance", false, "Bienvenue sur le serveur ALL STARZ Officiel ! Qui sort un single cette semaine ?", "Il y a 18 min"),
+                AllCordMessageRecord("ac_2", "room_global", "Kylian O.", false, "On boucle le master ce soir et on balance l'extrait sur AllTok.", "Il y a 9 min"),
+                AllCordMessageRecord("ac_3", "room_collab", "Nino B. (Prod)", false, "Dispo pour des toplines Pop/Rap FR cette semaine, envoyez vos maquettes !", "Il y a 25 min"),
+                AllCordMessageRecord("ac_4", "room_beats", "Soraia", false, "Nouveau pack drums 808 calibré pour la scène Arena dispo au studio.", "Il y a 40 min"),
+                AllCordMessageRecord("ac_5", "room_feedback", "AllPress Live", false, "Partagez vos maquettes ici pour un retour critique avant publication.", "Il y a 1 h"),
+                AllCordMessageRecord("ac_6", "room_tour", "AllTicket Ops", false, "Pensez à associer votre scène AllStage avant d'ouvrir la billetterie VIP !", "Il y a 32 min")
+            )
+        }
 
         return state.copy(
             socialUniverseSeeded = true,
@@ -78,7 +113,10 @@ object SocialUniverseEngine {
             pressArticles = seedArticles,
             userPlaylists = seedPlaylists,
             gptThreads = seedGpt,
-            chartSnapshots = seedSnapshots
+            chartSnapshots = seedSnapshots,
+            stageProjects = seedStageProjects,
+            activeStageProjectId = activeStageId,
+            allCordMessages = seedCord
         )
     }
 
@@ -110,6 +148,7 @@ object SocialUniverseEngine {
                 likes = max(140, (r.fans / 45L).toInt().coerceAtMost(48000)),
                 reposts = max(18, (r.fans / 280L).toInt().coerceAtMost(9200)),
                 comments = max(9, (r.fans / 420L).toInt().coerceAtMost(3100)),
+                views = max(2400, (r.fans / 4L).toInt().coerceAtMost(640000)),
                 dayOffset = max(0, state.artist.dayOffset - idx),
                 accentHex = ACCENT_POOL[idx % ACCENT_POOL.size],
                 category = "Musique",
@@ -132,6 +171,7 @@ object SocialUniverseEngine {
             likes = 4820,
             reposts = 1140,
             comments = 392,
+            views = 148200,
             dayOffset = state.artist.dayOffset,
             accentHex = "#6366F1",
             category = "Tendances"
@@ -147,6 +187,7 @@ object SocialUniverseEngine {
             likes = 3190,
             reposts = 680,
             comments = 214,
+            views = 94600,
             dayOffset = state.artist.dayOffset,
             accentHex = "#0EA5E9",
             category = "Tournées"

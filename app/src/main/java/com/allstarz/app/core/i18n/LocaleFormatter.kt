@@ -23,10 +23,10 @@ object StarzLocaleCatalog {
         StarzLanguageDef("fr", "Français", "France (FR)", Locale.FRANCE, "EUR", "€"),
         StarzLanguageDef("en", "English", "United States (US)", Locale.US, "USD", "$"),
         StarzLanguageDef("es", "Español", "España (ES)", Locale("es", "ES"), "EUR", "€"),
-        StarzLanguageDef("pt", "Português", "Brasil (BR)", Locale("pt", "BR"), "BRL", "R$"),
+        StarzLanguageDef("pt", "Português", "Portugal (PT)", Locale("pt", "PT"), "EUR", "€"),
+        StarzLanguageDef("pt_br", "Português Brasil", "Brasil (BR)", Locale("pt", "BR"), "BRL", "R$"),
         StarzLanguageDef("de", "Deutsch", "Deutschland (DE)", Locale.GERMANY, "EUR", "€"),
         StarzLanguageDef("it", "Italiano", "Italia (IT)", Locale.ITALY, "EUR", "€"),
-        StarzLanguageDef("nl", "Nederlands", "Nederland (NL)", Locale("nl", "NL"), "EUR", "€"),
         StarzLanguageDef("ja", "日本語", "日本 (JP)", Locale.JAPAN, "JPY", "¥"),
         StarzLanguageDef("ko", "한국어", "대한민국 (KR)", Locale.KOREA, "KRW", "₩"),
         StarzLanguageDef("zh", "简体中文", "中国 (CN)", Locale.SIMPLIFIED_CHINESE, "CNY", "¥")
@@ -52,7 +52,7 @@ object StarzLocaleCatalog {
     fun formatCurrencyPreview(code: String, amount: Long = 125_000L): String {
         val def = byCode(code)
         val num = formatNumberPreview(code, amount)
-        return if (def.code == "en" || def.code == "ja" || def.code == "ko" || def.code == "zh" || def.code == "pt") {
+        return if (def.code == "en" || def.code == "ja" || def.code == "ko" || def.code == "zh" || def.code == "pt_br") {
             "${def.currencySymbol}$num"
         } else {
             "$num ${def.currencySymbol}"

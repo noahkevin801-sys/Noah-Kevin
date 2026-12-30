@@ -1,6 +1,7 @@
 package com.allstarz.app.ui.apps
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -8,12 +9,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,12 +55,12 @@ import com.allstarz.app.core.graphics.StarzGeneratedArtwork
 import com.allstarz.app.core.graphics.StarzGeneratedAvatar
 import com.allstarz.app.core.model.AllStarzGameState
 import com.allstarz.app.ui.lot1.Lot1Catalog
-import com.allstarz.app.ui.studio.parseHexColor
 import kotlinx.coroutines.delay
 
 /**
  * Full Native Alltify (Spotify-like) Streaming Platform:
- * Accueil | Recherche | Bibliothèque (Playlists CRUD) | Espace Artiste (Analytics & Pitch) + Mini/Full Player.
+ * Accueil (Filters, 2x3 Shortcuts, Editorial Playlists, Artistes populaires, Mes Projets & Singles,
+ * Catalogue & Part d'écoutes, Profil Artiste Vérifié) | Recherche | Bibliothèque | Espace Artiste + Player.
  */
 @Composable
 fun AlltifyApp(
@@ -76,6 +78,7 @@ fun AlltifyApp(
     val p = LocalStarzPalette.current
     val accent = Color(0xFF10B981)
     var activeTab by remember { mutableStateOf("home") }
+    var homeFilter by remember { mutableStateOf("Tout") }
     var searchQuery by remember { mutableStateOf("") }
     var currentSongIndex by remember { mutableIntStateOf(0) }
     var isPlaying by remember { mutableStateOf(false) }
@@ -249,96 +252,466 @@ fun AlltifyApp(
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(11.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     when (activeTab) {
                         "home" -> {
-                            LiquidGlassCard(cornerRadius = 22.dp, contentPadding = PaddingValues(14.dp)) {
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("Bonjour ${gameState.artist.stageName}", color = p.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
-                                    Text("${Lot1Catalog.formatCompactNumber(gameState.artist.totalStreams)} streams cumulés · ${gameState.songs.size} titres au catalogue", color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                            Text("Écoutes récentes & Catalogue", color = p.textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
-                            playableQueue.take(6).forEachIndexed { i, tr ->
-                                val fav = tr.first in gameState.favoriteSongIds
-                                LiquidGlassSubtleCard(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    cornerRadius = 16.dp,
-                                    onClick = { currentSongIndex = i; progress = 0f; isPlaying = true },
-                                    contentPadding = PaddingValues(11.dp)
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        val rowHex = gameState.songs.firstOrNull { it.id == tr.first }?.coverColorHex
-                                        Box(
-                                            modifier = Modifier
-                                                .size(44.dp)
-                                                .clip(RoundedCornerShape(12.dp)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            StarzGeneratedArtwork(
-                                                seed = "alltify_${tr.first}",
-                                                title = tr.second,
-                                                kind = ArtworkKind.COVER,
-                                                accentHex = rowHex ?: "#10B981",
-                                                widthPx = 140,
-                                                heightPx = 140,
-                                                modifier = Modifier.fillMaxSize()
-                                            )
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .background(Color.Black.copy(alpha = if (i == safeIdx && isPlaying) 0.48f else 0.28f)),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                StarzIcon(if (i == safeIdx && isPlaying) "pause" else "play", Color.White, size = 15.dp)
-                                            }
-                                        }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(tr.second, color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text(tr.third.first, color = p.textMuted, fontSize = 11.sp)
-                                        }
-                                        StarzIcon(
-                                            if (fav) "heart_fill" else "heart",
-                                            if (fav) accent else p.textMuted,
-                                            size = 18.dp,
-                                            modifier = Modifier.clickable { onToggleFavoriteSong(tr.first) }
+                            // Top filter chips: Tout | Musique | Podcasts
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf("Tout", "Musique", "Podcasts").forEach { chip ->
+                                    val sel = homeFilter == chip
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(if (sel) accent else p.glassSubtleBg)
+                                            .border(1.dp, if (sel) accent else p.glassSubtleBorder, RoundedCornerShape(999.dp))
+                                            .clickable { homeFilter = chip }
+                                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            chip,
+                                            color = if (sel) Color.White else p.textSecondary,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.ExtraBold
                                         )
                                     }
                                 }
                             }
 
-                            Text("Artistes recommandés", color = p.textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
-                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                gameState.rivals.take(6).forEach { r ->
-                                    val follow = r.handle in gameState.followedHandles
-                                    LiquidGlassCard(
-                                        cornerRadius = 18.dp,
-                                        onClick = { selectedArtistName = r.name },
-                                        contentPadding = PaddingValues(12.dp)
-                                    ) {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                            StarzGeneratedAvatar(r.id, r.name, accentHex = "#10B981", sizeDp = 46.dp)
-                                            Text(r.name, color = p.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                                            Text(
-                                                if (follow) "Suivi" else "Suivre",
-                                                color = if (follow) accent else p.textMuted,
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.clickable { onToggleFollowArtist(r.handle) }
+                            // Top Banner: New Music Friday / Player spotlight
+                            LiquidGlassCard(
+                                cornerRadius = 22.dp,
+                                onClick = { currentSongIndex = 0; isPlaying = true },
+                                contentPadding = PaddingValues(0.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                listOf(
+                                                    accent.copy(alpha = 0.28f),
+                                                    Color(0xFF6366F1).copy(alpha = 0.22f)
+                                                )
                                             )
+                                        )
+                                        .padding(14.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        StarzGeneratedArtwork(
+                                            seed = "nmf_${gameState.artist.stageName}",
+                                            title = "New Music Friday",
+                                            subtitle = gameState.artist.stageName,
+                                            kind = ArtworkKind.COVER,
+                                            accentHex = "#10B981",
+                                            widthPx = 180,
+                                            heightPx = 180,
+                                            modifier = Modifier
+                                                .size(58.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                        )
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text("NEW MUSIC FRIDAY · ÉDITION LIVE", color = accent, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                                            Text("${gameState.artist.stageName} à la une", color = p.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                                            Text("${Lot1Catalog.formatCompactNumber(gameState.artist.totalStreams)} streams · ${gameState.songs.size} titres", color = p.textSecondary, fontSize = 11.sp)
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(CircleShape)
+                                                .background(accent),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            StarzIcon(if (isPlaying) "pause" else "play", Color.White, size = 16.dp)
                                         }
                                     }
                                 }
                             }
-                            if (selectedArtistName != null) {
-                                val r = gameState.rivals.firstOrNull { it.name == selectedArtistName }
-                                if (r != null) {
-                                    LiquidGlassCard(cornerRadius = 18.dp, highlighted = true, contentPadding = PaddingValues(13.dp)) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Text("${r.name} · ${r.genreId.uppercase()}", color = p.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-                                            Text("${Lot1Catalog.formatCompactNumber(r.monthlyListeners)} auditeurs/mois · ${r.city}", color = p.textSecondary, fontSize = 12.sp)
-                                            Text("Fans : ${Lot1Catalog.formatCompactNumber(r.fans)} · Streams : ${Lot1Catalog.formatCompactNumber(r.totalStreams)}", color = accent, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+
+                            if (homeFilter == "Podcasts") {
+                                Text("Podcasts & Sessions Industrie", color = p.textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
+                                listOf(
+                                    Triple("Backstage Industry Talk", "Label & Contrats · 34 min", "#8B5CF6"),
+                                    Triple("Mixage & Sound Design 2.1", "Studio Bastille · 28 min", "#0EA5E9"),
+                                    Triple("AllTicket Live Stories", "Tournées & Scénographie · 42 min", "#F59E0B")
+                                ).forEachIndexed { idx, pod ->
+                                    LiquidGlassSubtleCard(
+                                        cornerRadius = 16.dp,
+                                        onClick = { isPlaying = true },
+                                        contentPadding = PaddingValues(11.dp)
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            StarzGeneratedArtwork(
+                                                seed = "pod_$idx",
+                                                title = pod.first,
+                                                kind = ArtworkKind.THUMBNAIL,
+                                                accentHex = pod.third,
+                                                widthPx = 150,
+                                                heightPx = 150,
+                                                modifier = Modifier.size(46.dp).clip(RoundedCornerShape(12.dp))
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(pod.first, color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                                                Text(pod.second, color = p.textMuted, fontSize = 11.sp)
+                                            }
+                                            StarzIcon("play", accent, size = 18.dp)
+                                        }
+                                    }
+                                }
+                            } else {
+                                // 2x3 Quick Shortcuts Grid
+                                val shortcutItems = listOf(
+                                    Triple(gameState.artist.stageName, "#10B981", { activeTab = "artist" }),
+                                    Triple("Rap Français", "#8B5CF6", { searchQuery = "Rap"; activeTab = "search" }),
+                                    Triple("Afro Hits", "#F59E0B", { searchQuery = "Afro"; activeTab = "search" }),
+                                    Triple("Top 50 Monde", "#0EA5E9", { activeTab = "artist" }),
+                                    Triple("New Music Friday", "#EC4899", { currentSongIndex = 0; isPlaying = true }),
+                                    Triple(playableQueue.first().second, "#6366F1", { currentSongIndex = 0; isPlaying = true; fullPlayerOpen = true })
+                                )
+                                shortcutItems.chunked(2).forEach { pair ->
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        pair.forEachIndexed { idx, sc ->
+                                            LiquidGlassSubtleCard(
+                                                modifier = Modifier.weight(1f),
+                                                cornerRadius = 14.dp,
+                                                onClick = sc.third,
+                                                contentPadding = PaddingValues(8.dp)
+                                            ) {
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    StarzGeneratedArtwork(
+                                                        seed = "sc_${sc.first}_$idx",
+                                                        title = sc.first,
+                                                        kind = ArtworkKind.COVER,
+                                                        accentHex = sc.second,
+                                                        widthPx = 110,
+                                                        heightPx = 110,
+                                                        modifier = Modifier.size(34.dp).clip(RoundedCornerShape(8.dp))
+                                                    )
+                                                    Text(
+                                                        sc.first,
+                                                        color = p.textPrimary,
+                                                        fontSize = 11.5.sp,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Editorial Playlists Carousel (Rap Français, Afro Hits, New Music Friday...)
+                                Text("Playlists Éditoriales", color = p.textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
+                                val edPlaylists = catalogs.appsCatalog.playlists.ifEmpty { emptyList() }
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    val fallbackNames = listOf("Rap Français", "Afro Hits", "New Music Friday", "Pop Urbaine", "Top 50 Monde")
+                                    if (edPlaylists.isNotEmpty()) {
+                                        edPlaylists.forEachIndexed { idx, pl ->
+                                            val pitched = pl.id in gameState.pitchedPlaylistIds
+                                            LiquidGlassCard(
+                                                modifier = Modifier.width(138.dp),
+                                                cornerRadius = 18.dp,
+                                                highlighted = pitched,
+                                                onClick = { if (!pitched) onPitchPlaylist(pl.id) else activeTab = "artist" },
+                                                contentPadding = PaddingValues(10.dp)
+                                            ) {
+                                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    StarzGeneratedArtwork(
+                                                        seed = "pl_${pl.id}",
+                                                        title = pl.name,
+                                                        subtitle = "Éditorial",
+                                                        kind = ArtworkKind.COVER,
+                                                        accentHex = listOf("#10B981", "#8B5CF6", "#EC4899", "#F59E0B", "#0EA5E9")[idx % 5],
+                                                        widthPx = 240,
+                                                        heightPx = 240,
+                                                        modifier = Modifier.fillMaxWidth().height(98.dp).clip(RoundedCornerShape(12.dp))
+                                                    )
+                                                    Text(pl.name, color = p.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    Text(
+                                                        if (pitched) "Pitché ✓ · +${pl.boostPct}%" else "Boost +${pl.boostPct}%",
+                                                        color = if (pitched) accent else p.textMuted,
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        fallbackNames.forEachIndexed { idx, name ->
+                                            LiquidGlassCard(
+                                                modifier = Modifier.width(136.dp),
+                                                cornerRadius = 18.dp,
+                                                onClick = { activeTab = "artist" },
+                                                contentPadding = PaddingValues(10.dp)
+                                            ) {
+                                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    StarzGeneratedArtwork(
+                                                        seed = "ed_fb_$idx",
+                                                        title = name,
+                                                        kind = ArtworkKind.COVER,
+                                                        accentHex = listOf("#10B981", "#8B5CF6", "#EC4899", "#F59E0B", "#0EA5E9")[idx % 5],
+                                                        widthPx = 240,
+                                                        heightPx = 240,
+                                                        modifier = Modifier.fillMaxWidth().height(98.dp).clip(RoundedCornerShape(12.dp))
+                                                    )
+                                                    Text(name, color = p.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Artistes populaires
+                                Text("Artistes populaires", color = p.textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
+                                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                    gameState.rivals.take(8).forEach { r ->
+                                        val follow = r.handle in gameState.followedHandles
+                                        LiquidGlassCard(
+                                            cornerRadius = 18.dp,
+                                            highlighted = selectedArtistName == r.name,
+                                            onClick = { selectedArtistName = if (selectedArtistName == r.name) null else r.name },
+                                            contentPadding = PaddingValues(11.dp)
+                                        ) {
+                                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                StarzGeneratedAvatar(r.id, r.name, accentHex = "#10B981", sizeDp = 48.dp)
+                                                Text(r.name, color = p.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                                                Text(
+                                                    "${Lot1Catalog.formatCompactNumber(r.monthlyListeners)}/m",
+                                                    color = p.textMuted,
+                                                    fontSize = 9.5.sp
+                                                )
+                                                Text(
+                                                    if (follow) "Suivi ✓" else "Suivre",
+                                                    color = if (follow) accent else p.accentSky,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    modifier = Modifier.clickable { onToggleFollowArtist(r.handle) }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                if (selectedArtistName != null) {
+                                    val r = gameState.rivals.firstOrNull { it.name == selectedArtistName }
+                                    if (r != null) {
+                                        LiquidGlassCard(cornerRadius = 18.dp, highlighted = true, contentPadding = PaddingValues(13.dp)) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Text("${r.name} · ${r.genreId.uppercase()}", color = p.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                                                Text("${Lot1Catalog.formatCompactNumber(r.monthlyListeners)} auditeurs/mois · ${r.city}", color = p.textSecondary, fontSize = 12.sp)
+                                                Text("Fans : ${Lot1Catalog.formatCompactNumber(r.fans)} · Streams : ${Lot1Catalog.formatCompactNumber(r.totalStreams)}", color = accent, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Mes Projets & Singles
+                                Text("Mes Projets & Singles", color = p.textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    if (gameState.projects.isNotEmpty()) {
+                                        gameState.projects.forEach { proj ->
+                                            LiquidGlassCard(
+                                                modifier = Modifier.width(136.dp),
+                                                cornerRadius = 18.dp,
+                                                onClick = { activeTab = "artist" },
+                                                contentPadding = PaddingValues(10.dp)
+                                            ) {
+                                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    Box(modifier = Modifier.fillMaxWidth().height(98.dp).clip(RoundedCornerShape(12.dp))) {
+                                                        StarzGeneratedArtwork(
+                                                            seed = "proj_${proj.id}",
+                                                            title = proj.title,
+                                                            kind = ArtworkKind.COVER,
+                                                            accentHex = proj.coverColorHex,
+                                                            widthPx = 220,
+                                                            heightPx = 220,
+                                                            modifier = Modifier.fillMaxSize()
+                                                        )
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .align(Alignment.TopStart)
+                                                                .padding(6.dp)
+                                                                .clip(RoundedCornerShape(6.dp))
+                                                                .background(Color.Black.copy(alpha = 0.65f))
+                                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                        ) {
+                                                            Text(
+                                                                proj.format.uppercase(),
+                                                                color = accent,
+                                                                fontSize = 8.5.sp,
+                                                                fontWeight = FontWeight.ExtraBold
+                                                            )
+                                                        }
+                                                    }
+                                                    Text(proj.title, color = p.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    Text("${Lot1Catalog.formatCompactNumber(proj.totalStreams)} écoutes", color = p.textMuted, fontSize = 10.sp)
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        playableQueue.take(5).forEachIndexed { i, tr ->
+                                            val song = gameState.songs.firstOrNull { it.id == tr.first }
+                                            LiquidGlassCard(
+                                                modifier = Modifier.width(136.dp),
+                                                cornerRadius = 18.dp,
+                                                onClick = { currentSongIndex = i; progress = 0f; isPlaying = true },
+                                                contentPadding = PaddingValues(10.dp)
+                                            ) {
+                                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    Box(modifier = Modifier.fillMaxWidth().height(98.dp).clip(RoundedCornerShape(12.dp))) {
+                                                        StarzGeneratedArtwork(
+                                                            seed = "single_${tr.first}",
+                                                            title = tr.second,
+                                                            kind = ArtworkKind.COVER,
+                                                            accentHex = song?.coverColorHex ?: "#10B981",
+                                                            widthPx = 220,
+                                                            heightPx = 220,
+                                                            modifier = Modifier.fillMaxSize()
+                                                        )
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .align(Alignment.TopStart)
+                                                                .padding(6.dp)
+                                                                .clip(RoundedCornerShape(6.dp))
+                                                                .background(Color.Black.copy(alpha = 0.65f))
+                                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                        ) {
+                                                            Text(
+                                                                if (song?.projectId != null) "ALBUM" else "SINGLE",
+                                                                color = accent,
+                                                                fontSize = 8.5.sp,
+                                                                fontWeight = FontWeight.ExtraBold
+                                                            )
+                                                        }
+                                                    }
+                                                    Text(tr.second, color = p.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    Text(tr.third.first, color = p.textMuted, fontSize = 10.sp, maxLines = 1)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Catalogue & Part d'écoutes
+                                Text("Catalogue & Part d'écoutes", color = p.textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
+                                val totalCatalogStreams = gameState.songs.sumOf { it.totalStreams }.coerceAtLeast(1L)
+                                playableQueue.take(8).forEachIndexed { i, tr ->
+                                    val fav = tr.first in gameState.favoriteSongIds
+                                    val song = gameState.songs.firstOrNull { it.id == tr.first }
+                                    val streams = song?.totalStreams ?: (2400L * (6 - i).coerceAtLeast(1))
+                                    val revenueEur = (streams / 250L).coerceAtLeast(if (streams > 0) 4L else 0L)
+                                    val shareRatio = (streams.toFloat() / totalCatalogStreams.toFloat()).coerceIn(0.08f, 1f)
+                                    LiquidGlassSubtleCard(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        cornerRadius = 16.dp,
+                                        priority = i == safeIdx && isPlaying,
+                                        onClick = { currentSongIndex = i; progress = 0f; isPlaying = true },
+                                        contentPadding = PaddingValues(11.dp)
+                                    ) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(44.dp)
+                                                        .clip(RoundedCornerShape(12.dp)),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    StarzGeneratedArtwork(
+                                                        seed = "alltify_${tr.first}",
+                                                        title = tr.second,
+                                                        kind = ArtworkKind.COVER,
+                                                        accentHex = song?.coverColorHex ?: "#10B981",
+                                                        widthPx = 140,
+                                                        heightPx = 140,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .background(Color.Black.copy(alpha = if (i == safeIdx && isPlaying) 0.48f else 0.26f)),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        StarzIcon(if (i == safeIdx && isPlaying) "pause" else "play", Color.White, size = 15.dp)
+                                                    }
+                                                }
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(tr.second, color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    Text(
+                                                        "${Lot1Catalog.formatCompactNumber(streams)} streams · +${Lot1Catalog.formatCurrencyEuro(revenueEur)}",
+                                                        color = p.textMuted,
+                                                        fontSize = 10.5.sp
+                                                    )
+                                                }
+                                                StarzIcon(
+                                                    if (fav) "heart_fill" else "heart",
+                                                    if (fav) accent else p.textMuted,
+                                                    size = 18.dp,
+                                                    modifier = Modifier.clickable { onToggleFavoriteSong(tr.first) }
+                                                )
+                                            }
+                                            // Stream share bar
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(5.dp)
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .background(p.glassBorder.copy(alpha = 0.35f))
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth(shareRatio)
+                                                        .fillMaxHeight()
+                                                        .clip(RoundedCornerShape(999.dp))
+                                                        .background(accent)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Profil Artiste Vérifié card
+                                LiquidGlassCard(cornerRadius = 22.dp, highlighted = true, contentPadding = PaddingValues(14.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        StarzGeneratedAvatar(
+                                            seed = gameState.playerId,
+                                            name = gameState.artist.stageName,
+                                            accentHex = "#10B981",
+                                            sizeDp = 50.dp
+                                        )
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text("PROFIL ARTISTE VÉRIFIÉ ✓", color = accent, fontSize = 9.5.sp, fontWeight = FontWeight.ExtraBold)
+                                            Text(gameState.artist.stageName, color = p.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                                            Text(
+                                                "${Lot1Catalog.formatCompactNumber(gameState.artist.monthlyListeners)} auditeurs mensuels",
+                                                color = p.textSecondary,
+                                                fontSize = 11.5.sp
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(accent)
+                                                .clickable { activeTab = "artist" }
+                                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                                        ) {
+                                            Text("Ma page", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
                                         }
                                     }
                                 }

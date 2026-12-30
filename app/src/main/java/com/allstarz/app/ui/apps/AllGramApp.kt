@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,7 +53,9 @@ import com.allstarz.app.ui.studio.parseHexColor
 
 /**
  * Full Native AllGram (Instagram-like) App:
- * Feed | Explorer | Créer | Profil + Interactive Stories Viewer + Comments + DM shortcut.
+ * Feed (Ta story + Stories strip, Pour toi / Suivis / Tendances / Mes posts, Actualiser,
+ * "Pendant ton absence" recap, interactive Écouter music post equalizer) | Explorer | Créer |
+ * Profil (Mon Avatar 3D, Highlights Stories à la une, Bio editor).
  */
 @Composable
 fun AllGramApp(
@@ -64,11 +68,15 @@ fun AllGramApp(
     onAddComment: (postId: String, text: String) -> Unit,
     onPostGramStory: (caption: String) -> Unit,
     onToggleFollow: (handle: String) -> Unit,
-    onUpdateBio: (String) -> Unit
+    onUpdateBio: (String) -> Unit,
+    onOpenAvatar3d: () -> Unit = {}
 ) {
     val p = LocalStarzPalette.current
     val accent = Color(0xFFEC4899)
     var activeTab by remember { mutableStateOf("feed") }
+    var feedFilter by remember { mutableStateOf("Pour toi") }
+    var refreshNonce by remember { mutableIntStateOf(0) }
+    var playingPostId by remember { mutableStateOf<String?>(null) }
     var search by remember { mutableStateOf("") }
     var draftCaption by remember { mutableStateOf("") }
     var draftTag by remember { mutableStateOf("#${gameState.artist.stageName.replace(" ", "")}") }
@@ -78,7 +86,17 @@ fun AllGramApp(
     var commentingPostId by remember { mutableStateOf<String?>(null) }
     var bioDraft by remember(gameState.socialBio) { mutableStateOf(gameState.socialBio) }
 
-    val posts = gameState.socialPosts.filter { it.platform == "allgram" }
+    val allPosts = gameState.socialPosts.filter { it.platform == "allgram" }
+    val filteredFeedPosts = remember(allPosts, feedFilter, gameState.followedHandles, refreshNonce) {
+        val base = when (feedFilter) {
+            "Suivis" -> allPosts.filter { it.authorHandle in gameState.followedHandles || it.isPlayer }
+            "Tendances" -> allPosts.sortedByDescending { it.likes }
+            "Mes posts" -> allPosts.filter { it.isPlayer }
+            else -> allPosts
+        }
+        if (refreshNonce > 0 && base.size > 1) base.sortedByDescending { (it.likes + refreshNonce * 17) % 997 } else base
+    }
+
     val tabs = listOf(
         AppTabItem("feed", "Feed", "home"),
         AppTabItem("explore", "Explorer", "search"),
@@ -139,7 +157,7 @@ fun AllGramApp(
                         color = Color.White,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        textAlign = TextAlign.Center
                     )
                     StarzAnimatedEqualizer(
                         isPlaying = true,
@@ -156,13 +174,46 @@ fun AllGramApp(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(11.dp)
             ) {
                 when (activeTab) {
                     "feed" -> {
-                        // Stories strip
+                        // Stories strip with "Ta story" first
+                        val playerStory = gameState.allGramStories.firstOrNull { it.isPlayer }
                         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            gameState.allGramStories.forEach { st ->
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.clickable {
+                                    if (playerStory != null) viewingStory = playerStory else activeTab = "create"
+                                }
+                            ) {
+                                Box(modifier = Modifier.size(58.dp), contentAlignment = Alignment.Center) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(58.dp)
+                                            .clip(CircleShape)
+                                            .border(2.2.dp, if (playerStory != null) accent else p.glassBorder, CircleShape)
+                                            .padding(3.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        StarzGeneratedAvatar(gameState.playerId, gameState.artist.stageName, accentHex = "#EC4899", sizeDp = 48.dp)
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .size(20.dp)
+                                            .clip(CircleShape)
+                                            .background(accent)
+                                            .border(1.5.dp, p.bgPage, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        StarzIcon("plus", Color.White, size = 11.dp, strokeWidthDp = 2.6f)
+                                    }
+                                }
+                                Text("Ta story", color = p.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+
+                            gameState.allGramStories.filterNot { it.isPlayer }.forEach { st ->
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier.clickable { viewingStory = st }
@@ -182,13 +233,91 @@ fun AllGramApp(
                             }
                         }
 
-                        if (posts.isEmpty()) {
-                            StarzEmptyState("camera", "Aucune publication", "Partage ton premier visuel depuis l'onglet Créer.", accent)
+                        // Feed filter tabs + Actualiser button
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf("Pour toi", "Suivis", "Tendances", "Mes posts").forEach { tab ->
+                                    val sel = feedFilter == tab
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(if (sel) accent else p.glassSubtleBg)
+                                            .border(1.dp, if (sel) accent else p.glassSubtleBorder, RoundedCornerShape(999.dp))
+                                            .clickable { feedFilter = tab }
+                                            .padding(horizontal = 11.dp, vertical = 5.dp)
+                                    ) {
+                                        Text(tab, color = if (sel) Color.White else p.textSecondary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(p.glassSubtleBg)
+                                    .border(1.dp, p.glassSubtleBorder, RoundedCornerShape(999.dp))
+                                    .clickable { refreshNonce++ }
+                                    .padding(horizontal = 9.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                StarzIcon("rotate", accent, size = 12.dp)
+                                Text("Actualiser", color = p.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                            }
+                        }
+
+                        // Live Recap Banner: "Pendant ton absence"
+                        val activeTrend = gameState.dramaEngine.activeMajor?.hashtag ?: "#Tournée"
+                        LiquidGlassCard(cornerRadius = 18.dp, highlighted = true, contentPadding = PaddingValues(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(accent.copy(alpha = 0.2f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    StarzIcon("sparkles", accent, size = 16.dp)
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Pendant ton absence", color = p.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold)
+                                    Text(
+                                        "$activeTrend fait réagir la scène · Hype ${gameState.artist.hype}% · ${allPosts.size} posts",
+                                        color = p.textSecondary,
+                                        fontSize = 10.5.sp
+                                    )
+                                }
+                            }
+                        }
+
+                        if (filteredFeedPosts.isEmpty()) {
+                            StarzEmptyState("camera", "Aucune publication", "Change de filtre ou partage ton premier visuel dans Créer.", accent)
                         } else {
-                            posts.forEach { post ->
+                            filteredFeedPosts.forEach { post ->
                                 val liked = post.id in gameState.likedPostIds
                                 val saved = post.id in gameState.bookmarkedPostIds
                                 val followed = post.authorHandle in gameState.followedHandles
+                                val isMusicPost = post.mediaLabel.isNotBlank() ||
+                                    post.text.contains("studio", true) ||
+                                    post.text.contains("single", true) ||
+                                    post.text.contains("album", true) ||
+                                    post.text.contains("son", true) ||
+                                    post.hashtag.contains("music", true) ||
+                                    post.hashtag.contains("drop", true)
+                                val isPlayingHere = playingPostId == post.id
+
                                 LiquidGlassCard(cornerRadius = 22.dp, contentPadding = PaddingValues(13.dp)) {
                                     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -207,13 +336,6 @@ fun AllGramApp(
                                                 )
                                             }
                                         }
-                                        // Generated native Canvas visual (Backstage / Cover)
-                                        val isMusicPost = post.text.contains("studio", true) ||
-                                            post.text.contains("single", true) ||
-                                            post.text.contains("album", true) ||
-                                            post.text.contains("son", true) ||
-                                            post.hashtag.contains("music", true) ||
-                                            post.hashtag.contains("drop", true)
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -233,7 +355,7 @@ fun AllGramApp(
                                             Box(
                                                 modifier = Modifier
                                                     .fillMaxSize()
-                                                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.62f))))
+                                                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f))))
                                             )
                                             Row(
                                                 modifier = Modifier
@@ -247,15 +369,32 @@ fun AllGramApp(
                                                     text = post.mediaLabel.ifBlank { post.hashtag.ifBlank { "AllGram Moment" } },
                                                     color = Color.White,
                                                     fontSize = 12.sp,
-                                                    fontWeight = FontWeight.ExtraBold
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    modifier = Modifier.weight(1f)
                                                 )
                                                 if (isMusicPost) {
-                                                    StarzAnimatedEqualizer(
-                                                        isPlaying = true,
-                                                        barColor = Color.White,
-                                                        barCount = 6,
-                                                        modifier = Modifier.size(width = 28.dp, height = 14.dp)
-                                                    )
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(999.dp))
+                                                            .background(if (isPlayingHere) accent else Color.Black.copy(alpha = 0.64f))
+                                                            .clickable { playingPostId = if (isPlayingHere) null else post.id }
+                                                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        StarzAnimatedEqualizer(
+                                                            isPlaying = isPlayingHere,
+                                                            barColor = Color.White,
+                                                            barCount = 5,
+                                                            modifier = Modifier.size(width = 22.dp, height = 12.dp)
+                                                        )
+                                                        Text(
+                                                            if (isPlayingHere) "Pause" else "Écouter",
+                                                            color = Color.White,
+                                                            fontSize = 10.5.sp,
+                                                            fontWeight = FontWeight.ExtraBold
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -321,7 +460,7 @@ fun AllGramApp(
 
                     "explore" -> {
                         AppSearchField(search, { search = it }, "Rechercher posts, #hashtags…")
-                        val filtered = posts.filter { search.isBlank() || it.text.contains(search, true) || it.hashtag.contains(search, true) || it.authorName.contains(search, true) }
+                        val filtered = allPosts.filter { search.isBlank() || it.text.contains(search, true) || it.hashtag.contains(search, true) || it.authorName.contains(search, true) }
                         filtered.chunked(2).forEach { pair ->
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 pair.forEach { post ->
@@ -443,19 +582,19 @@ fun AllGramApp(
                     }
 
                     else -> {
-                        // Profil & edit bio
+                        // Profil, Mon Avatar 3D, Stories à la une (Highlights) & bio
                         LiquidGlassCard(cornerRadius = 22.dp, contentPadding = PaddingValues(14.dp)) {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    StarzGeneratedAvatar(gameState.playerId, gameState.artist.stageName, accentHex = "#EC4899", sizeDp = 58.dp)
+                                    StarzGeneratedAvatar(gameState.playerId, gameState.artist.stageName, accentHex = "#EC4899", sizeDp = 62.dp)
                                     Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceAround) {
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Text("${posts.count { it.isPlayer }}", color = p.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
-                                            Text("Posts", color = p.textMuted, fontSize = 10.sp)
+                                            Text("${allPosts.count { it.isPlayer }}", color = p.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                                            Text("Publications", color = p.textMuted, fontSize = 10.sp)
                                         }
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                             Text(Lot1Catalog.formatCompactNumber(gameState.artist.fans), color = p.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
-                                            Text("Fans", color = p.textMuted, fontSize = 10.sp)
+                                            Text("Abonnés", color = p.textMuted, fontSize = 10.sp)
                                         }
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                             Text("${gameState.followedHandles.size}", color = p.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
@@ -463,7 +602,75 @@ fun AllGramApp(
                                         }
                                     }
                                 }
-                                Text("Bio", color = p.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+
+                                // Mon Avatar 3D CTA
+                                LiquidGlassSubtleCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    cornerRadius = 14.dp,
+                                    priority = true,
+                                    onClick = onOpenAvatar3d,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        StarzIcon("cube", accent, size = 18.dp)
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Mon Avatar 3D", color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                                            Text("Personnaliser tenues, coiffures & accessoires 3D", color = p.textMuted, fontSize = 10.5.sp)
+                                        }
+                                        Text("Ouvrir", color = accent, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
+                                    }
+                                }
+
+                                // Highlights (Stories à la une)
+                                Text("Stories à la une", color = p.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    listOf(
+                                        Triple("Alltify", "#10B981", "${Lot1Catalog.formatCompactNumber(gameState.artist.totalStreams)} streams cumulés"),
+                                        Triple("Concerts", "#F59E0B", "${gameState.artist.concertsPlayed} concerts joués"),
+                                        Triple("Palmarès", "#EAB308", "${gameState.awardWins.count { it.won }} trophée(s) AllAwards")
+                                    ).forEach { hl ->
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                            modifier = Modifier.clickable {
+                                                viewingStory = AllGramStoryRecord(
+                                                    id = "hl_${hl.first}",
+                                                    authorName = hl.first,
+                                                    authorHandle = "@${gameState.artist.stageName.lowercase().replace(" ", "")}",
+                                                    isPlayer = true,
+                                                    caption = hl.third,
+                                                    accentHex = hl.second,
+                                                    timeLabel = "À la une"
+                                                )
+                                            }
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(52.dp)
+                                                    .clip(CircleShape)
+                                                    .border(2.dp, parseHexColor(hl.second, accent), CircleShape)
+                                                    .padding(3.dp)
+                                            ) {
+                                                StarzGeneratedArtwork(
+                                                    seed = "hl_${hl.first}",
+                                                    title = hl.first,
+                                                    kind = ArtworkKind.PORTRAIT,
+                                                    accentHex = hl.second,
+                                                    widthPx = 120,
+                                                    heightPx = 120,
+                                                    modifier = Modifier.fillMaxSize().clip(CircleShape)
+                                                )
+                                            }
+                                            Text(hl.first, color = p.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+
+                                Text("Biographie", color = p.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 LiquidGlassSubtleCard(cornerRadius = 12.dp, contentPadding = PaddingValues(10.dp)) {
                                     BasicTextField(
                                         value = bioDraft,

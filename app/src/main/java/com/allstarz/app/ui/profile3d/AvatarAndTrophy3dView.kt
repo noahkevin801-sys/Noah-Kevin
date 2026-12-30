@@ -2,7 +2,7 @@ package com.allstarz.app.ui.profile3d
 
 import android.content.Context
 import android.graphics.Color as AndroidColor
-import android.opengl.GLES20
+import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import android.view.MotionEvent
@@ -21,36 +21,37 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * 100% Native OpenGL ES 3D Avatar & Certification Trophy Renderer.
- * - Reuses crisp Phong + rim + emissive GLSL shaders (zero WebView / Three.js)
+ * 100% Native OpenGL ES 3.0 3D Avatar & Certification Trophy Renderer.
+ * - Reuses crisp Phong + rim + emissive GLSL 300 es shaders (zero WebView / Three.js)
  * - 5 Outfits, 6 Hairstyles, 5 Accessories, Skin Tone & Neon Accent
  * - 3 Native Animations: Idle, Scène, Victoire
  * - Rotating 3D Disc Trophy: Bronze (25K), Argent (50K), Or (100K), Platine (500K), Diamant (2M)
  */
-private const val P3D_VERT = """
+private val P3D_VERT = """#version 300 es
 uniform mat4 uMVP;
 uniform mat4 uModel;
-attribute vec3 aPos;
-attribute vec3 aNormal;
-varying vec3 vNormal;
-varying vec3 vWorldPos;
+in vec3 aPos;
+in vec3 aNormal;
+out vec3 vNormal;
+out vec3 vWorldPos;
 void main() {
     vec4 w = uModel * vec4(aPos, 1.0);
     vWorldPos = w.xyz;
     vNormal = normalize(mat3(uModel) * aNormal);
     gl_Position = uMVP * vec4(aPos, 1.0);
 }
-"""
+""".trimIndent()
 
-private const val P3D_FRAG = """
+private val P3D_FRAG = """#version 300 es
 precision mediump float;
 uniform vec3 uColor;
 uniform vec3 uRimColor;
 uniform vec3 uEyePos;
 uniform float uMetal;
 uniform float uEmissive;
-varying vec3 vNormal;
-varying vec3 vWorldPos;
+in vec3 vNormal;
+in vec3 vWorldPos;
+out vec4 fragColor;
 void main() {
     vec3 N = normalize(vNormal);
     vec3 L1 = normalize(vec3(0.55, 0.85, 0.72));
@@ -64,9 +65,9 @@ void main() {
     float rim = pow(1.0 - max(dot(N, V), 0.0), 2.6) * 0.55;
 
     vec3 col = uColor * (0.28 + d1 * 0.82) + uRimColor * (d2 * 0.34 + rim) + vec3(1.0, 0.98, 0.94) * spec + uColor * uEmissive;
-    gl_FragColor = vec4(col, 1.0);
+    fragColor = vec4(col, 1.0);
 }
-"""
+""".trimIndent()
 
 private fun hexRgb(hex: String, fallback: Int): FloatArray {
     val c = runCatching { AndroidColor.parseColor(hex) }.getOrDefault(fallback)
@@ -112,7 +113,7 @@ private class Avatar3dRenderer : GLSurfaceView.Renderer {
     private lateinit var ringMesh: MeshData
 
     override fun onSurfaceCreated(gl: GL10?, cfg: EGLConfig?) {
-        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
         prog = compileShaderProgram(P3D_VERT, P3D_FRAG)
         headMesh = buildCyl(0.28f, 0.25f, 0.50f, 20)
         neckMesh = buildCyl(0.11f, 0.12f, 0.16f, 14)
@@ -131,7 +132,7 @@ private class Avatar3dRenderer : GLSurfaceView.Renderer {
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
         val w = width.coerceAtLeast(1)
         val h = height.coerceAtLeast(1)
-        GLES20.glViewport(0, 0, w, h)
+        GLES30.glViewport(0, 0, w, h)
         Matrix.perspectiveM(projMat, 0, 38f, w.toFloat() / h.toFloat(), 0.5f, 40f)
     }
 
@@ -141,41 +142,41 @@ private class Avatar3dRenderer : GLSurfaceView.Renderer {
         val neon = hexRgb(cfg.neonAccentHex, 0xFF8B5CF6.toInt())
         val skin = hexRgb(cfg.skinToneHex, 0xFFC68642.toInt())
 
-        GLES20.glClearColor(0.045f, 0.055f, 0.11f, 1f)
-        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+        GLES30.glClearColor(0.045f, 0.055f, 0.11f, 1f)
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
 
         val eyeX = 0f; val eyeY = 2.05f; val eyeZ = 5.4f
         Matrix.setLookAtM(viewMat, 0, eyeX, eyeY, eyeZ, 0f, 1.38f, 0f, 0f, 1f, 0f)
         Matrix.multiplyMM(vpMat, 0, projMat, 0, viewMat, 0)
 
-        GLES20.glUseProgram(prog)
-        val aPos = GLES20.glGetAttribLocation(prog, "aPos")
-        val aNorm = GLES20.glGetAttribLocation(prog, "aNormal")
-        val uMVP = GLES20.glGetUniformLocation(prog, "uMVP")
-        val uModel = GLES20.glGetUniformLocation(prog, "uModel")
-        val uColor = GLES20.glGetUniformLocation(prog, "uColor")
-        val uRim = GLES20.glGetUniformLocation(prog, "uRimColor")
-        val uEye = GLES20.glGetUniformLocation(prog, "uEyePos")
-        val uMetal = GLES20.glGetUniformLocation(prog, "uMetal")
-        val uEmis = GLES20.glGetUniformLocation(prog, "uEmissive")
+        GLES30.glUseProgram(prog)
+        val aPos = GLES30.glGetAttribLocation(prog, "aPos")
+        val aNorm = GLES30.glGetAttribLocation(prog, "aNormal")
+        val uMVP = GLES30.glGetUniformLocation(prog, "uMVP")
+        val uModel = GLES30.glGetUniformLocation(prog, "uModel")
+        val uColor = GLES30.glGetUniformLocation(prog, "uColor")
+        val uRim = GLES30.glGetUniformLocation(prog, "uRimColor")
+        val uEye = GLES30.glGetUniformLocation(prog, "uEyePos")
+        val uMetal = GLES30.glGetUniformLocation(prog, "uMetal")
+        val uEmis = GLES30.glGetUniformLocation(prog, "uEmissive")
 
-        GLES20.glUniform3f(uRim, neon[0], neon[1], neon[2])
-        GLES20.glUniform3f(uEye, eyeX, eyeY, eyeZ)
-        GLES20.glEnableVertexAttribArray(aPos)
-        GLES20.glEnableVertexAttribArray(aNorm)
+        GLES30.glUniform3f(uRim, neon[0], neon[1], neon[2])
+        GLES30.glUniform3f(uEye, eyeX, eyeY, eyeZ)
+        GLES30.glEnableVertexAttribArray(aPos)
+        GLES30.glEnableVertexAttribArray(aNorm)
 
         fun draw(mesh: MeshData, rgb: FloatArray, metal: Float, emissive: Float) {
             Matrix.multiplyMM(mvpMat, 0, vpMat, 0, modelMat, 0)
-            GLES20.glUniformMatrix4fv(uMVP, 1, false, mvpMat, 0)
-            GLES20.glUniformMatrix4fv(uModel, 1, false, modelMat, 0)
-            GLES20.glUniform3f(uColor, rgb[0], rgb[1], rgb[2])
-            GLES20.glUniform1f(uMetal, metal)
-            GLES20.glUniform1f(uEmis, emissive)
+            GLES30.glUniformMatrix4fv(uMVP, 1, false, mvpMat, 0)
+            GLES30.glUniformMatrix4fv(uModel, 1, false, modelMat, 0)
+            GLES30.glUniform3f(uColor, rgb[0], rgb[1], rgb[2])
+            GLES30.glUniform1f(uMetal, metal)
+            GLES30.glUniform1f(uEmis, emissive)
             mesh.vertexBuffer.position(0)
-            GLES20.glVertexAttribPointer(aPos, 3, GLES20.GL_FLOAT, false, 24, mesh.vertexBuffer)
+            GLES30.glVertexAttribPointer(aPos, 3, GLES30.GL_FLOAT, false, 24, mesh.vertexBuffer)
             mesh.vertexBuffer.position(3)
-            GLES20.glVertexAttribPointer(aNorm, 3, GLES20.GL_FLOAT, false, 24, mesh.vertexBuffer)
-            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, mesh.vertexCount)
+            GLES30.glVertexAttribPointer(aNorm, 3, GLES30.GL_FLOAT, false, 24, mesh.vertexBuffer)
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, mesh.vertexCount)
         }
 
         // Animation parameters
@@ -381,15 +382,15 @@ private class Avatar3dRenderer : GLSurfaceView.Renderer {
             }
         }
 
-        GLES20.glDisableVertexAttribArray(aPos)
-        GLES20.glDisableVertexAttribArray(aNorm)
+        GLES30.glDisableVertexAttribArray(aPos)
+        GLES30.glDisableVertexAttribArray(aNorm)
     }
 }
 
 private class AvatarGLSurfaceView(context: Context, val renderer: Avatar3dRenderer) : GLSurfaceView(context) {
     private var prevX = 0f
     init {
-        setEGLContextClientVersion(2)
+        setEGLContextClientVersion(3)
         setRenderer(renderer)
         renderMode = RENDERMODE_CONTINUOUSLY
     }
@@ -452,7 +453,7 @@ private class Trophy3dRenderer : GLSurfaceView.Renderer {
     private lateinit var labelMesh: MeshData
 
     override fun onSurfaceCreated(gl: GL10?, cfg: EGLConfig?) {
-        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
         prog = compileShaderProgram(P3D_VERT, P3D_FRAG)
         discMesh = buildVertRing(0.95f, 0.72f, 0.14f, 36)
         ringMesh = buildVertRing(1.04f, 0.08f, 0.18f, 36)
@@ -461,7 +462,7 @@ private class Trophy3dRenderer : GLSurfaceView.Renderer {
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
-        GLES20.glViewport(0, 0, width.coerceAtLeast(1), height.coerceAtLeast(1))
+        GLES30.glViewport(0, 0, width.coerceAtLeast(1), height.coerceAtLeast(1))
         Matrix.perspectiveM(projMat, 0, 38f, width.coerceAtLeast(1).toFloat() / height.coerceAtLeast(1).toFloat(), 0.5f, 30f)
     }
 
@@ -476,41 +477,41 @@ private class Trophy3dRenderer : GLSurfaceView.Renderer {
             else -> Triple(floatArrayOf(0.28f, 0.30f, 0.36f), floatArrayOf(0.52f, 0.56f, 0.66f), 0.02f)
         }
 
-        GLES20.glClearColor(0.05f, 0.06f, 0.12f, 1f)
-        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+        GLES30.glClearColor(0.05f, 0.06f, 0.12f, 1f)
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
 
         val eyeX = 0f; val eyeY = 0.7f; val eyeZ = 4.2f
         Matrix.setLookAtM(viewMat, 0, eyeX, eyeY, eyeZ, 0f, 0.15f, 0f, 0f, 1f, 0f)
         Matrix.multiplyMM(vpMat, 0, projMat, 0, viewMat, 0)
 
-        GLES20.glUseProgram(prog)
-        val aPos = GLES20.glGetAttribLocation(prog, "aPos")
-        val aNorm = GLES20.glGetAttribLocation(prog, "aNormal")
-        val uMVP = GLES20.glGetUniformLocation(prog, "uMVP")
-        val uModel = GLES20.glGetUniformLocation(prog, "uModel")
-        val uColor = GLES20.glGetUniformLocation(prog, "uColor")
-        val uRim = GLES20.glGetUniformLocation(prog, "uRimColor")
-        val uEye = GLES20.glGetUniformLocation(prog, "uEyePos")
-        val uMetal = GLES20.glGetUniformLocation(prog, "uMetal")
-        val uEmis = GLES20.glGetUniformLocation(prog, "uEmissive")
+        GLES30.glUseProgram(prog)
+        val aPos = GLES30.glGetAttribLocation(prog, "aPos")
+        val aNorm = GLES30.glGetAttribLocation(prog, "aNormal")
+        val uMVP = GLES30.glGetUniformLocation(prog, "uMVP")
+        val uModel = GLES30.glGetUniformLocation(prog, "uModel")
+        val uColor = GLES30.glGetUniformLocation(prog, "uColor")
+        val uRim = GLES30.glGetUniformLocation(prog, "uRimColor")
+        val uEye = GLES30.glGetUniformLocation(prog, "uEyePos")
+        val uMetal = GLES30.glGetUniformLocation(prog, "uMetal")
+        val uEmis = GLES30.glGetUniformLocation(prog, "uEmissive")
 
-        GLES20.glUniform3f(uRim, rimCol[0], rimCol[1], rimCol[2])
-        GLES20.glUniform3f(uEye, eyeX, eyeY, eyeZ)
-        GLES20.glEnableVertexAttribArray(aPos)
-        GLES20.glEnableVertexAttribArray(aNorm)
+        GLES30.glUniform3f(uRim, rimCol[0], rimCol[1], rimCol[2])
+        GLES30.glUniform3f(uEye, eyeX, eyeY, eyeZ)
+        GLES30.glEnableVertexAttribArray(aPos)
+        GLES30.glEnableVertexAttribArray(aNorm)
 
         fun draw(mesh: MeshData, rgb: FloatArray, metal: Float, emissive: Float) {
             Matrix.multiplyMM(mvpMat, 0, vpMat, 0, modelMat, 0)
-            GLES20.glUniformMatrix4fv(uMVP, 1, false, mvpMat, 0)
-            GLES20.glUniformMatrix4fv(uModel, 1, false, modelMat, 0)
-            GLES20.glUniform3f(uColor, rgb[0], rgb[1], rgb[2])
-            GLES20.glUniform1f(uMetal, metal)
-            GLES20.glUniform1f(uEmis, emissive)
+            GLES30.glUniformMatrix4fv(uMVP, 1, false, mvpMat, 0)
+            GLES30.glUniformMatrix4fv(uModel, 1, false, modelMat, 0)
+            GLES30.glUniform3f(uColor, rgb[0], rgb[1], rgb[2])
+            GLES30.glUniform1f(uMetal, metal)
+            GLES30.glUniform1f(uEmis, emissive)
             mesh.vertexBuffer.position(0)
-            GLES20.glVertexAttribPointer(aPos, 3, GLES20.GL_FLOAT, false, 24, mesh.vertexBuffer)
+            GLES30.glVertexAttribPointer(aPos, 3, GLES30.GL_FLOAT, false, 24, mesh.vertexBuffer)
             mesh.vertexBuffer.position(3)
-            GLES20.glVertexAttribPointer(aNorm, 3, GLES20.GL_FLOAT, false, 24, mesh.vertexBuffer)
-            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, mesh.vertexCount)
+            GLES30.glVertexAttribPointer(aNorm, 3, GLES30.GL_FLOAT, false, 24, mesh.vertexBuffer)
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, mesh.vertexCount)
         }
 
         val yaw = userYaw + t * 32f
@@ -528,8 +529,8 @@ private class Trophy3dRenderer : GLSurfaceView.Renderer {
         draw(ringMesh, rimCol, 0.98f, emis + 0.18f)
         draw(labelMesh, floatArrayOf(0.08f, 0.09f, 0.14f), 0.55f, 0.04f)
 
-        GLES20.glDisableVertexAttribArray(aPos)
-        GLES20.glDisableVertexAttribArray(aNorm)
+        GLES30.glDisableVertexAttribArray(aPos)
+        GLES30.glDisableVertexAttribArray(aNorm)
     }
 }
 
@@ -542,7 +543,7 @@ fun AllStarzTrophy3dView(
         factory = { ctx ->
             val r = Trophy3dRenderer().apply { this.tier = tier }
             GLSurfaceView(ctx).apply {
-                setEGLContextClientVersion(2)
+                setEGLContextClientVersion(3)
                 setRenderer(r)
                 renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
                 tag = r

@@ -65,6 +65,7 @@ import com.allstarz.app.core.engine.TourAndStageEngine
 import com.allstarz.app.core.graphics.ArtworkKind
 import com.allstarz.app.core.graphics.StarzGeneratedArtwork
 import com.allstarz.app.core.model.AllStarzGameState
+import com.allstarz.app.core.model.SavedStageProject
 import com.allstarz.app.core.model.StageDesignState
 import com.allstarz.app.core.model.StageElementInstance
 import com.allstarz.app.ui.lot1.Lot1Catalog
@@ -101,6 +102,14 @@ fun ChartsAllTicketScreen(
         sponsorBonus: Long
     ) -> Unit,
     onUpdateStage: (StageDesignState) -> Unit,
+    onCreateBlankStage: () -> Unit = {},
+    onCreateTemplateStage: (String) -> Unit = {},
+    onOpenStageProject: (String) -> Unit = {},
+    onRenameStageProject: (projectId: String, newName: String) -> Unit = { _, _ -> },
+    onDuplicateStageProject: (String) -> Unit = {},
+    onToggleFavStageProject: (String) -> Unit = {},
+    onAssociateStageTour: (projectId: String, tourId: String?) -> Unit = { _, _ -> },
+    onDeleteStageProject: (String) -> Unit = {},
     onSaveTourDraft: (
         name: String,
         typeId: String,
@@ -189,6 +198,14 @@ fun ChartsAllTicketScreen(
                     gameState = gameState,
                     catalogs = catalogs,
                     onUpdateStage = onUpdateStage,
+                    onCreateBlankStage = onCreateBlankStage,
+                    onCreateTemplateStage = onCreateTemplateStage,
+                    onOpenStageProject = onOpenStageProject,
+                    onRenameStageProject = onRenameStageProject,
+                    onDuplicateStageProject = onDuplicateStageProject,
+                    onToggleFavStageProject = onToggleFavStageProject,
+                    onAssociateStageTour = onAssociateStageTour,
+                    onDeleteStageProject = onDeleteStageProject,
                     onJumpToAllTicket = { section = "allticket" },
                     modifier = Modifier.weight(1f)
                 )
@@ -1125,12 +1142,24 @@ private fun AllStageSection(
     gameState: AllStarzGameState,
     catalogs: LoadedAllStarzCatalogs,
     onUpdateStage: (StageDesignState) -> Unit,
+    onCreateBlankStage: () -> Unit = {},
+    onCreateTemplateStage: (String) -> Unit = {},
+    onOpenStageProject: (String) -> Unit = {},
+    onRenameStageProject: (projectId: String, newName: String) -> Unit = { _, _ -> },
+    onDuplicateStageProject: (String) -> Unit = {},
+    onToggleFavStageProject: (String) -> Unit = {},
+    onAssociateStageTour: (projectId: String, tourId: String?) -> Unit = { _, _ -> },
+    onDeleteStageProject: (String) -> Unit = {},
     onJumpToAllTicket: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val p = LocalStarzPalette.current
     val stageCatalog = catalogs.stageCatalog
     val design = gameState.stageDesign
+    var stageViewMode by remember { mutableStateOf("home") } // "home" | "editor"
+    var showTemplatesPicker by remember { mutableStateOf(false) }
+    var renamingProjectId by remember { mutableStateOf<String?>(null) }
+    var renameDraft by remember { mutableStateOf("") }
     var selectedElementId by remember { mutableStateOf(design.elements.firstOrNull()?.id) }
     var activeCategory by remember { mutableStateOf("structure") }
     var cameraPreset by remember { mutableStateOf(StageCameraPreset.PANO) }
@@ -1149,13 +1178,370 @@ private fun AllStageSection(
     val paletteSeed = stageCatalog.palettes.firstOrNull { it.id == design.paletteId }
     val accentCol = parseHexColor(paletteSeed?.accent ?: "#38BDF8", p.accentSky)
 
+    val projects = remember(gameState.stageProjects, design) {
+        if (gameState.stageProjects.isNotEmpty()) {
+            gameState.stageProjects
+        } else {
+            listOf(
+                SavedStageProject(
+                    id = gameState.activeStageProjectId.ifBlank { "stg_active" },
+                    design = design,
+                    isFavorite = true,
+                    associatedTourId = gameState.tours.firstOrNull()?.id,
+                    updatedDay = gameState.artist.dayOffset
+                )
+            )
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Real-time 100% Native OpenGL ES 3D Stage Viewport
+        // Mode Switcher: Accueil AllStage <-> Éditeur 3D OpenGL ES 3.0
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(999.dp))
+                .background(p.glassSubtleBg)
+                .border(1.dp, p.glassBorder, RoundedCornerShape(999.dp))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf("home" to "Accueil AllStage", "editor" to "Éditeur 3D (GLES 3.0)").forEach { (id, lbl) ->
+                val sel = stageViewMode == id
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (sel) accentCol else Color.Transparent)
+                        .clickable { stageViewMode = id }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        lbl,
+                        color = if (sel) Color.White else p.textSecondary,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+        }
+
+        if (stageViewMode == "home") {
+            // Header + "+ Nouveau" button
+            LiquidGlassCard(cornerRadius = 22.dp, highlighted = true, contentPadding = PaddingValues(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("AllStage · Scénographie 3D", color = p.textPrimary, fontSize = 16.5.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("Moteur 3D OpenGL ES 3.0 · 54 modules & tournées", color = p.textSecondary, fontSize = 11.sp)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(accentCol)
+                            .clickable {
+                                onCreateBlankStage()
+                                stageViewMode = "editor"
+                            }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        StarzIcon("plus", Color.White, size = 13.dp, strokeWidthDp = 2.6f)
+                        Text("Nouveau", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+            }
+
+            // 4 KPI Counters: Créées | Modules | En tournée | Favoris
+            val totalModules = projects.sumOf { it.design.elements.size }.coerceAtLeast(design.elements.size)
+            val onTourCount = projects.count { it.associatedTourId != null }
+            val favCount = projects.count { it.isFavorite }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    "Créées" to "${projects.size}",
+                    "Modules" to "$totalModules",
+                    "En tournée" to "$onTourCount",
+                    "Favoris" to "$favCount"
+                ).forEach { (lbl, valTxt) ->
+                    LiquidGlassSubtleCard(
+                        modifier = Modifier.weight(1f),
+                        cornerRadius = 16.dp,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                            Text(valTxt, color = accentCol, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(lbl, color = p.textMuted, fontSize = 9.5.sp, maxLines = 1)
+                        }
+                    }
+                }
+            }
+
+            // Création rapide: Scène vierge | Modèle de départ | Modules réutilisables
+            Text("Création rapide", color = p.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LiquidGlassSubtleCard(
+                    modifier = Modifier.weight(1f),
+                    cornerRadius = 16.dp,
+                    onClick = {
+                        onCreateBlankStage()
+                        stageViewMode = "editor"
+                    },
+                    contentPadding = PaddingValues(11.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        StarzIcon("plus", accentCol, size = 18.dp)
+                        Text("Scène vierge", color = p.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("Plateau nu 3D", color = p.textMuted, fontSize = 10.sp)
+                    }
+                }
+                LiquidGlassSubtleCard(
+                    modifier = Modifier.weight(1f),
+                    cornerRadius = 16.dp,
+                    priority = showTemplatesPicker,
+                    onClick = { showTemplatesPicker = !showTemplatesPicker },
+                    contentPadding = PaddingValues(11.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        StarzIcon("layers", p.accentPrimary, size = 18.dp)
+                        Text("Modèle de départ", color = p.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("${stageCatalog.templates.size} scènes types", color = p.textMuted, fontSize = 10.sp)
+                    }
+                }
+            }
+
+            if (showTemplatesPicker) {
+                LiquidGlassCard(cornerRadius = 18.dp, contentPadding = PaddingValues(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Choisir un modèle de départ", color = p.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold)
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            stageCatalog.templates.forEach { tpl ->
+                                LiquidGlassSubtleCard(
+                                    cornerRadius = 14.dp,
+                                    onClick = {
+                                        onCreateTemplateStage(tpl.id)
+                                        showTemplatesPicker = false
+                                        stageViewMode = "editor"
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)
+                                ) {
+                                    Column {
+                                        Text(tpl.name, color = p.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
+                                        Text(tpl.description, color = p.textMuted, fontSize = 9.5.sp, maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Modules réutilisables
+            Text("Modules réutilisables", color = p.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    Triple("Portique Truss Pro", "truss", "#38BDF8"),
+                    Triple("Mur LED Monumental", "screen_monumental", "#A855F7"),
+                    Triple("Scène 360° Arena", "ring_stage", "#10B981")
+                ).forEach { (lbl, shapeKey, colHex) ->
+                    LiquidGlassSubtleCard(
+                        cornerRadius = 14.dp,
+                        onClick = {
+                            val catItem = stageCatalog.elements.firstOrNull { it.shape == shapeKey } ?: stageCatalog.elements.firstOrNull()
+                            if (catItem != null) {
+                                val inst = StageElementInstance(
+                                    id = "el_${UUID.randomUUID().toString().take(6)}",
+                                    type = catItem.type,
+                                    category = catItem.category,
+                                    label = lbl,
+                                    x = 0f,
+                                    y = if (catItem.category == "screen") 2.8f else 0f,
+                                    z = 0f,
+                                    w = catItem.w, h = catItem.h, d = catItem.d,
+                                    colorHex = colHex,
+                                    material = catItem.material,
+                                    shape = catItem.shape
+                                )
+                                selectedElementId = inst.id
+                                onUpdateStage(design.copy(elements = design.elements + inst))
+                            }
+                            stageViewMode = "editor"
+                        },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            StarzIcon("cube", parseHexColor(colHex, accentCol), size = 14.dp)
+                            Text(lbl, color = p.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            // Projets récents
+            Text("Projets récents (${projects.size})", color = p.textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
+            projects.forEach { proj ->
+                val projMetrics = remember(proj.design, stageCatalog) {
+                    TourAndStageEngine.computeStageMetrics(proj.design, stageCatalog)
+                }
+                val elems = proj.design.elements
+                val spanW = if (elems.isEmpty()) 12 else (((elems.maxOf { it.x + it.w / 2f } - elems.minOf { it.x - it.w / 2f })).roundToInt().coerceAtLeast(8))
+                val spanD = if (elems.isEmpty()) 8 else (((elems.maxOf { it.z + it.d / 2f } - elems.minOf { it.z - it.d / 2f })).roundToInt().coerceAtLeast(6))
+                val spanH = if (elems.isEmpty()) 6 else ((elems.maxOf { it.y + it.h }).roundToInt().coerceAtLeast(5))
+                val isRenaming = renamingProjectId == proj.id
+
+                LiquidGlassCard(
+                    cornerRadius = 20.dp,
+                    highlighted = proj.id == gameState.activeStageProjectId,
+                    contentPadding = PaddingValues(12.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            StarzGeneratedArtwork(
+                                seed = "stg_card_${proj.id}_${proj.design.name}",
+                                title = proj.design.name,
+                                subtitle = "${elems.size} mod.",
+                                kind = ArtworkKind.BACKSTAGE,
+                                accentHex = stageCatalog.palettes.firstOrNull { it.id == proj.design.paletteId }?.accent ?: "#38BDF8",
+                                widthPx = 220,
+                                heightPx = 160,
+                                modifier = Modifier
+                                    .size(width = 76.dp, height = 58.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                            )
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        proj.design.name,
+                                        color = p.textPrimary,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (proj.associatedTourId != null) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(p.accentEmerald.copy(alpha = 0.22f))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Text("En tournée", color = p.accentEmerald, fontSize = 8.5.sp, fontWeight = FontWeight.ExtraBold)
+                                        }
+                                    }
+                                }
+                                Text(
+                                    "${Lot1Catalog.formatCurrencyEuro(projMetrics.totalBudget)} · ${spanW}×${spanD}×${spanH} m · ${elems.size} modules",
+                                    color = p.textMuted,
+                                    fontSize = 10.5.sp
+                                )
+                            }
+                            StarzIcon(
+                                "star",
+                                if (proj.isFavorite) Color(0xFFFACC15) else p.textMuted,
+                                size = 20.dp,
+                                modifier = Modifier.clickable { onToggleFavStageProject(proj.id) }
+                            )
+                        }
+
+                        if (isRenaming) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                LiquidGlassSubtleCard(modifier = Modifier.weight(1f), cornerRadius = 12.dp, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp)) {
+                                    BasicTextField(
+                                        value = renameDraft,
+                                        onValueChange = { renameDraft = it },
+                                        singleLine = true,
+                                        textStyle = TextStyle(color = p.textPrimary, fontSize = 12.5.sp),
+                                        cursorBrush = SolidColor(accentCol),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(accentCol)
+                                        .clickable {
+                                            onRenameStageProject(proj.id, renameDraft)
+                                            renamingProjectId = null
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                                ) {
+                                    Text("OK", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                                }
+                            }
+                        }
+
+                        // Actions row: Ouvrir | Renommer | Dupliquer | Associer | Supprimer
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(accentCol)
+                                    .clickable {
+                                        onOpenStageProject(proj.id)
+                                        stageViewMode = "editor"
+                                    }
+                                    .padding(horizontal = 11.dp, vertical = 5.dp)
+                            ) {
+                                Text("Ouvrir", color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold)
+                            }
+                            listOf(
+                                "Renommer" to {
+                                    renamingProjectId = proj.id
+                                    renameDraft = proj.design.name
+                                },
+                                "Dupliquer" to { onDuplicateStageProject(proj.id) },
+                                (if (proj.associatedTourId != null) "Dissocier" else "Associer") to {
+                                    onAssociateStageTour(proj.id, gameState.tours.firstOrNull()?.id)
+                                }
+                            ).forEach { (actLbl, actFn) ->
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(p.glassSubtleBg)
+                                        .border(1.dp, p.glassSubtleBorder, RoundedCornerShape(999.dp))
+                                        .clickable { actFn() }
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                ) {
+                                    Text(actLbl, color = p.textPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            if (projects.size > 1) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(p.accentRose.copy(alpha = 0.16f))
+                                        .clickable { onDeleteStageProject(proj.id) }
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                ) {
+                                    Text("Supprimer", color = p.accentRose, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            // Real-time 100% Native OpenGL ES 3.0 Stage Viewport
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1523,6 +1909,7 @@ private fun AllStageSection(
                     Text("+ ${Lot1Catalog.formatCurrencyEuro(item.buildCost)}", color = p.accentSky, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
                 }
             }
+        }
         }
     }
 }

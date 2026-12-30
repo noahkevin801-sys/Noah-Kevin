@@ -574,6 +574,16 @@ data class StageDesignState(
 )
 
 @Serializable
+data class SavedStageProject(
+    val id: String,
+    val design: StageDesignState = StageDesignState(),
+    val isFavorite: Boolean = false,
+    val associatedTourId: String? = null,
+    val collection: String = "",
+    val updatedDay: Int = 0
+)
+
+@Serializable
 data class TourStopRecord(
     val id: String,
     val city: String,
@@ -641,6 +651,7 @@ data class SocialPostRecord(
     val likes: Int = 0,
     val reposts: Int = 0,
     val comments: Int = 0,
+    val views: Int = 0,
     val dayOffset: Int = 0,
     val accentHex: String = "#8B5CF6",
     val category: String = "Musique",
@@ -818,6 +829,16 @@ data class ChatThreadRecord(
 )
 
 @Serializable
+data class AllCordMessageRecord(
+    val id: String,
+    val channelId: String,
+    val senderName: String,
+    val senderIsPlayer: Boolean = false,
+    val text: String,
+    val timeLabel: String = "Maintenant"
+)
+
+@Serializable
 data class AllGptMessageRecord(
     val id: String,
     val fromPlayer: Boolean,
@@ -892,7 +913,12 @@ data class AllStarzGameState(
     // 2.1.3 Native 3D / Graphics / Locale / Profile extensions
     val avatar3d: Avatar3dConfig = Avatar3dConfig(),
     val graphicsSettings: GraphicsSettingsState = GraphicsSettingsState(),
-    val appLanguage: String = "fr"
+    val appLanguage: String = "fr",
+    // 2.1.3 AllStage Accueil, AllCord & AllX subscription extensions
+    val stageProjects: List<SavedStageProject> = emptyList(),
+    val activeStageProjectId: String = "",
+    val allCordMessages: List<AllCordMessageRecord> = emptyList(),
+    val allxVerified: Boolean = false
 )
 
 @Serializable

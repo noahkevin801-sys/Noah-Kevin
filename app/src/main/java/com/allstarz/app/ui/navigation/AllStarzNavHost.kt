@@ -52,6 +52,8 @@ fun AllStarzRootShell(
     var currentRoute by remember { mutableStateOf(AllStarzRoute.ACCUEIL) }
     var lastQuickAppHint by remember { mutableStateOf<String?>(null) }
     var chartsInitialSection by remember { mutableStateOf("charts") }
+    var chatInitialMode by remember { mutableStateOf("allwhats") }
+    var settingsInitialSection by remember { mutableStateOf("profil") }
     var showDramaModal by remember { mutableStateOf(false) }
 
     var studioImmersive by remember { mutableStateOf(false) }
@@ -148,6 +150,14 @@ fun AllStarzRootShell(
                             initialSection = chartsInitialSection,
                             onPlayShow = viewModel::tourPlayShow,
                             onUpdateStage = viewModel::stageUpdateDesign,
+                            onCreateBlankStage = viewModel::stageCreateBlank,
+                            onCreateTemplateStage = viewModel::stageCreateFromTemplate,
+                            onOpenStageProject = viewModel::stageOpenProject,
+                            onRenameStageProject = viewModel::stageRenameProject,
+                            onDuplicateStageProject = viewModel::stageDuplicateProject,
+                            onToggleFavStageProject = viewModel::stageToggleFavoriteProject,
+                            onAssociateStageTour = viewModel::stageAssociateTour,
+                            onDeleteStageProject = viewModel::stageDeleteProject,
                             onSaveTourDraft = viewModel::tourSaveDraft
                         )
 
@@ -164,6 +174,18 @@ fun AllStarzRootShell(
                                 chartsInitialSection = sec
                                 currentRoute = AllStarzRoute.CHARTS
                             },
+                            onNavigateChatMode = { mode ->
+                                appsImmersive = false
+                                lastQuickAppHint = null
+                                chatInitialMode = mode
+                                currentRoute = AllStarzRoute.CHAT
+                            },
+                            onOpenAvatar3d = {
+                                appsImmersive = false
+                                lastQuickAppHint = null
+                                settingsInitialSection = "profil"
+                                currentRoute = AllStarzRoute.SETTINGS
+                            },
                             onPublishPost = viewModel::appPublishPost,
                             onToggleLikePost = viewModel::appToggleLikePost,
                             onToggleRepost = viewModel::appToggleRepost,
@@ -171,6 +193,7 @@ fun AllStarzRootShell(
                             onAddComment = viewModel::appAddComment,
                             onPostGramStory = viewModel::appPostGramStory,
                             onToggleFollow = viewModel::appToggleFollow,
+                            onToggleAllXSubscribe = viewModel::appToggleAllXSubscribe,
                             onUpdateBio = viewModel::appUpdateBio,
                             onLaunchViralChallenge = viewModel::appLaunchViralChallenge,
                             onPublishTokVideo = viewModel::appPublishTokVideo,
@@ -200,13 +223,16 @@ fun AllStarzRootShell(
 
                         AllStarzRoute.CHAT -> ChatScreen(
                             gameState = gameState,
+                            initialMode = chatInitialMode,
                             onImmersiveChange = { chatImmersive = it },
-                            onSendMessage = viewModel::chatSendMessage
+                            onSendMessage = viewModel::chatSendMessage,
+                            onSendAllCordMessage = viewModel::chatSendAllCordMessage
                         )
 
                         AllStarzRoute.SETTINGS -> ThemeSettingsPreviewScreen(
                             state = state,
                             gameState = gameState,
+                            initialSectionTab = settingsInitialSection,
                             onSelectTheme = viewModel::setColorTheme,
                             onToggleDarkMode = viewModel::setDarkMode,
                             onSelectUiStyle = viewModel::setUiStyle,
@@ -235,6 +261,9 @@ fun AllStarzRootShell(
                         lastQuickAppHint = null
                         if (target == AllStarzRoute.CHARTS) {
                             chartsInitialSection = "charts"
+                        }
+                        if (target == AllStarzRoute.CHAT) {
+                            chatInitialMode = "allwhats"
                         }
                         studioImmersive = false
                         appsImmersive = false

@@ -2,7 +2,7 @@ package com.allstarz.app.ui.stage3d
 
 import android.content.Context
 import android.graphics.Color as AndroidColor
-import android.opengl.GLES20
+import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import android.view.MotionEvent
@@ -29,7 +29,7 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 /**
- * 100% Native OpenGL ES 3D Engine for ALL STAGE.
+ * 100% Native OpenGL ES 3.0 3D Engine for ALL STAGE.
  * - Real-time procedural 3D geometry for ALL 54 catalog elements
  * - Dynamic directional + ambient + rim/neon emissive lighting & fog
  * - Volumetric additive spotlight beams & animated LED pulsing
@@ -403,36 +403,36 @@ private fun parseColorRgb(hex: String, fallback: Int = 0xFF38BDF8.toInt()): Floa
 
 internal fun compileShaderProgram(vertexSrc: String, fragmentSrc: String): Int {
     fun compile(type: Int, src: String): Int {
-        val sh = GLES20.glCreateShader(type)
-        GLES20.glShaderSource(sh, src)
-        GLES20.glCompileShader(sh)
+        val sh = GLES30.glCreateShader(type)
+        GLES30.glShaderSource(sh, src)
+        GLES30.glCompileShader(sh)
         return sh
     }
-    val vs = compile(GLES20.GL_VERTEX_SHADER, vertexSrc)
-    val fs = compile(GLES20.GL_FRAGMENT_SHADER, fragmentSrc)
-    val prog = GLES20.glCreateProgram()
-    GLES20.glAttachShader(prog, vs)
-    GLES20.glAttachShader(prog, fs)
-    GLES20.glLinkProgram(prog)
+    val vs = compile(GLES30.GL_VERTEX_SHADER, vertexSrc)
+    val fs = compile(GLES30.GL_FRAGMENT_SHADER, fragmentSrc)
+    val prog = GLES30.glCreateProgram()
+    GLES30.glAttachShader(prog, vs)
+    GLES30.glAttachShader(prog, fs)
+    GLES30.glLinkProgram(prog)
     return prog
 }
 
-private const val STAGE_VERT_SHADER = """
+private val STAGE_VERT_SHADER = """#version 300 es
 uniform mat4 uMVP;
 uniform mat4 uModel;
-attribute vec3 aPos;
-attribute vec3 aNormal;
-varying vec3 vNormal;
-varying vec3 vWorldPos;
+in vec3 aPos;
+in vec3 aNormal;
+out vec3 vNormal;
+out vec3 vWorldPos;
 void main() {
     vec4 world = uModel * vec4(aPos, 1.0);
     vWorldPos = world.xyz;
     vNormal = normalize(mat3(uModel) * aNormal);
     gl_Position = uMVP * vec4(aPos, 1.0);
 }
-"""
+""".trimIndent()
 
-private const val STAGE_FRAG_SHADER = """
+private val STAGE_FRAG_SHADER = """#version 300 es
 precision mediump float;
 uniform vec3 uColor;
 uniform vec3 uKeyColor;
@@ -445,8 +445,9 @@ uniform float uAlpha;
 uniform float uPulse;
 uniform float uHighlight;
 uniform float uFogDensity;
-varying vec3 vNormal;
-varying vec3 vWorldPos;
+in vec3 vNormal;
+in vec3 vWorldPos;
+out vec4 fragColor;
 void main() {
     vec3 N = normalize(vNormal);
     vec3 L1 = normalize(vec3(0.45, 0.85, 0.65));
@@ -469,25 +470,26 @@ void main() {
     float dist = length(uEyePos - vWorldPos);
     float fogFactor = clamp(1.0 - exp(-uFogDensity * dist * dist * 0.06), 0.0, 0.88);
     col = mix(col, uFogColor, fogFactor);
-    gl_FragColor = vec4(col, uAlpha);
+    fragColor = vec4(col, uAlpha);
 }
-"""
+""".trimIndent()
 
-private const val LINE_VERT_SHADER = """
+private val LINE_VERT_SHADER = """#version 300 es
 uniform mat4 uMVP;
-attribute vec3 aPos;
+in vec3 aPos;
 void main() {
     gl_Position = uMVP * vec4(aPos, 1.0);
 }
-"""
+""".trimIndent()
 
-private const val LINE_FRAG_SHADER = """
+private val LINE_FRAG_SHADER = """#version 300 es
 precision mediump float;
 uniform vec4 uLineColor;
+out vec4 fragColor;
 void main() {
-    gl_FragColor = uLineColor;
+    fragColor = uLineColor;
 }
-"""
+""".trimIndent()
 
 class AllStage3dRenderer(
     private val context: Context,
@@ -559,9 +561,9 @@ class AllStage3dRenderer(
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
-        GLES20.glEnable(GLES20.GL_BLEND)
-        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+        GLES30.glEnable(GLES30.GL_BLEND)
+        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
 
         StageGeometryCache.clear()
         prog = compileShaderProgram(STAGE_VERT_SHADER, STAGE_FRAG_SHADER)
@@ -592,7 +594,7 @@ class AllStage3dRenderer(
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
         surfaceW = width.coerceAtLeast(1)
         surfaceH = height.coerceAtLeast(1)
-        GLES20.glViewport(0, 0, surfaceW, surfaceH)
+        GLES30.glViewport(0, 0, surfaceW, surfaceH)
         val ratio = surfaceW.toFloat() / surfaceH.toFloat()
         Matrix.perspectiveM(projMat, 0, 46f, ratio, 0.5f, 120f)
     }
@@ -612,8 +614,8 @@ class AllStage3dRenderer(
         val accentRgb = parseColorRgb(light?.accentColor ?: palette?.accent ?: "#38BDF8", 0xFF38BDF8.toInt())
         val secRgb = parseColorRgb(light?.secondaryColor ?: "#A855F7", 0xFFA855F7.toInt())
 
-        GLES20.glClearColor(bgRgb[0], bgRgb[1], bgRgb[2], 1f)
-        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+        GLES30.glClearColor(bgRgb[0], bgRgb[1], bgRgb[2], 1f)
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
 
         val yawRad = Math.toRadians(yawDeg.toDouble()).toFloat()
         val pitchRad = Math.toRadians(pitchDeg.coerceIn(4f, 86f).toDouble()).toFloat()
@@ -625,32 +627,32 @@ class AllStage3dRenderer(
         Matrix.setLookAtM(viewMat, 0, eyeX, eyeY, eyeZ, 0f, targetY, 0f, 0f, 1f, 0f)
         Matrix.multiplyMM(vpMat, 0, projMat, 0, viewMat, 0)
 
-        GLES20.glUseProgram(prog)
-        val aPos = GLES20.glGetAttribLocation(prog, "aPos")
-        val aNorm = GLES20.glGetAttribLocation(prog, "aNormal")
-        val uMVP = GLES20.glGetUniformLocation(prog, "uMVP")
-        val uModel = GLES20.glGetUniformLocation(prog, "uModel")
-        val uColor = GLES20.glGetUniformLocation(prog, "uColor")
-        val uKeyColor = GLES20.glGetUniformLocation(prog, "uKeyColor")
-        val uAccentColor = GLES20.glGetUniformLocation(prog, "uAccentColor")
-        val uFogColor = GLES20.glGetUniformLocation(prog, "uFogColor")
-        val uEyePos = GLES20.glGetUniformLocation(prog, "uEyePos")
-        val uEmissive = GLES20.glGetUniformLocation(prog, "uEmissive")
-        val uMetalness = GLES20.glGetUniformLocation(prog, "uMetalness")
-        val uAlpha = GLES20.glGetUniformLocation(prog, "uAlpha")
-        val uPulse = GLES20.glGetUniformLocation(prog, "uPulse")
-        val uHighlight = GLES20.glGetUniformLocation(prog, "uHighlight")
-        val uFogDensity = GLES20.glGetUniformLocation(prog, "uFogDensity")
+        GLES30.glUseProgram(prog)
+        val aPos = GLES30.glGetAttribLocation(prog, "aPos")
+        val aNorm = GLES30.glGetAttribLocation(prog, "aNormal")
+        val uMVP = GLES30.glGetUniformLocation(prog, "uMVP")
+        val uModel = GLES30.glGetUniformLocation(prog, "uModel")
+        val uColor = GLES30.glGetUniformLocation(prog, "uColor")
+        val uKeyColor = GLES30.glGetUniformLocation(prog, "uKeyColor")
+        val uAccentColor = GLES30.glGetUniformLocation(prog, "uAccentColor")
+        val uFogColor = GLES30.glGetUniformLocation(prog, "uFogColor")
+        val uEyePos = GLES30.glGetUniformLocation(prog, "uEyePos")
+        val uEmissive = GLES30.glGetUniformLocation(prog, "uEmissive")
+        val uMetalness = GLES30.glGetUniformLocation(prog, "uMetalness")
+        val uAlpha = GLES30.glGetUniformLocation(prog, "uAlpha")
+        val uPulse = GLES30.glGetUniformLocation(prog, "uPulse")
+        val uHighlight = GLES30.glGetUniformLocation(prog, "uHighlight")
+        val uFogDensity = GLES30.glGetUniformLocation(prog, "uFogDensity")
 
-        GLES20.glUniform3f(uKeyColor, keyRgb[0], keyRgb[1], keyRgb[2])
-        GLES20.glUniform3f(uAccentColor, accentRgb[0], accentRgb[1], accentRgb[2])
-        GLES20.glUniform3f(uFogColor, bgRgb[0], bgRgb[1], bgRgb[2])
-        GLES20.glUniform3f(uEyePos, eyeX, eyeY, eyeZ)
-        GLES20.glUniform1f(uPulse, pulse)
-        GLES20.glUniform1f(uFogDensity, if (graphics.depthEffects) 0.16f else 0.04f)
+        GLES30.glUniform3f(uKeyColor, keyRgb[0], keyRgb[1], keyRgb[2])
+        GLES30.glUniform3f(uAccentColor, accentRgb[0], accentRgb[1], accentRgb[2])
+        GLES30.glUniform3f(uFogColor, bgRgb[0], bgRgb[1], bgRgb[2])
+        GLES30.glUniform3f(uEyePos, eyeX, eyeY, eyeZ)
+        GLES30.glUniform1f(uPulse, pulse)
+        GLES30.glUniform1f(uFogDensity, if (graphics.depthEffects) 0.16f else 0.04f)
 
-        GLES20.glEnableVertexAttribArray(aPos)
-        GLES20.glEnableVertexAttribArray(aNorm)
+        GLES30.glEnableVertexAttribArray(aPos)
+        GLES30.glEnableVertexAttribArray(aNorm)
 
         fun drawMesh(
             mesh: MeshData,
@@ -661,19 +663,19 @@ class AllStage3dRenderer(
             highlight: Float
         ) {
             Matrix.multiplyMM(mvpMat, 0, vpMat, 0, modelMat, 0)
-            GLES20.glUniformMatrix4fv(uMVP, 1, false, mvpMat, 0)
-            GLES20.glUniformMatrix4fv(uModel, 1, false, modelMat, 0)
-            GLES20.glUniform3f(uColor, rgb[0], rgb[1], rgb[2])
-            GLES20.glUniform1f(uEmissive, emissive)
-            GLES20.glUniform1f(uMetalness, metalness)
-            GLES20.glUniform1f(uAlpha, alpha)
-            GLES20.glUniform1f(uHighlight, highlight)
+            GLES30.glUniformMatrix4fv(uMVP, 1, false, mvpMat, 0)
+            GLES30.glUniformMatrix4fv(uModel, 1, false, modelMat, 0)
+            GLES30.glUniform3f(uColor, rgb[0], rgb[1], rgb[2])
+            GLES30.glUniform1f(uEmissive, emissive)
+            GLES30.glUniform1f(uMetalness, metalness)
+            GLES30.glUniform1f(uAlpha, alpha)
+            GLES30.glUniform1f(uHighlight, highlight)
 
             mesh.vertexBuffer.position(0)
-            GLES20.glVertexAttribPointer(aPos, 3, GLES20.GL_FLOAT, false, 24, mesh.vertexBuffer)
+            GLES30.glVertexAttribPointer(aPos, 3, GLES30.GL_FLOAT, false, 24, mesh.vertexBuffer)
             mesh.vertexBuffer.position(3)
-            GLES20.glVertexAttribPointer(aNorm, 3, GLES20.GL_FLOAT, false, 24, mesh.vertexBuffer)
-            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, mesh.vertexCount)
+            GLES30.glVertexAttribPointer(aNorm, 3, GLES30.GL_FLOAT, false, 24, mesh.vertexBuffer)
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, mesh.vertexCount)
         }
 
         // 1. Arena Floor
@@ -684,18 +686,18 @@ class AllStage3dRenderer(
 
         // 2. Floor Grid
         gridBuf?.let { gb ->
-            GLES20.glUseProgram(lineProg)
-            val lPos = GLES20.glGetAttribLocation(lineProg, "aPos")
-            val lMvp = GLES20.glGetUniformLocation(lineProg, "uMVP")
-            val lCol = GLES20.glGetUniformLocation(lineProg, "uLineColor")
-            GLES20.glUniformMatrix4fv(lMvp, 1, false, vpMat, 0)
-            GLES20.glUniform4f(lCol, accentRgb[0], accentRgb[1], accentRgb[2], 0.22f)
+            GLES30.glUseProgram(lineProg)
+            val lPos = GLES30.glGetAttribLocation(lineProg, "aPos")
+            val lMvp = GLES30.glGetUniformLocation(lineProg, "uMVP")
+            val lCol = GLES30.glGetUniformLocation(lineProg, "uLineColor")
+            GLES30.glUniformMatrix4fv(lMvp, 1, false, vpMat, 0)
+            GLES30.glUniform4f(lCol, accentRgb[0], accentRgb[1], accentRgb[2], 0.22f)
             gb.position(0)
-            GLES20.glEnableVertexAttribArray(lPos)
-            GLES20.glVertexAttribPointer(lPos, 3, GLES20.GL_FLOAT, false, 12, gb)
-            GLES20.glDrawArrays(GLES20.GL_LINES, 0, gridVertCount)
-            GLES20.glDisableVertexAttribArray(lPos)
-            GLES20.glUseProgram(prog)
+            GLES30.glEnableVertexAttribArray(lPos)
+            GLES30.glVertexAttribPointer(lPos, 3, GLES30.GL_FLOAT, false, 12, gb)
+            GLES30.glDrawArrays(GLES30.GL_LINES, 0, gridVertCount)
+            GLES30.glDisableVertexAttribArray(lPos)
+            GLES30.glUseProgram(prog)
         }
 
         // 3. Draw every stage element procedurally
@@ -730,8 +732,8 @@ class AllStage3dRenderer(
         // 4. Volumetric additive spotlight beams
         if (graphics.depthEffects && graphics.mode != "performance") {
             beamMesh?.let { bm ->
-                GLES20.glDepthMask(false)
-                GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE)
+                GLES30.glDepthMask(false)
+                GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE)
                 val beamCount = if (graphics.mode == "advanced") 4 else 2
                 for (i in 0 until beamCount) {
                     val side = if (i % 2 == 0) -1f else 1f
@@ -744,13 +746,13 @@ class AllStage3dRenderer(
                     val col = if (i % 2 == 0) accentRgb else secRgb
                     drawMesh(bm, col, 0.9f, 0.0f, 0.13f, 0f)
                 }
-                GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
-                GLES20.glDepthMask(true)
+                GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+                GLES30.glDepthMask(true)
             }
         }
 
-        GLES20.glDisableVertexAttribArray(aPos)
-        GLES20.glDisableVertexAttribArray(aNorm)
+        GLES30.glDisableVertexAttribArray(aPos)
+        GLES30.glDisableVertexAttribArray(aNorm)
     }
 }
 
@@ -772,7 +774,7 @@ private class InteractiveStageGLSurfaceView(
     })
 
     init {
-        setEGLContextClientVersion(2)
+        setEGLContextClientVersion(3)
         setRenderer(renderer)
         renderMode = RENDERMODE_CONTINUOUSLY
     }

@@ -23,6 +23,7 @@ import com.allstarz.app.core.engine.IndustryBus
 import com.allstarz.app.core.engine.SocialUniverseEngine
 import com.allstarz.app.core.engine.StudioEngine
 import com.allstarz.app.core.engine.TourAndStageEngine
+import com.allstarz.app.core.model.AllCordMessageRecord
 import com.allstarz.app.core.model.AllGptMessageRecord
 import com.allstarz.app.core.model.AllGptThreadRecord
 import com.allstarz.app.core.model.AllGramStoryRecord
@@ -42,6 +43,7 @@ import com.allstarz.app.core.model.GraphicsSettingsState
 import com.allstarz.app.core.model.OwnedBrandRecord
 import com.allstarz.app.core.model.RadioPitchRecord
 import com.allstarz.app.core.model.RivalArtistState
+import com.allstarz.app.core.model.SavedStageProject
 import com.allstarz.app.core.model.SnapStoryRecord
 import com.allstarz.app.core.model.SocialCommentRecord
 import com.allstarz.app.core.model.SocialPostRecord
@@ -827,7 +829,135 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun stageUpdateDesign(design: StageDesignState) {
-        commitGame(_gameState.value.copy(stageDesign = design), "Scène AllStage sauvegardée.")
+        val cur = _gameState.value
+        val activeId = cur.activeStageProjectId
+        val exists = cur.stageProjects.any { it.id == activeId }
+        val updatedProjects = if (exists) {
+            cur.stageProjects.map { proj ->
+                if (proj.id == activeId) proj.copy(design = design, updatedDay = cur.artist.dayOffset) else proj
+            }
+        } else {
+            val newId = activeId.ifBlank { "stg_${UUID.randomUUID().toString().take(6)}" }
+            listOf(
+                SavedStageProject(
+                    id = newId,
+                    design = design,
+                    updatedDay = cur.artist.dayOffset
+                )
+            ) + cur.stageProjects
+        }
+        val nextId = if (exists) activeId else updatedProjects.first().id
+        commitGame(
+            cur.copy(
+                stageDesign = design,
+                stageProjects = updatedProjects,
+                activeStageProjectId = nextId
+            ),
+            "Scène AllStage sauvegardée."
+        )
+    }
+
+    fun stageCreateBlank() {
+        val cur = _gameState.value
+        val blank = TourAndStageEngine.applyStageTemplate("blank", _catalogs.value.stageCatalog).copy(
+            name = "Nouvelle Scène ${cur.stageProjects.size + 1}"
+        )
+        val proj = SavedStageProject(
+            id = "stg_${UUID.randomUUID().toString().take(6)}",
+            design = blank,
+            updatedDay = cur.artist.dayOffset
+        )
+        commitGame(
+            cur.copy(
+                stageDesign = blank,
+                stageProjects = listOf(proj) + cur.stageProjects,
+                activeStageProjectId = proj.id
+            ),
+            "Scène vierge créée."
+        )
+    }
+
+    fun stageCreateFromTemplate(templateId: String) {
+        val cur = _gameState.value
+        val design = TourAndStageEngine.applyStageTemplate(templateId, _catalogs.value.stageCatalog)
+        val proj = SavedStageProject(
+            id = "stg_${UUID.randomUUID().toString().take(6)}",
+            design = design,
+            updatedDay = cur.artist.dayOffset
+        )
+        commitGame(
+            cur.copy(
+                stageDesign = design,
+                stageProjects = listOf(proj) + cur.stageProjects,
+                activeStageProjectId = proj.id
+            ),
+            "Modèle « ${design.name} » chargé."
+        )
+    }
+
+    fun stageOpenProject(projectId: String) {
+        val cur = _gameState.value
+        val proj = cur.stageProjects.firstOrNull { it.id == projectId } ?: return
+        commitGame(cur.copy(stageDesign = proj.design, activeStageProjectId = proj.id), null)
+    }
+
+    fun stageRenameProject(projectId: String, newName: String) {
+        val clean = newName.trim().take(48)
+        if (clean.isBlank()) return
+        val cur = _gameState.value
+        val nextProjects = cur.stageProjects.map {
+            if (it.id == projectId) it.copy(design = it.design.copy(name = clean), updatedDay = cur.artist.dayOffset) else it
+        }
+        val nextActiveDesign = if (cur.activeStageProjectId == projectId) cur.stageDesign.copy(name = clean) else cur.stageDesign
+        commitGame(cur.copy(stageProjects = nextProjects, stageDesign = nextActiveDesign), "Scène renommée en « $clean ».")
+    }
+
+    fun stageDuplicateProject(projectId: String) {
+        val cur = _gameState.value
+        val orig = cur.stageProjects.firstOrNull { it.id == projectId } ?: return
+        val copyProj = orig.copy(
+            id = "stg_${UUID.randomUUID().toString().take(6)}",
+            design = orig.design.copy(name = "${orig.design.name} (Copie)"),
+            isFavorite = false,
+            updatedDay = cur.artist.dayOffset
+        )
+        commitGame(cur.copy(stageProjects = listOf(copyProj) + cur.stageProjects), "Scène dupliquée.")
+    }
+
+    fun stageToggleFavoriteProject(projectId: String) {
+        val cur = _gameState.value
+        val nextProjects = cur.stageProjects.map {
+            if (it.id == projectId) it.copy(isFavorite = !it.isFavorite) else it
+        }
+        commitGame(cur.copy(stageProjects = nextProjects), null)
+    }
+
+    fun stageAssociateTour(projectId: String, tourId: String?) {
+        val cur = _gameState.value
+        val targetTour = tourId?.let { id -> cur.tours.firstOrNull { it.id == id } } ?: cur.tours.firstOrNull()
+        val resolvedTourId = targetTour?.id ?: "tour_active"
+        val nextProjects = cur.stageProjects.map {
+            if (it.id == projectId) it.copy(associatedTourId = if (it.associatedTourId == resolvedTourId) null else resolvedTourId) else it
+        }
+        val linked = nextProjects.firstOrNull { it.id == projectId }?.associatedTourId != null
+        commitGame(
+            cur.copy(stageProjects = nextProjects),
+            if (linked) "Scène associée à la tournée${targetTour?.let { " « ${it.name} »" } ?: ""}." else "Scène dissociée de la tournée."
+        )
+    }
+
+    fun stageDeleteProject(projectId: String) {
+        val cur = _gameState.value
+        val remaining = cur.stageProjects.filterNot { it.id == projectId }
+        val nextActive = remaining.firstOrNull()
+        commitGame(
+            cur.copy(
+                stageProjects = remaining,
+                activeStageProjectId = nextActive?.id ?: "",
+                stageDesign = nextActive?.design ?: cur.stageDesign
+            ),
+            "Projet AllStage supprimé."
+        )
     }
 
     // LOT 5 Apps & Chat + 2.1.3 Finalisation Integrale actions
@@ -847,6 +977,7 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
             likes = likes,
             reposts = max(2, likes / 6),
             comments = max(1, likes / 8),
+            views = max(180, likes * 14),
             dayOffset = cur.artist.dayOffset
         )
         val gainFans = max(5L, (likes / 8).toLong())
@@ -867,6 +998,15 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
             hashtag = hashtag
         )
         commitGame(next, "Post publié sur ${platform.uppercase()} (+$gainFans fans) !")
+    }
+
+    fun appToggleAllXSubscribe() {
+        val cur = _gameState.value
+        val nextVal = !cur.allxVerified
+        commitGame(
+            cur.copy(allxVerified = nextVal),
+            if (nextVal) "Badge AllX Vérifié ✓ activé sur ton compte !" else "Abonnement AllX Vérifié suspendu."
+        )
     }
 
     fun appLaunchViralChallenge(songId: String) {
@@ -1428,6 +1568,37 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
             } else t
         }
         commitGame(cur.copy(chatThreads = nextThreads), null)
+    }
+
+    fun chatSendAllCordMessage(channelId: String, text: String) {
+        val clean = text.trim()
+        if (clean.isBlank()) return
+        val cur = _gameState.value
+        val playerMsg = AllCordMessageRecord(
+            id = "acm_${System.nanoTime()}",
+            channelId = channelId,
+            senderName = cur.artist.stageName,
+            senderIsPlayer = true,
+            text = clean,
+            timeLabel = "Maintenant"
+        )
+        val responder = when (channelId) {
+            "room_collab" -> "Nino B. (Prod)" to "collab"
+            "room_beats", "room_feedback" -> "Kylian O." to "producer"
+            "room_tour" -> "AllTicket Ops" to "manager"
+            else -> "Mila Vance" to "artist"
+        }
+        val (replyText, _) = ChatAiEngine.buildContextualReply(responder.first, responder.second, clean, cur)
+        val replyMsg = AllCordMessageRecord(
+            id = "acr_${System.nanoTime()}",
+            channelId = channelId,
+            senderName = responder.first,
+            senderIsPlayer = false,
+            text = replyText,
+            timeLabel = "À l'instant"
+        )
+        val nextMsgs = (cur.allCordMessages + playerMsg + replyMsg).takeLast(120)
+        commitGame(cur.copy(allCordMessages = nextMsgs), null)
     }
 
     fun updateAvatar3d(cfg: Avatar3dConfig) {

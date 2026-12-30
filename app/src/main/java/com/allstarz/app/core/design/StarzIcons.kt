@@ -756,6 +756,83 @@ fun StarzIcon(
                 }
                 drawPath(lens, tint, style = stroke)
             }
+
+            "phone" -> {
+                val receiver = Path().apply {
+                    moveTo(5.5f * sx, 4f * sy)
+                    lineTo(9f * sx, 4f * sy)
+                    lineTo(10.6f * sx, 8.2f * sy)
+                    lineTo(8.3f * sx, 9.8f * sy)
+                    cubicTo(9.6f * sx, 12.6f * sy, 11.4f * sx, 14.4f * sy, 14.2f * sx, 15.7f * sy)
+                    lineTo(15.8f * sx, 13.4f * sy)
+                    lineTo(20f * sx, 15f * sy)
+                    lineTo(20f * sx, 18.5f * sy)
+                    cubicTo(20f * sx, 19.8f * sy, 18.9f * sx, 20.8f * sy, 17.5f * sx, 20.6f * sy)
+                    cubicTo(9.8f * sx, 19.7f * sy, 4.3f * sx, 14.2f * sy, 3.4f * sx, 6.5f * sy)
+                    cubicTo(3.2f * sx, 5.1f * sy, 4.2f * sx, 4f * sy, 5.5f * sx, 4f * sy)
+                    close()
+                }
+                drawPath(receiver, tint, style = stroke)
+            }
+
+            "volume_on" -> {
+                val speaker = Path().apply {
+                    moveTo(3f * sx, 9.5f * sy)
+                    lineTo(7f * sx, 9.5f * sy)
+                    lineTo(12f * sx, 5f * sy)
+                    lineTo(12f * sx, 19f * sy)
+                    lineTo(7f * sx, 14.5f * sy)
+                    lineTo(3f * sx, 14.5f * sy)
+                    close()
+                }
+                drawPath(speaker, tint, style = stroke)
+                val w1 = Path().apply {
+                    moveTo(15.5f * sx, 8.8f * sy)
+                    quadraticTo(17.8f * sx, 12f * sy, 15.5f * sx, 15.2f * sy)
+                }
+                val w2 = Path().apply {
+                    moveTo(18.5f * sx, 6f * sy)
+                    quadraticTo(22f * sx, 12f * sy, 18.5f * sx, 18f * sy)
+                }
+                drawPath(w1, tint, style = stroke)
+                drawPath(w2, tint, style = stroke)
+            }
+
+            "volume_off" -> {
+                val speaker = Path().apply {
+                    moveTo(3f * sx, 9.5f * sy)
+                    lineTo(7f * sx, 9.5f * sy)
+                    lineTo(12f * sx, 5f * sy)
+                    lineTo(12f * sx, 19f * sy)
+                    lineTo(7f * sx, 14.5f * sy)
+                    lineTo(3f * sx, 14.5f * sy)
+                    close()
+                }
+                drawPath(speaker, tint, style = stroke)
+                drawLine(tint, pt(16f, 9f), pt(21f, 15f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(21f, 9f), pt(16f, 15f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+
+            "copy" -> {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = pt(9f, 9f),
+                    size = Size(12f * sx, 12f * sy),
+                    cornerRadius = CornerRadius(2f * sx, 2f * sy),
+                    style = stroke
+                )
+                val back = Path().apply {
+                    moveTo(5f * sx, 15f * sy)
+                    lineTo(4f * sx, 15f * sy)
+                    quadraticTo(3f * sx, 15f * sy, 3f * sx, 14f * sy)
+                    lineTo(3f * sx, 4f * sy)
+                    quadraticTo(3f * sx, 3f * sy, 4f * sx, 3f * sy)
+                    lineTo(14f * sx, 3f * sy)
+                    quadraticTo(15f * sx, 3f * sy, 15f * sx, 4f * sy)
+                    lineTo(15f * sx, 5f * sy)
+                }
+                drawPath(back, tint, style = stroke)
+            }
         }
     }
 }

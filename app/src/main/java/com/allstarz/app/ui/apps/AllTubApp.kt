@@ -1,6 +1,7 @@
 package com.allstarz.app.ui.apps
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -49,61 +51,81 @@ private data class TubVideoItem(
     val id: String,
     val title: String,
     val channel: String,
+    val channelHandle: String,
     val views: Long,
     val duration: String,
-    val category: String,
+    val category: String, // "Clip 4K" | "Shorts" | "Interview" | "Coulisses" | "Lives"
     val accentHex: String,
     val secondaryHex: String
 )
 
 /**
- * Full Native AllTub (YouTube-like) Music Video & Documentary Platform.
- * Uses generated 16:9 Canvas thumbnails & animated equalizer visualizer.
+ * Full Native AllTub (YouTube-like) Music Video & Documentary Platform:
+ * Tout / Clip 4K / Shorts / Interview filters, 2-column vertical 9:16 Shorts grid,
+ * distinct Clips 4K / Coulisses / Lives acoustiques sections, and interactive S'abonner button.
  */
 @Composable
 fun AllTubApp(
     gameState: AllStarzGameState,
     isOnline: Boolean,
     onBack: () -> Unit,
-    onPublishVideo: (caption: String, soundTitle: String, hashtag: String) -> Unit
+    onPublishVideo: (caption: String, soundTitle: String, hashtag: String) -> Unit,
+    onToggleSubscribe: (handle: String) -> Unit = {}
 ) {
     val p = LocalStarzPalette.current
     val accent = Color(0xFFEF4444)
     var activeTab by remember { mutableStateOf("home") }
-    var category by remember { mutableStateOf("Tous") }
+    var category by remember { mutableStateOf("Tout") }
     var playingVideoId by remember { mutableStateOf<String?>(null) }
     var isPaused by remember { mutableStateOf(false) }
     var uploadTitle by remember { mutableStateOf("") }
 
     val videos = remember(gameState.songs, gameState.rivals, gameState.artist.stageName) {
+        val playerHandle = "@${gameState.artist.stageName.lowercase().replace(" ", "")}"
         val playerClips = gameState.songs.mapIndexed { i, s ->
             TubVideoItem(
                 id = "tub_p_${s.id}",
-                title = "${s.title} ${if (s.hasClip) "(Clip Officiel)" else "(Visualiser)"}",
+                title = "${s.title} ${if (s.hasClip) "(Clip 4K Officiel)" else "(Visualiser 4K)"}",
                 channel = gameState.artist.stageName,
-                views = (s.totalStreams / 3L).coerceAtLeast(180L),
+                channelHandle = playerHandle,
+                views = (s.totalStreams / 3L).coerceAtLeast(320L),
                 duration = "${(s.durationSec / 60)}:${(s.durationSec % 60).toString().padStart(2, '0')}",
-                category = "Clips",
+                category = "Clip 4K",
                 accentHex = s.coverColorHex,
                 secondaryHex = if (i % 2 == 0) "#0F172A" else "#1E1B4B"
             )
         }
+        val shortsList = listOf(
+            TubVideoItem("tub_sh_1", "Extrait Studio #Short", gameState.artist.stageName, playerHandle, 28_400L, "0:32", "Shorts", "#EF4444", "#0F172A"),
+            TubVideoItem("tub_sh_2", "Soundcheck Arena", gameState.rivals.firstOrNull()?.name ?: "Mila Vance", gameState.rivals.firstOrNull()?.handle ?: "@milavance", 64_200L, "0:28", "Shorts", "#8B5CF6", "#1E1B4B"),
+            TubVideoItem("tub_sh_3", "Backstage 60s", gameState.rivals.getOrNull(1)?.name ?: "Kylian O.", gameState.rivals.getOrNull(1)?.handle ?: "@kyliano", 41_900L, "0:45", "Shorts", "#EC4899", "#0F172A"),
+            TubVideoItem("tub_sh_4", "Acoustic Riff", gameState.rivals.getOrNull(2)?.name ?: "Soraia", gameState.rivals.getOrNull(2)?.handle ?: "@soraia", 19_800L, "0:24", "Shorts", "#10B981", "#090D16")
+        )
+        val rivalTemplates = listOf(
+            Triple("Clip Officiel 4K · Horizon", "Clip 4K", "3:42"),
+            Triple("Interview Exclusive · Parcours", "Interview", "14:18"),
+            Triple("Coulisses World Tour (Docu)", "Coulisses", "11:05"),
+            Triple("Live Acoustique Studio Bastille", "Lives", "6:54"),
+            Triple("Session Live Acoustique · Zénith", "Lives", "8:20"),
+            Triple("Coulisses : Création de l'Album", "Coulisses", "16:10")
+        )
         val rivalClips = gameState.rivals.take(6).mapIndexed { i, r ->
+            val tpl = rivalTemplates[i % rivalTemplates.size]
             TubVideoItem(
                 id = "tub_r_${r.id}",
-                title = listOf("Session Live Studio", "Interview Exclusive", "Backstage World Tour", "Making Of Album", "Concert Complet Arena", "Documentaire Officiel")[i % 6],
+                title = "${tpl.first} (${r.name})",
                 channel = r.name,
+                channelHandle = r.handle.ifBlank { "@${r.name.lowercase().replace(" ", "")}" },
                 views = (r.fans / 4L).coerceAtLeast(12_000L),
-                duration = listOf("3:42", "12:18", "8:05", "6:54", "48:20", "15:10")[i % 6],
-                category = listOf("Lives", "Interviews", "Lives", "Clips", "Lives", "Interviews")[i % 6],
+                duration = tpl.third,
+                category = tpl.second,
                 accentHex = listOf("#7C3AED", "#EC4899", "#0EA5E9", "#10B981", "#F59E0B", "#EF4444")[i % 6],
                 secondaryHex = "#0B1020"
             )
         }
-        playerClips + rivalClips
+        playerClips + shortsList + rivalClips
     }
 
-    val filtered = videos.filter { category == "Tous" || it.category == category }
     val playing = videos.firstOrNull { it.id == playingVideoId }
 
     val tabs = listOf(
@@ -130,6 +152,7 @@ fun AllTubApp(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (playing != null) {
+                val subbed = playing.channelHandle in gameState.followedHandles
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -169,11 +192,29 @@ fun AllTubApp(
                     )
                 }
                 LiquidGlassCard(cornerRadius = 20.dp, contentPadding = PaddingValues(13.dp)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(playing.title, color = p.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StarzGeneratedAvatar(playing.channel, playing.channel, playing.accentHex, 30.dp)
-                            Text("${playing.channel} · ${Lot1Catalog.formatCompactNumber(playing.views)} vues", color = p.textMuted, fontSize = 11.5.sp)
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StarzGeneratedAvatar(playing.channel, playing.channel, playing.accentHex, 32.dp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(playing.channel, color = p.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold)
+                                Text("${Lot1Catalog.formatCompactNumber(playing.views)} vues · ${playing.category}", color = p.textMuted, fontSize = 11.sp)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(if (subbed) p.glassSubtleBg else accent)
+                                    .border(1.dp, if (subbed) p.glassBorder else accent, RoundedCornerShape(999.dp))
+                                    .clickable { onToggleSubscribe(playing.channelHandle) }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    if (subbed) "Abonné ✓" else "S'abonner",
+                                    color = if (subbed) p.textPrimary else Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
                         }
                     }
                 }
@@ -182,19 +223,24 @@ fun AllTubApp(
             when (activeTab) {
                 "home" -> {
                     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        listOf("Tous", "Clips", "Lives", "Interviews").forEach { cat ->
-                            LiquidGlassSubtleCard(
-                                cornerRadius = 999.dp,
-                                priority = category == cat,
-                                onClick = { category = cat },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        listOf("Tout", "Clip 4K", "Shorts", "Interview", "Coulisses").forEach { cat ->
+                            val sel = category == cat
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(if (sel) accent else p.glassSubtleBg)
+                                    .border(1.dp, if (sel) accent else p.glassSubtleBorder, RoundedCornerShape(999.dp))
+                                    .clickable { category = cat }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
                             ) {
-                                Text(cat, color = p.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text(cat, color = if (sel) Color.White else p.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
 
-                    filtered.forEach { vid ->
+                    @Composable
+                    fun renderVideoCard(vid: TubVideoItem) {
+                        val subbed = vid.channelHandle in gameState.followedHandles
                         LiquidGlassCard(
                             cornerRadius = 20.dp,
                             onClick = { playingVideoId = vid.id; isPaused = false },
@@ -233,10 +279,111 @@ fun AllTubApp(
                                     StarzGeneratedAvatar(vid.channel, vid.channel, vid.accentHex, 34.dp)
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(vid.title, color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text("${vid.channel} · ${Lot1Catalog.formatCompactNumber(vid.views)} vues · ${vid.category}", color = p.textMuted, fontSize = 10.5.sp)
+                                        Text("${vid.channel} · ${Lot1Catalog.formatCompactNumber(vid.views)} vues", color = p.textMuted, fontSize = 10.5.sp)
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(if (subbed) p.glassSubtleBg else accent.copy(alpha = 0.22f))
+                                            .border(1.dp, if (subbed) p.glassBorder else accent, RoundedCornerShape(999.dp))
+                                            .clickable { onToggleSubscribe(vid.channelHandle) }
+                                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            if (subbed) "Abonné ✓" else "S'abonner",
+                                            color = if (subbed) p.textSecondary else accent,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    @Composable
+                    fun renderShortsGrid(items: List<TubVideoItem>) {
+                        items.chunked(2).forEach { pair ->
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                pair.forEach { sh ->
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(215.dp)
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .clickable { playingVideoId = sh.id; isPaused = false }
+                                    ) {
+                                        StarzGeneratedArtwork(
+                                            seed = sh.id,
+                                            title = sh.title,
+                                            subtitle = sh.channel,
+                                            kind = ArtworkKind.BACKSTAGE,
+                                            accentHex = sh.accentHex,
+                                            secondaryHex = sh.secondaryHex,
+                                            widthPx = 320,
+                                            heightPx = 540,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))))
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(8.dp)
+                                                .size(28.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.Black.copy(alpha = 0.55f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            StarzIcon("play", Color.White, size = 13.dp)
+                                        }
+                                        Column(
+                                            modifier = Modifier.align(Alignment.BottomStart).padding(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(sh.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text("${Lot1Catalog.formatCompactNumber(sh.views)} vues", color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (category == "Tout") {
+                        val clips4k = videos.filter { it.category == "Clip 4K" }
+                        val shorts = videos.filter { it.category == "Shorts" }
+                        val backstage = videos.filter { it.category == "Coulisses" || it.category == "Interview" }
+                        val lives = videos.filter { it.category == "Lives" }
+
+                        if (clips4k.isNotEmpty()) {
+                            Text("Clips 4K", color = p.textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
+                            clips4k.forEach { renderVideoCard(it) }
+                        }
+                        if (shorts.isNotEmpty()) {
+                            Text("Shorts", color = p.textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
+                            renderShortsGrid(shorts)
+                        }
+                        if (backstage.isNotEmpty()) {
+                            Text("Coulisses & Interviews", color = p.textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
+                            backstage.forEach { renderVideoCard(it) }
+                        }
+                        if (lives.isNotEmpty()) {
+                            Text("Lives acoustiques", color = p.textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
+                            lives.forEach { renderVideoCard(it) }
+                        }
+                    } else if (category == "Shorts") {
+                        val shorts = videos.filter { it.category == "Shorts" }
+                        renderShortsGrid(shorts)
+                    } else {
+                        val filtered = videos.filter { it.category == category }
+                        if (filtered.isEmpty()) {
+                            StarzEmptyState("video", "Aucune vidéo $category", "Publie un nouveau clip depuis l'onglet Publier.", accent)
+                        } else {
+                            filtered.forEach { renderVideoCard(it) }
                         }
                     }
                 }

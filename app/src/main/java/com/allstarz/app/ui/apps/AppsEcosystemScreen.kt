@@ -56,6 +56,8 @@ private val ALL_INTERNAL_APPS = listOf(
     StarzMiniApp("alltok", "AllTok", "Vidéos & viralité", "play", "#8B5CF6"),
     StarzMiniApp("alltub", "AllTub", "Clips & lives vidéo", "video", "#EF4444"),
     StarzMiniApp("allx", "AllX", "Actus & tendances", "megaphone", "#0EA5E9"),
+    StarzMiniApp("allwhats", "AllWhats", "Messages & appels HD", "chat", "#22C55E"),
+    StarzMiniApp("allcord", "AllCord", "Serveurs & salons pro", "users", "#5865F2"),
     StarzMiniApp("allticket_nav", "AllTicket", "Tournées 7 étapes", "ticket", "#F59E0B"),
     StarzMiniApp("allbank", "AllFinance", "Banque & graphiques", "wallet", "#22C55E"),
     StarzMiniApp("allpress", "AllPress", "Magazine & lecteur", "newspaper", "#6366F1"),
@@ -81,6 +83,8 @@ fun AppsEcosystemScreen(
     pendingSyncCount: Int = 0,
     onImmersiveChange: (Boolean) -> Unit,
     onNavigateChartsSection: (String) -> Unit = {},
+    onNavigateChatMode: (String) -> Unit = {},
+    onOpenAvatar3d: () -> Unit = {},
     onPublishPost: (platform: String, text: String, hashtag: String) -> Unit,
     onToggleLikePost: (String) -> Unit = {},
     onToggleRepost: (String) -> Unit = {},
@@ -88,6 +92,7 @@ fun AppsEcosystemScreen(
     onAddComment: (postId: String, text: String) -> Unit = { _, _ -> },
     onPostGramStory: (caption: String) -> Unit = {},
     onToggleFollow: (handle: String) -> Unit = {},
+    onToggleAllXSubscribe: () -> Unit = {},
     onUpdateBio: (String) -> Unit = {},
     onLaunchViralChallenge: (songId: String) -> Unit,
     onPublishTokVideo: (caption: String, soundTitle: String, hashtag: String) -> Unit = { _, _, _ -> },
@@ -206,6 +211,8 @@ fun AppsEcosystemScreen(
                                         "alldrama" -> onOpenDramaModal()
                                         "allticket_nav" -> onNavigateChartsSection("allticket")
                                         "allcharts_nav" -> onNavigateChartsSection("charts")
+                                        "allwhats" -> onNavigateChatMode("allwhats")
+                                        "allcord" -> onNavigateChatMode("allcord")
                                         else -> activeAppId = app.id
                                     }
                                 },
@@ -273,7 +280,11 @@ fun AppsEcosystemScreen(
                 onAddComment = onAddComment,
                 onPostGramStory = onPostGramStory,
                 onToggleFollow = onToggleFollow,
-                onUpdateBio = onUpdateBio
+                onUpdateBio = onUpdateBio,
+                onOpenAvatar3d = {
+                    activeAppId = null
+                    onOpenAvatar3d()
+                }
             )
             "alltok" -> AllTokApp(
                 gameState = gameState,
@@ -282,13 +293,16 @@ fun AppsEcosystemScreen(
                 onLaunchChallenge = onLaunchViralChallenge,
                 onPublishVideo = onPublishTokVideo,
                 onToggleLikeVideo = onToggleLikePost,
-                onToggleFollow = onToggleFollow
+                onToggleFollow = onToggleFollow,
+                onAddComment = onAddComment,
+                onToggleBookmark = onToggleBookmarkPost
             )
             "alltub" -> AllTubApp(
                 gameState = gameState,
                 isOnline = isOnline,
                 onBack = { activeAppId = null },
-                onPublishVideo = onPublishTokVideo
+                onPublishVideo = onPublishTokVideo,
+                onToggleSubscribe = onToggleFollow
             )
             "allx" -> AllXApp(
                 gameState = gameState,
@@ -297,8 +311,10 @@ fun AppsEcosystemScreen(
                 onPublishPost = onPublishPost,
                 onToggleLikePost = onToggleLikePost,
                 onToggleRepost = onToggleRepost,
+                onToggleBookmarkPost = onToggleBookmarkPost,
                 onAddComment = onAddComment,
-                onToggleFollow = onToggleFollow
+                onToggleFollow = onToggleFollow,
+                onToggleSubscribe = onToggleAllXSubscribe
             )
             "allbank" -> AllFinanceApp(
                 gameState = gameState,

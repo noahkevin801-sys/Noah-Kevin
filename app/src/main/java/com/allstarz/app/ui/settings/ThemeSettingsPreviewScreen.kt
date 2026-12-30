@@ -80,6 +80,7 @@ import com.allstarz.app.ui.studio.parseHexColor
 fun ThemeSettingsPreviewScreen(
     state: Lot1UiState,
     gameState: AllStarzGameState = AllStarzGameState(),
+    initialSectionTab: String = "profil",
     onSelectTheme: (AllStarzColorTheme) -> Unit,
     onToggleDarkMode: (Boolean) -> Unit,
     onSelectUiStyle: (AllStarzUiStyle) -> Unit,
@@ -95,7 +96,7 @@ fun ThemeSettingsPreviewScreen(
     modifier: Modifier = Modifier
 ) {
     val p = LocalStarzPalette.current
-    var sectionTab by remember { mutableStateOf("profil") } // profil | carriere | systeme | apparence
+    var sectionTab by remember(initialSectionTab) { mutableStateOf(initialSectionTab) } // profil | carriere | systeme | apparence
     var showImportDialog by remember { mutableStateOf(false) }
     var importJsonText by remember { mutableStateOf("") }
 
