@@ -1338,7 +1338,7 @@ private fun AllStageSection(
                                 ) {
                                     Column {
                                         Text(tpl.name, color = p.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
-                                        Text(tpl.description, color = p.textMuted, fontSize = 9.5.sp, maxLines = 1)
+                                        Text(tpl.desc, color = p.textMuted, fontSize = 9.5.sp, maxLines = 1)
                                     }
                                 }
                             }
