@@ -27,6 +27,15 @@ jobs:
           fi
           chmod +x gradlew
 
+      - name: Auto Increment Version Code & Name
+        run: |
+          GRADLE_FILE=$(find app -name "build.gradle*" | head -n 1)
+          NEW_CODE=$((100 + ${{ github.run_number }}))
+          sed -i "s/versionCode = [0-9]*/versionCode = $NEW_CODE/g" "$GRADLE_FILE"
+          sed -i "s/versionCode [0-9]*/versionCode $NEW_CODE/g" "$GRADLE_FILE"
+          sed -i "s/versionName = \"[^\"]*\"/versionName = \"3.${{ github.run_number }}\"/g" "$GRADLE_FILE"
+          sed -i "s/versionName \"[^\"]*\"/versionName \"3.${{ github.run_number }}\"/g" "$GRADLE_FILE"
+
       - name: Build Release APK & AAB
         run: |
           ./gradlew assembleRelease
