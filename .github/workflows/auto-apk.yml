@@ -31,10 +31,8 @@ jobs:
         run: |
           GRADLE_FILE=$(find app -name "build.gradle*" | head -n 1)
           NEW_CODE=$((100 + ${{ github.run_number }}))
-          sed -i "s/versionCode = [0-9]*/versionCode = $NEW_CODE/g" "$GRADLE_FILE"
-          sed -i "s/versionCode [0-9]*/versionCode $NEW_CODE/g" "$GRADLE_FILE"
-          sed -i "s/versionName = \"[^\"]*\"/versionName = \"3.${{ github.run_number }}\"/g" "$GRADLE_FILE"
-          sed -i "s/versionName \"[^\"]*\"/versionName \"3.${{ github.run_number }}\"/g" "$GRADLE_FILE"
+          sed -i -E "s/(versionCode[[:space:]]*=?[[:space:]]*)[0-9]+/\1$NEW_CODE/g" "$GRADLE_FILE"
+          sed -i -E "s/(versionName[[:space:]]*=?[[:space:]]*\")[^\"]+\"/\13.${{ github.run_number }}\"/g" "$GRADLE_FILE"
 
       - name: Build Release APK & AAB
         run: |
