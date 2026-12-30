@@ -164,6 +164,7 @@ fun AllStarzRootShell(
                         AllStarzRoute.APPS -> AppsEcosystemScreen(
                             gameState = gameState,
                             catalogs = catalogs,
+                            lot1State = state,
                             initialAppId = lastQuickAppHint,
                             isOnline = isOnline,
                             pendingSyncCount = pendingSyncCount,
@@ -186,6 +187,8 @@ fun AllStarzRootShell(
                                 settingsInitialSection = "profil"
                                 currentRoute = AllStarzRoute.SETTINGS
                             },
+                            onTrainSkill = viewModel::trainSkill,
+                            onClaimMission = viewModel::claimMission,
                             onPublishPost = viewModel::appPublishPost,
                             onToggleLikePost = viewModel::appToggleLikePost,
                             onToggleRepost = viewModel::appToggleRepost,

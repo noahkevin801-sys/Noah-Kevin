@@ -2,13 +2,19 @@ package com.allstarz.app.ui.apps
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -16,6 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,7 +34,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,48 +47,59 @@ import com.allstarz.app.core.design.LiquidGlassCard
 import com.allstarz.app.core.design.LocalStarzPalette
 import com.allstarz.app.core.design.StarzIcon
 import com.allstarz.app.core.model.AllStarzGameState
-import com.allstarz.app.ui.studio.parseHexColor
+import com.allstarz.app.ui.home.CoachingAndMissionsModal
+import com.allstarz.app.ui.lot1.Lot1UiState
+
+private enum class AppLauncherCategory(val title: String) {
+    SOCIAL("Réseaux sociaux"),
+    MUSIC("Musique et streaming"),
+    CAREER("Carrière et argent")
+}
 
 private data class StarzMiniApp(
     val id: String,
     val label: String,
-    val subtitle: String,
-    val icon: String,
-    val colorHex: String
+    val keywords: String,
+    val category: AppLauncherCategory
 )
 
 /**
- * Complete ALL STARZ 2.1.3 Ecosystem — ALL 17 Native Internal Applications
- * (AllCharts, AllTicket & All Stage are accessible directly from the Charts tab AND shortcuts here).
+ * Complete ALL STARZ 2.1.3 Native Smartphone Launcher Catalog — 22 Apps in 3 Categories
+ * matching the dark Liquid Glass 4-column launcher layout.
  */
 private val ALL_INTERNAL_APPS = listOf(
-    StarzMiniApp("alltify", "Alltify", "Streaming & playlists", "music", "#10B981"),
-    StarzMiniApp("allgram", "AllGram", "Feed, stories & profil", "camera", "#EC4899"),
-    StarzMiniApp("alltok", "AllTok", "Vidéos & viralité", "play", "#8B5CF6"),
-    StarzMiniApp("alltub", "AllTub", "Clips & lives vidéo", "video", "#EF4444"),
-    StarzMiniApp("allx", "AllX", "Actus & tendances", "megaphone", "#0EA5E9"),
-    StarzMiniApp("allwhats", "AllWhats", "Messages & appels HD", "chat", "#22C55E"),
-    StarzMiniApp("allcord", "AllCord", "Serveurs & salons pro", "users", "#5865F2"),
-    StarzMiniApp("allticket_nav", "AllTicket", "Tournées 7 étapes", "ticket", "#F59E0B"),
-    StarzMiniApp("allbank", "AllFinance", "Banque & graphiques", "wallet", "#22C55E"),
-    StarzMiniApp("allpress", "AllPress", "Magazine & lecteur", "newspaper", "#6366F1"),
-    StarzMiniApp("allcharts_nav", "AllCharts", "Charts & All Stage", "bar", "#A855F7"),
-    StarzMiniApp("alldeals", "AllDeals", "Offres & négo", "briefcase", "#6366F1"),
-    StarzMiniApp("allradio", "AllRadio", "12 radios & direct", "radio", "#F97316"),
-    StarzMiniApp("allawards", "AllAwards", "Gala & votes", "trophy", "#EAB308"),
-    StarzMiniApp("allindustry", "AllIndustry", "Labels, pros & marché", "building", "#06B6D4"),
-    StarzMiniApp("brands", "Starz Brands", "Marques & drops", "sparkles", "#F43F5E"),
-    StarzMiniApp("forbes", "All Forbes", "Classement éco", "chart", "#D97706"),
-    StarzMiniApp("igoogle", "iGoogle", "Recherche globale", "search", "#3B82F6"),
-    StarzMiniApp("snap", "Snap Starz", "Caméra & stories", "camera", "#FACC15"),
-    StarzMiniApp("allgpt", "All GPT", "Conseiller multi-chat", "sparkles", "#38BDF8"),
-    StarzMiniApp("alldrama", "AllDrama", "Crises & réputation", "bell", "#EF4444")
+    // Réseaux sociaux
+    StarzMiniApp("allgram", "AllGram", "feed stories photo social", AppLauncherCategory.SOCIAL),
+    StarzMiniApp("allx", "AllX", "actus tendances posts microblog", AppLauncherCategory.SOCIAL),
+    StarzMiniApp("alltok", "AllTok", "vidéos viralité shorts", AppLauncherCategory.SOCIAL),
+    StarzMiniApp("alltub", "AllTub", "clips lives vidéo youtube", AppLauncherCategory.SOCIAL),
+    StarzMiniApp("snap", "Snap Starz", "caméra stories filtres", AppLauncherCategory.SOCIAL),
+    StarzMiniApp("allwhats", "AllWhats", "messages chat appels", AppLauncherCategory.SOCIAL),
+    StarzMiniApp("allcord", "AllCord", "serveurs salons pro communauté", AppLauncherCategory.SOCIAL),
+    // Musique et streaming
+    StarzMiniApp("alltify", "Alltify", "streaming playlists singles albums", AppLauncherCategory.MUSIC),
+    StarzMiniApp("allradio", "AllRadio", "radios fm direct promo", AppLauncherCategory.MUSIC),
+    StarzMiniApp("allcharts_nav", "AllCharts", "classements tops charts", AppLauncherCategory.MUSIC),
+    StarzMiniApp("allstage_nav", "All Stage", "scène 3d concerts scénographie", AppLauncherCategory.MUSIC),
+    // Carrière et argent
+    StarzMiniApp("allticket_nav", "All Ticket", "tournées billetterie concerts", AppLauncherCategory.CAREER),
+    StarzMiniApp("allbank", "AllFinance", "banque argent revenus graphiques", AppLauncherCategory.CAREER),
+    StarzMiniApp("alldeals", "AllDeals", "offres contrats négociation", AppLauncherCategory.CAREER),
+    StarzMiniApp("brands", "Starz Brands", "marques drops mode", AppLauncherCategory.CAREER),
+    StarzMiniApp("forbes", "All Forbes", "classement fortune richesse", AppLauncherCategory.CAREER),
+    StarzMiniApp("allindustry", "AllIndustry", "labels pros marché emploi", AppLauncherCategory.CAREER),
+    StarzMiniApp("allawards", "AllAwards", "gala trophées votes prix", AppLauncherCategory.CAREER),
+    StarzMiniApp("igoogle", "iGoogle", "recherche globale web", AppLauncherCategory.CAREER),
+    StarzMiniApp("allgpt", "All GPT", "conseiller ia assistant", AppLauncherCategory.CAREER),
+    StarzMiniApp("allpress", "AllPress", "magazine presse actu articles", AppLauncherCategory.CAREER),
+    StarzMiniApp("alldrama", "AllDrama", "crises réputation scandales", AppLauncherCategory.CAREER)
 )
 
 @Composable
 fun AppsEcosystemScreen(
     gameState: AllStarzGameState,
     catalogs: LoadedAllStarzCatalogs,
+    lot1State: Lot1UiState = Lot1UiState(),
     initialAppId: String? = null,
     isOnline: Boolean = false,
     pendingSyncCount: Int = 0,
@@ -85,6 +107,8 @@ fun AppsEcosystemScreen(
     onNavigateChartsSection: (String) -> Unit = {},
     onNavigateChatMode: (String) -> Unit = {},
     onOpenAvatar3d: () -> Unit = {},
+    onTrainSkill: (String) -> Unit = {},
+    onClaimMission: (String) -> Unit = {},
     onPublishPost: (platform: String, text: String, hashtag: String) -> Unit,
     onToggleLikePost: (String) -> Unit = {},
     onToggleRepost: (String) -> Unit = {},
@@ -123,10 +147,32 @@ fun AppsEcosystemScreen(
     val p = LocalStarzPalette.current
     var activeAppId by remember(initialAppId) { mutableStateOf(initialAppId) }
     var search by remember { mutableStateOf("") }
+    var showSkillsModal by remember { mutableStateOf(false) }
+    var showSuccessModal by remember { mutableStateOf(false) }
 
     LaunchedEffect(activeAppId) {
         onImmersiveChange(activeAppId != null)
     }
+
+    val openAppAction: (String) -> Unit = { id ->
+        when (id) {
+            "alldrama" -> onOpenDramaModal()
+            "allticket_nav" -> onNavigateChartsSection("allticket")
+            "allcharts_nav" -> onNavigateChartsSection("charts")
+            "allstage_nav" -> onNavigateChartsSection("allstage")
+            "allwhats" -> onNavigateChatMode("allwhats")
+            "allcord" -> onNavigateChatMode("allcord")
+            else -> activeAppId = id
+        }
+    }
+
+    val unreadChat = remember(gameState.chatThreads) {
+        gameState.chatThreads.sumOf { it.unreadCount }
+    }
+    val unreadSocial = remember(gameState.notifications) {
+        gameState.notifications.count { !it.read && it.category in listOf("social", "beef", "drama") }
+    }
+    val hasActiveDrama = gameState.dramaEngine.activeMajor != null || gameState.dramaEngine.activeMinor != null
 
     if (activeAppId == null) {
         Column(
@@ -142,27 +188,21 @@ fun AppsEcosystemScreen(
                 modifier = Modifier
                     .widthIn(max = 440.dp)
                     .fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(11.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // Header: "Apps" + discreet network status pill
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Écosystème Apps",
-                            color = p.textPrimary,
-                            fontSize = 23.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = (-0.4).sp
-                        )
-                        Text(
-                            text = "18 applications natives + AllDrama connectées au moteur.",
-                            color = p.textSecondary,
-                            fontSize = 12.sp
-                        )
-                    }
+                    Text(
+                        text = "Apps",
+                        color = p.textPrimary,
+                        fontSize = 27.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.5).sp
+                    )
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
@@ -187,74 +227,187 @@ fun AppsEcosystemScreen(
                     }
                 }
 
-                AppSearchField(search, { search = it }, "Filtrer les applications…")
+                // Search Pill ("Recherche") + 2 Circular Shortcuts (Trophy -> AllAwards, Plane -> AllTicket)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(50.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(p.glassSubtleBg)
+                            .border(1.dp, p.glassBorder, RoundedCornerShape(999.dp))
+                            .padding(horizontal = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (search.isEmpty()) {
+                                Text(
+                                    text = "Recherche",
+                                    color = p.textMuted,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            BasicTextField(
+                                value = search,
+                                onValueChange = { if (it.length <= 40) search = it },
+                                singleLine = true,
+                                textStyle = TextStyle(
+                                    color = p.textPrimary,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                cursorBrush = SolidColor(p.accentPrimary),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (search.isNotEmpty()) {
+                            StarzIcon(
+                                name = "close",
+                                tint = p.textMuted,
+                                size = 15.dp,
+                                modifier = Modifier.clickable { search = "" }
+                            )
+                        }
+                    }
 
-                val filteredApps = ALL_INTERNAL_APPS.filter {
-                    search.isBlank() || it.label.contains(search, true) || it.subtitle.contains(search, true)
+                    Box(
+                        modifier = Modifier
+                            .size(50.dp)
+                            .clip(CircleShape)
+                            .background(p.glassSubtleBg)
+                            .border(1.dp, p.glassBorder, CircleShape)
+                            .clickable { activeAppId = "allawards" },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        ShortcutTrophyBadge(modifier = Modifier.size(24.dp))
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(50.dp)
+                            .clip(CircleShape)
+                            .background(p.glassSubtleBg)
+                            .border(1.dp, p.glassBorder, CircleShape)
+                            .clickable { onNavigateChartsSection("allticket") },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        ShortcutPlaneBadge(modifier = Modifier.size(23.dp))
+                    }
                 }
 
-                filteredApps.chunked(2).forEach { pair ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        pair.forEach { app ->
-                            val accent = parseHexColor(app.colorHex, p.accentPrimary)
-                            val showAlert = app.id == "alldrama" &&
-                                (gameState.dramaEngine.activeMajor != null || gameState.dramaEngine.activeMinor != null)
-                            LiquidGlassCard(
-                                modifier = Modifier.weight(1f),
-                                cornerRadius = 22.dp,
-                                highlighted = showAlert,
-                                onClick = {
-                                    when (app.id) {
-                                        "alldrama" -> onOpenDramaModal()
-                                        "allticket_nav" -> onNavigateChartsSection("allticket")
-                                        "allcharts_nav" -> onNavigateChartsSection("charts")
-                                        "allwhats" -> onNavigateChatMode("allwhats")
-                                        "allcord" -> onNavigateChatMode("allcord")
-                                        else -> activeAppId = app.id
-                                    }
-                                },
-                                contentPadding = PaddingValues(13.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(RoundedCornerShape(13.dp))
-                                            .background(accent.copy(alpha = 0.22f))
-                                            .border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(13.dp)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        StarzIcon(app.icon, accent, size = 19.dp, strokeWidthDp = 2.0f)
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = app.label,
-                                            color = p.textPrimary,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = if (showAlert) "CRISE ACTIVE" else app.subtitle,
-                                            color = if (showAlert) p.accentRose else p.textMuted,
-                                            fontSize = 10.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
+                // Quick Pills Row: Compétences & Succès (opening in-Apps modals)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        "Compétences" to { showSkillsModal = true },
+                        "Succès" to { showSuccessModal = true }
+                    ).forEach { (pillLabel, onPillClick) ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(p.glassSubtleBg)
+                                .border(1.dp, p.glassBorder, RoundedCornerShape(999.dp))
+                                .clickable { onPillClick() }
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = pillLabel,
+                                color = p.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                // Categorized 4-Column Smartphone Launcher Grid (or Search Results)
+                val q = search.trim()
+                if (q.isNotEmpty()) {
+                    val matches = ALL_INTERNAL_APPS.filter {
+                        it.label.contains(q, ignoreCase = true) ||
+                            it.id.contains(q, ignoreCase = true) ||
+                            it.keywords.contains(q, ignoreCase = true)
+                    }
+                    if (matches.isEmpty()) {
+                        LiquidGlassCard(cornerRadius = 20.dp, contentPadding = PaddingValues(18.dp)) {
+                            Text(
+                                text = "Aucune application trouvée pour « $q ».",
+                                color = p.textMuted,
+                                fontSize = 12.5.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = "Résultats (${matches.size})",
+                            color = p.textPrimary,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-0.3).sp
+                        )
+                        AppsLauncherTileGrid(
+                            apps = matches,
+                            unreadChat = unreadChat,
+                            unreadSocial = unreadSocial,
+                            hasActiveDrama = hasActiveDrama,
+                            onOpenApp = openAppAction
+                        )
+                    }
+                } else {
+                    AppLauncherCategory.entries.forEach { cat ->
+                        val catApps = ALL_INTERNAL_APPS.filter { it.category == cat }
+                        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                            Text(
+                                text = cat.title,
+                                color = p.textPrimary,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = (-0.3).sp
+                            )
+                            AppsLauncherTileGrid(
+                                apps = catApps,
+                                unreadChat = unreadChat,
+                                unreadSocial = unreadSocial,
+                                hasActiveDrama = hasActiveDrama,
+                                onOpenApp = openAppAction
+                            )
                         }
                     }
                 }
             }
+        }
+
+        if (showSkillsModal) {
+            CoachingAndMissionsModal(
+                artist = lot1State.artist,
+                missions = lot1State.missions,
+                onTrainSkill = onTrainSkill,
+                onClaimMission = onClaimMission,
+                onDismiss = { showSkillsModal = false }
+            )
+        }
+
+        if (showSuccessModal) {
+            AchievementsSuccessModal(
+                gameState = gameState,
+                lot1State = lot1State,
+                onOpenAwards = { activeAppId = "allawards" },
+                onDismiss = { showSuccessModal = false }
+            )
         }
     } else {
         when (activeAppId) {
@@ -401,6 +554,108 @@ fun AppsEcosystemScreen(
                 onSendPrompt = onGptSendPrompt
             )
             else -> activeAppId = null
+        }
+    }
+}
+
+@Composable
+private fun AppsLauncherTileGrid(
+    apps: List<StarzMiniApp>,
+    unreadChat: Int,
+    unreadSocial: Int,
+    hasActiveDrama: Boolean,
+    onOpenApp: (String) -> Unit
+) {
+    val p = LocalStarzPalette.current
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        apps.chunked(4).forEach { rowApps ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                rowApps.forEach { app ->
+                    val badgeCount = when (app.id) {
+                        "allwhats", "allcord" -> unreadChat
+                        "allgram", "allx" -> unreadSocial
+                        "alldrama" -> if (hasActiveDrama) 1 else 0
+                        else -> 0
+                    }
+                    val isCrisisAlert = app.id == "alldrama" && hasActiveDrama
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { onOpenApp(app.id) }
+                            ),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 72.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(1f)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(p.glassSubtleBg)
+                                    .border(
+                                        width = if (isCrisisAlert) 1.5.dp else 1.dp,
+                                        color = if (isCrisisAlert) p.accentRose else p.glassBorder,
+                                        shape = RoundedCornerShape(20.dp)
+                                    )
+                                    .padding(4.dp)
+                            ) {
+                                StarzAppTileBadge(
+                                    appId = app.id,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(RoundedCornerShape(16.dp))
+                                )
+                            }
+
+                            if (badgeCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 3.dp, y = (-3).dp)
+                                        .clip(CircleShape)
+                                        .background(p.accentRose)
+                                        .border(1.5.dp, p.bgPage, CircleShape)
+                                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (isCrisisAlert) "!" else if (badgeCount > 9) "9+" else "$badgeCount",
+                                        color = Color.White,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = app.label,
+                            color = if (isCrisisAlert) p.accentRose else p.textSecondary,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+                repeat(4 - rowApps.size) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
         }
     }
 }
