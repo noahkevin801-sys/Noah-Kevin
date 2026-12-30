@@ -1326,7 +1326,7 @@ private fun AllStageSection(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Sélection 3D : ${selectedEl.label}", color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                             Text(
-                                "X ${"%.1f".format(selectedEl.x)} · Y ${"%.1f".format(selectedEl.y)} · Z ${"%.1f".format(selectedEl.z)} · Rot ${selectedEl.rotY.roundToInt()}°",
+                                "X ${"%.1f".format(selectedEl.x)} · Y ${"%.1f".format(selectedEl.y)} · Z ${"%.1f".format(selectedEl.z)} · Rot ${selectedEl.rotationDeg.roundToInt()}°",
                                 color = p.textMuted,
                                 fontSize = 10.sp
                             )
@@ -1401,8 +1401,8 @@ private fun AllStageSection(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Rot", color = p.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
                         Slider(
-                            value = selectedEl.rotY.coerceIn(0f, 360f),
-                            onValueChange = { nr -> updateSelected { copy(rotY = nr) } },
+                            value = selectedEl.rotationDeg.coerceIn(0f, 360f),
+                            onValueChange = { nr -> updateSelected { copy(rotationDeg = nr) } },
                             valueRange = 0f..360f,
                             colors = sliderCols,
                             modifier = Modifier.weight(1f).height(26.dp)

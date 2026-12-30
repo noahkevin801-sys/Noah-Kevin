@@ -1435,7 +1435,7 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun updateGraphicsSettings(gfx: GraphicsSettingsState) {
-        commitGame(_gameState.value.copy(graphicsSettings = gfx), "Moteur graphique mis à jour (${gfx.preset.uppercase()}).")
+        commitGame(_gameState.value.copy(graphicsSettings = gfx), "Moteur graphique mis à jour (${gfx.mode.uppercase()}).")
     }
 
     fun setAppLanguage(code: String) {
