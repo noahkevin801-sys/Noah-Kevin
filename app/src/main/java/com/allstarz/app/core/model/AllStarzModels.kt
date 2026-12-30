@@ -98,7 +98,10 @@ data class SongRecord(
     val coverColorHex: String = "#7C3AED",
     val radioAirplay: Long = 0L,
     val digitalSales: Long = 0L,
-    val viralScore: Int = 0
+    val viralScore: Int = 0,
+    val inVault: Boolean = false,
+    val writingStepsDone: Int = 8,
+    val coverUri: String = ""
 )
 
 @Serializable
@@ -114,7 +117,9 @@ data class ProjectRecord(
     val description: String = "",
     val promoMethods: List<String> = emptyList(),
     val totalStreams: Long = 0L,
-    val weeklyStreams: Long = 0L
+    val weeklyStreams: Long = 0L,
+    val isDeluxe: Boolean = false,
+    val bonusTrackIds: List<String> = emptyList()
 )
 
 @Serializable
@@ -535,7 +540,8 @@ data class StudioOwnershipState(
     val ownedStudioIds: Set<String> = setOf("home"),
     val ownedEquipmentIds: Set<String> = emptySet(),
     val activeProducerId: String = "prod_nino_b",
-    val hiredStaffIds: Set<String> = emptySet()
+    val hiredStaffIds: Set<String> = emptySet(),
+    val signedProducerIds: Set<String> = setOf("prod_nino_b")
 )
 
 // LOT 4 AllStage & Tours
@@ -585,7 +591,9 @@ data class TourStopRecord(
     val netProfit: Long = 0L,
     val rating: Int = 0,
     val played: Boolean = false,
-    val dayOffset: Int = 0
+    val dayOffset: Int = 0,
+    val lat: Double = 48.8566,
+    val lng: Double = 2.3522
 )
 
 @Serializable
@@ -597,10 +605,27 @@ data class TourRecord(
     val totalRevenue: Long = 0L,
     val totalProfit: Long = 0L,
     val totalTicketsSold: Int = 0,
-    val status: String = "active" // "active" | "completed"
+    val status: String = "active", // "active" | "completed"
+    val concept: String = "",
+    val movieTitle: String = "",
+    val hasConcertFilm: Boolean = false,
+    val setlistSongIds: List<String> = emptyList(),
+    val stageTemplateId: String = "arena_mainstream",
+    val totalDistanceKm: Double = 0.0
 )
 
-// LOT 5 Apps & Chat
+// LOT 5 Apps & Chat + 2.1.3 Finalisation Integrale Models
+@Serializable
+data class SocialCommentRecord(
+    val id: String,
+    val authorName: String,
+    val authorHandle: String,
+    val text: String,
+    val likes: Int = 0,
+    val timeLabel: String = "À l'instant",
+    val isPlayer: Boolean = false
+)
+
 @Serializable
 data class SocialPostRecord(
     val id: String,
@@ -615,7 +640,46 @@ data class SocialPostRecord(
     val reposts: Int = 0,
     val comments: Int = 0,
     val dayOffset: Int = 0,
-    val accentHex: String = "#8B5CF6"
+    val accentHex: String = "#8B5CF6",
+    val category: String = "Musique",
+    val mediaLabel: String = "",
+    val mediaUri: String = "",
+    val commentItems: List<SocialCommentRecord> = emptyList()
+)
+
+@Serializable
+data class AllTokVideoRecord(
+    val id: String,
+    val authorName: String,
+    val authorHandle: String,
+    val verified: Boolean = false,
+    val isPlayer: Boolean = false,
+    val caption: String,
+    val soundTitle: String,
+    val soundArtist: String,
+    val soundUses: Int = 1200,
+    val category: String = "Tendances", // "Pour toi" | "Abos" | "Tendances" | "Musique" | "Artistes"
+    val hashtag: String = "#AllTok",
+    val likes: Int = 0,
+    val comments: Int = 0,
+    val shares: Int = 0,
+    val accentHex: String = "#8B5CF6",
+    val secondaryHex: String = "#EC4899",
+    val durationSec: Int = 24,
+    val songId: String = "",
+    val commentItems: List<SocialCommentRecord> = emptyList()
+)
+
+@Serializable
+data class AllGramStoryRecord(
+    val id: String,
+    val authorName: String,
+    val authorHandle: String,
+    val isPlayer: Boolean = false,
+    val caption: String,
+    val accentHex: String = "#EC4899",
+    val viewed: Boolean = false,
+    val timeLabel: String = "Il y a 1 h"
 )
 
 @Serializable
@@ -627,7 +691,77 @@ data class SnapStoryRecord(
     val sticker: String = "🔥",
     val views: Int = 0,
     val dayOffset: Int = 0,
-    val accentHex: String = "#7C3AED"
+    val accentHex: String = "#7C3AED",
+    val mediaUri: String = ""
+)
+
+@Serializable
+data class AlltifyPlaylistRecord(
+    val id: String,
+    val name: String,
+    val description: String = "",
+    val songIds: List<String> = emptyList(),
+    val accentHex: String = "#10B981",
+    val isUserCreated: Boolean = true
+)
+
+@Serializable
+data class AllPressArticleRecord(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val body: String,
+    val author: String = "Rédaction AllPress",
+    val category: String = "Musique", // "Musique" | "Business" | "Tendances" | "Tournées" | "Récompenses" | "Crises"
+    val dateLabel: String = "Aujourd'hui",
+    val accentHex: String = "#6366F1",
+    val isBreaking: Boolean = false,
+    val readTimeMin: Int = 3
+)
+
+@Serializable
+data class DealNegotiationRecord(
+    val dealId: String,
+    val partner: String,
+    val title: String,
+    val kind: String,
+    val originalAmount: Long,
+    val currentOffer: Long,
+    val status: String = "pending", // "pending" | "countered" | "accepted" | "refused"
+    val partnerReply: String = "",
+    val dayOffset: Int = 0
+)
+
+@Serializable
+data class BrandCampaignRecord(
+    val id: String,
+    val brandName: String,
+    val title: String,
+    val channel: String,
+    val cost: Long,
+    val revenue: Long,
+    val hypeGain: Int,
+    val dayOffset: Int = 0
+)
+
+@Serializable
+data class OwnedBrandRecord(
+    val id: String,
+    val name: String,
+    val sector: String,
+    val tagline: String,
+    val value: Long = 18000L,
+    val totalRevenue: Long = 0L,
+    val collections: List<String> = emptyList(),
+    val accentHex: String = "#F43F5E"
+)
+
+@Serializable
+data class ChartSnapshotRecord(
+    val week: Int,
+    val chartId: String,
+    val playerBestRank: Int = 999,
+    val playerTopScore: Long = 0L
 )
 
 @Serializable
@@ -653,6 +787,15 @@ data class AwardWinRecord(
 )
 
 @Serializable
+data class AwardVoteRecord(
+    val ceremonyId: String,
+    val categoryId: String,
+    val nomineeName: String,
+    val isPlayerNominee: Boolean,
+    val year: Int
+)
+
+@Serializable
 data class ChatMessageRecord(
     val id: String,
     val senderIsPlayer: Boolean,
@@ -673,8 +816,25 @@ data class ChatThreadRecord(
 )
 
 @Serializable
+data class AllGptMessageRecord(
+    val id: String,
+    val fromPlayer: Boolean,
+    val dataSummary: String = "",
+    val text: String,
+    val timeLabel: String = "Maintenant"
+)
+
+@Serializable
+data class AllGptThreadRecord(
+    val id: String,
+    val title: String,
+    val createdDay: Int = 0,
+    val messages: List<AllGptMessageRecord> = emptyList()
+)
+
+@Serializable
 data class AllStarzGameState(
-    val saveVersion: Int = 4,
+    val saveVersion: Int = 5,
     val playerId: String = "",
     val hasStartedCareer: Boolean = false,
     val updatedAt: Long = 0L,
@@ -703,7 +863,30 @@ data class AllStarzGameState(
     val chatThreads: List<ChatThreadRecord> = emptyList(),
     val pitchedPlaylistIds: Set<String> = emptySet(),
     val completedJobIds: Set<String> = emptySet(),
-    val viralChallengesCount: Int = 0
+    val viralChallengesCount: Int = 0,
+    // 2.1.3 Finalisation Integrale extensions
+    val socialUniverseSeeded: Boolean = false,
+    val userPlaylists: List<AlltifyPlaylistRecord> = emptyList(),
+    val favoriteSongIds: Set<String> = emptySet(),
+    val followedHandles: Set<String> = emptySet(),
+    val likedPostIds: Set<String> = emptySet(),
+    val repostedPostIds: Set<String> = emptySet(),
+    val bookmarkedPostIds: Set<String> = emptySet(),
+    val allTokVideos: List<AllTokVideoRecord> = emptyList(),
+    val allGramStories: List<AllGramStoryRecord> = emptyList(),
+    val pressArticles: List<AllPressArticleRecord> = emptyList(),
+    val savedArticleIds: Set<String> = emptySet(),
+    val readArticleIds: Set<String> = emptySet(),
+    val dealNegotiations: List<DealNegotiationRecord> = emptyList(),
+    val ownedBrands: List<OwnedBrandRecord> = emptyList(),
+    val brandCampaigns: List<BrandCampaignRecord> = emptyList(),
+    val chartSnapshots: List<ChartSnapshotRecord> = emptyList(),
+    val awardVotes: List<AwardVoteRecord> = emptyList(),
+    val gptThreads: List<AllGptThreadRecord> = emptyList(),
+    val socialBio: String = "Artiste indépendant · Studio, scène et vision globale.",
+    val artistLocation: String = "Paris, FR",
+    val pendingSyncCount: Int = 0,
+    val lastCloudSyncAt: Long = 0L
 )
 
 @Serializable

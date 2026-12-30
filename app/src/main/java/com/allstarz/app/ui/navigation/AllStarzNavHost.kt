@@ -46,9 +46,12 @@ fun AllStarzRootShell(
     val p = LocalStarzPalette.current
     val gameState by viewModel.gameState.collectAsState()
     val catalogs by viewModel.catalogs.collectAsState()
+    val isOnline by viewModel.firebaseConnected.collectAsState()
+    val pendingSyncCount by viewModel.pendingSyncCount.collectAsState()
 
     var currentRoute by remember { mutableStateOf(AllStarzRoute.ACCUEIL) }
     var lastQuickAppHint by remember { mutableStateOf<String?>(null) }
+    var chartsInitialSection by remember { mutableStateOf("charts") }
     var showDramaModal by remember { mutableStateOf(false) }
 
     var studioImmersive by remember { mutableStateOf(false) }
@@ -142,24 +145,56 @@ fun AllStarzRootShell(
                         AllStarzRoute.CHARTS -> ChartsAllTicketScreen(
                             gameState = gameState,
                             catalogs = catalogs,
+                            initialSection = chartsInitialSection,
                             onPlayShow = viewModel::tourPlayShow,
-                            onUpdateStage = viewModel::stageUpdateDesign
+                            onUpdateStage = viewModel::stageUpdateDesign,
+                            onSaveTourDraft = viewModel::tourSaveDraft
                         )
 
                         AllStarzRoute.APPS -> AppsEcosystemScreen(
                             gameState = gameState,
                             catalogs = catalogs,
                             initialAppId = lastQuickAppHint,
+                            isOnline = isOnline,
+                            pendingSyncCount = pendingSyncCount,
                             onImmersiveChange = { appsImmersive = it },
+                            onNavigateChartsSection = { sec ->
+                                appsImmersive = false
+                                lastQuickAppHint = null
+                                chartsInitialSection = sec
+                                currentRoute = AllStarzRoute.CHARTS
+                            },
                             onPublishPost = viewModel::appPublishPost,
+                            onToggleLikePost = viewModel::appToggleLikePost,
+                            onToggleRepost = viewModel::appToggleRepost,
+                            onToggleBookmarkPost = viewModel::appToggleBookmarkPost,
+                            onAddComment = viewModel::appAddComment,
+                            onPostGramStory = viewModel::appPostGramStory,
+                            onToggleFollow = viewModel::appToggleFollow,
+                            onUpdateBio = viewModel::appUpdateBio,
                             onLaunchViralChallenge = viewModel::appLaunchViralChallenge,
+                            onPublishTokVideo = viewModel::appPublishTokVideo,
                             onPitchPlaylist = viewModel::appPitchPlaylist,
+                            onToggleFavoriteSong = viewModel::appToggleFavoriteSong,
+                            onCreatePlaylist = viewModel::appCreatePlaylist,
+                            onDeletePlaylist = viewModel::appDeletePlaylist,
+                            onAddSongToPlaylist = viewModel::appAddSongToPlaylist,
                             onPitchRadio = viewModel::appPitchRadio,
                             onEnterAward = viewModel::appEnterAward,
+                            onVoteAward = viewModel::appVoteAward,
                             onSignDeal = viewModel::appSignDeal,
+                            onCounterOfferDeal = viewModel::appCounterOfferDeal,
+                            onRefuseDeal = viewModel::appRefuseDeal,
                             onSignBrand = viewModel::appSignBrand,
+                            onCreateOwnedBrand = viewModel::appCreateOwnedBrand,
+                            onAddBrandCollection = viewModel::appAddBrandCollection,
+                            onLaunchBrandCampaign = viewModel::appLaunchBrandCampaign,
                             onAcceptJob = viewModel::appAcceptJob,
+                            onToggleSaveArticle = viewModel::appToggleSaveArticle,
+                            onMarkArticleRead = viewModel::appMarkArticleRead,
                             onPostSnap = viewModel::appPostSnap,
+                            onGptNewThread = viewModel::appGptNewThread,
+                            onGptSendPrompt = viewModel::appGptSendPrompt,
                             onOpenDramaModal = { showDramaModal = true }
                         )
 
@@ -190,6 +225,9 @@ fun AllStarzRootShell(
                     badges = state.badges,
                     onNavigate = { target ->
                         lastQuickAppHint = null
+                        if (target == AllStarzRoute.CHARTS) {
+                            chartsInitialSection = "charts"
+                        }
                         studioImmersive = false
                         appsImmersive = false
                         chatImmersive = false

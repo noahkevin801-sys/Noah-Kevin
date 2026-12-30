@@ -406,6 +406,293 @@ fun StarzIcon(
                 drawLine(tint, pt(7f, 13f), pt(13f, 13f), strokeWidth = stroke.width, cap = StrokeCap.Round)
                 drawLine(tint, pt(7f, 16.5f), pt(11f, 16.5f), strokeWidth = stroke.width, cap = StrokeCap.Round)
             }
+
+            "search" -> {
+                drawCircle(tint, radius = 6.8f * sx, center = pt(10.8f, 10.8f), style = stroke)
+                drawLine(tint, pt(16f, 16f), pt(21f, 21f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+
+            "pause" -> {
+                drawRoundRect(tint, topLeft = pt(6f, 4f), size = Size(4f * sx, 16f * sy), cornerRadius = CornerRadius(1.2f * sx, 1.2f * sy), style = stroke)
+                drawRoundRect(tint, topLeft = pt(14f, 4f), size = Size(4f * sx, 16f * sy), cornerRadius = CornerRadius(1.2f * sx, 1.2f * sy), style = stroke)
+            }
+
+            "heart" -> {
+                val heart = Path().apply {
+                    moveTo(12f * sx, 20.5f * sy)
+                    cubicTo(4f * sx, 15.2f * sy, 2.5f * sx, 10.5f * sy, 5.2f * sx, 7.2f * sy)
+                    cubicTo(7.4f * sx, 4.5f * sy, 10.8f * sx, 5.2f * sy, 12f * sx, 8f * sy)
+                    cubicTo(13.2f * sx, 5.2f * sy, 16.6f * sx, 4.5f * sy, 18.8f * sx, 7.2f * sy)
+                    cubicTo(21.5f * sx, 10.5f * sy, 20f * sx, 15.2f * sy, 12f * sx, 20.5f * sy)
+                    close()
+                }
+                drawPath(heart, tint, style = stroke)
+            }
+
+            "heart_fill" -> {
+                val heart = Path().apply {
+                    moveTo(12f * sx, 20.5f * sy)
+                    cubicTo(4f * sx, 15.2f * sy, 2.5f * sx, 10.5f * sy, 5.2f * sx, 7.2f * sy)
+                    cubicTo(7.4f * sx, 4.5f * sy, 10.8f * sx, 5.2f * sy, 12f * sx, 8f * sy)
+                    cubicTo(13.2f * sx, 5.2f * sy, 16.6f * sx, 4.5f * sy, 18.8f * sx, 7.2f * sy)
+                    cubicTo(21.5f * sx, 10.5f * sy, 20f * sx, 15.2f * sy, 12f * sx, 20.5f * sy)
+                    close()
+                }
+                drawPath(heart, tint)
+            }
+
+            "bookmark" -> {
+                val bm = Path().apply {
+                    moveTo(6f * sx, 3f * sy)
+                    lineTo(18f * sx, 3f * sy)
+                    lineTo(18f * sx, 21f * sy)
+                    lineTo(12f * sx, 16.8f * sy)
+                    lineTo(6f * sx, 21f * sy)
+                    close()
+                }
+                drawPath(bm, tint, style = stroke)
+            }
+
+            "bookmark_fill" -> {
+                val bm = Path().apply {
+                    moveTo(6f * sx, 3f * sy)
+                    lineTo(18f * sx, 3f * sy)
+                    lineTo(18f * sx, 21f * sy)
+                    lineTo(12f * sx, 16.8f * sy)
+                    lineTo(6f * sx, 21f * sy)
+                    close()
+                }
+                drawPath(bm, tint)
+            }
+
+            "share" -> {
+                drawCircle(tint, radius = 2.6f * sx, center = pt(18f, 5.5f), style = stroke)
+                drawCircle(tint, radius = 2.6f * sx, center = pt(6f, 12f), style = stroke)
+                drawCircle(tint, radius = 2.6f * sx, center = pt(18f, 18.5f), style = stroke)
+                drawLine(tint, pt(8.4f, 10.8f), pt(15.6f, 6.7f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(8.4f, 13.2f), pt(15.6f, 17.3f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+
+            "shuffle" -> {
+                val p1 = Path().apply {
+                    moveTo(3f * sx, 17f * sy)
+                    lineTo(7f * sx, 17f * sy)
+                    lineTo(17f * sx, 7f * sy)
+                    lineTo(21f * sx, 7f * sy)
+                }
+                val p2 = Path().apply {
+                    moveTo(3f * sx, 7f * sy)
+                    lineTo(7f * sx, 7f * sy)
+                    lineTo(17f * sx, 17f * sy)
+                    lineTo(21f * sx, 17f * sy)
+                }
+                drawPath(p1, tint, style = stroke)
+                drawPath(p2, tint, style = stroke)
+                drawLine(tint, pt(18.5f, 4.5f), pt(21f, 7f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(18.5f, 19.5f), pt(21f, 17f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+
+            "repeat" -> {
+                drawLine(tint, pt(5f, 7f), pt(19f, 7f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(16f, 4f), pt(19f, 7f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(16f, 10f), pt(19f, 7f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(19f, 17f), pt(5f, 17f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(8f, 14f), pt(5f, 17f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(8f, 20f), pt(5f, 17f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+
+            "skip_next" -> {
+                val tri = Path().apply {
+                    moveTo(5f * sx, 5f * sy)
+                    lineTo(15f * sx, 12f * sy)
+                    lineTo(5f * sx, 19f * sy)
+                    close()
+                }
+                drawPath(tri, tint, style = stroke)
+                drawLine(tint, pt(18.5f, 5f), pt(18.5f, 19f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+
+            "skip_prev" -> {
+                val tri = Path().apply {
+                    moveTo(19f * sx, 5f * sy)
+                    lineTo(9f * sx, 12f * sy)
+                    lineTo(19f * sx, 19f * sy)
+                    close()
+                }
+                drawPath(tri, tint, style = stroke)
+                drawLine(tint, pt(5.5f, 5f), pt(5.5f, 19f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+
+            "globe" -> {
+                drawCircle(tint, radius = 9f * sx, center = pt(12f, 12f), style = stroke)
+                drawLine(tint, pt(3f, 12f), pt(21f, 12f), strokeWidth = stroke.width * 0.85f)
+                drawOval(tint, topLeft = pt(8f, 3f), size = Size(8f * sx, 18f * sy), style = stroke)
+            }
+
+            "building" -> {
+                drawRoundRect(tint, topLeft = pt(5f, 3f), size = Size(14f * sx, 18f * sy), cornerRadius = CornerRadius(1.8f * sx, 1.8f * sy), style = stroke)
+                drawLine(tint, pt(9f, 8f), pt(10.5f, 8f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(13.5f, 8f), pt(15f, 8f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(9f, 12f), pt(10.5f, 12f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(13.5f, 12f), pt(15f, 12f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(10.5f, 21f), pt(10.5f, 16.5f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(13.5f, 21f), pt(13.5f, 16.5f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+
+            "sliders" -> {
+                drawLine(tint, pt(4f, 6f), pt(20f, 6f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(4f, 12f), pt(20f, 12f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(4f, 18f), pt(20f, 18f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawCircle(tint, radius = 2.1f * sx, center = pt(9f, 6f), style = stroke)
+                drawCircle(tint, radius = 2.1f * sx, center = pt(15f, 12f), style = stroke)
+                drawCircle(tint, radius = 2.1f * sx, center = pt(8f, 18f), style = stroke)
+            }
+
+            "wifi" -> {
+                val a1 = Path().apply { moveTo(3f * sx, 9.5f * sy); quadraticTo(12f * sx, 2.5f * sy, 21f * sx, 9.5f * sy) }
+                val a2 = Path().apply { moveTo(6.5f * sx, 13.5f * sy); quadraticTo(12f * sx, 8.8f * sy, 17.5f * sx, 13.5f * sy) }
+                drawPath(a1, tint, style = stroke)
+                drawPath(a2, tint, style = stroke)
+                drawCircle(tint, radius = 1.6f * sx, center = pt(12f, 18f))
+            }
+
+            "lock" -> {
+                drawRoundRect(tint, topLeft = pt(5f, 10f), size = Size(14f * sx, 11f * sy), cornerRadius = CornerRadius(2.2f * sx, 2.2f * sy), style = stroke)
+                val shackle = Path().apply {
+                    moveTo(8f * sx, 10f * sy)
+                    lineTo(8f * sx, 7f * sy)
+                    cubicTo(8f * sx, 4.2f * sy, 16f * sx, 4.2f * sy, 16f * sx, 7f * sy)
+                    lineTo(16f * sx, 10f * sy)
+                }
+                drawPath(shackle, tint, style = stroke)
+            }
+
+            "music" -> {
+                drawLine(tint, pt(9f, 18f), pt(9f, 6f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(19f, 16f), pt(19f, 4f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(9f, 6f), pt(19f, 4f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawCircle(tint, radius = 2.6f * sx, center = pt(6.5f, 18f), style = stroke)
+                drawCircle(tint, radius = 2.6f * sx, center = pt(16.5f, 16f), style = stroke)
+            }
+
+            "film" -> {
+                drawRoundRect(tint, topLeft = pt(3f, 5f), size = Size(18f * sx, 14f * sy), cornerRadius = CornerRadius(2f * sx, 2f * sy), style = stroke)
+                drawLine(tint, pt(7f, 5f), pt(7f, 19f), strokeWidth = stroke.width * 0.85f)
+                drawLine(tint, pt(17f, 5f), pt(17f, 19f), strokeWidth = stroke.width * 0.85f)
+                drawLine(tint, pt(3f, 12f), pt(21f, 12f), strokeWidth = stroke.width * 0.85f)
+            }
+
+            "calendar" -> {
+                drawRoundRect(tint, topLeft = pt(3f, 5f), size = Size(18f * sx, 16f * sy), cornerRadius = CornerRadius(2.4f * sx, 2.4f * sy), style = stroke)
+                drawLine(tint, pt(3f, 10f), pt(21f, 10f), strokeWidth = stroke.width)
+                drawLine(tint, pt(8f, 3f), pt(8f, 7f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(16f, 3f), pt(16f, 7f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+
+            "map_pin" -> {
+                val pin = Path().apply {
+                    moveTo(12f * sx, 21f * sy)
+                    cubicTo(6f * sx, 15.5f * sy, 5f * sx, 11.2f * sy, 5f * sx, 9f * sy)
+                    cubicTo(5f * sx, 5.1f * sy, 8.1f * sx, 2.5f * sy, 12f * sx, 2.5f * sy)
+                    cubicTo(15.9f * sx, 2.5f * sy, 19f * sx, 5.1f * sy, 19f * sx, 9f * sy)
+                    cubicTo(19f * sx, 11.2f * sy, 18f * sx, 15.5f * sy, 12f * sx, 21f * sy)
+                    close()
+                }
+                drawPath(pin, tint, style = stroke)
+                drawCircle(tint, radius = 2.4f * sx, center = pt(12f, 9f), style = stroke)
+            }
+
+            "user" -> {
+                drawCircle(tint, radius = 4f * sx, center = pt(12f, 8f), style = stroke)
+                val body = Path().apply {
+                    moveTo(5f * sx, 20f * sy)
+                    cubicTo(5f * sx, 15.5f * sy, 8f * sx, 14f * sy, 12f * sx, 14f * sy)
+                    cubicTo(16f * sx, 14f * sy, 19f * sx, 15.5f * sy, 19f * sx, 20f * sy)
+                }
+                drawPath(body, tint, style = stroke)
+            }
+
+            "users" -> {
+                drawCircle(tint, radius = 3.2f * sx, center = pt(9f, 8.5f), style = stroke)
+                drawCircle(tint, radius = 2.6f * sx, center = pt(16.5f, 9.5f), style = stroke)
+                val b1 = Path().apply {
+                    moveTo(3f * sx, 20f * sy)
+                    cubicTo(3f * sx, 15.8f * sy, 5.8f * sx, 14f * sy, 9f * sx, 14f * sy)
+                    cubicTo(12.2f * sx, 14f * sy, 15f * sx, 15.8f * sy, 15f * sx, 20f * sy)
+                }
+                val b2 = Path().apply {
+                    moveTo(15.2f * sx, 14.5f * sy)
+                    cubicTo(18f * sx, 14.5f * sy, 20.5f * sx, 16f * sy, 20.5f * sx, 19.5f * sy)
+                }
+                drawPath(b1, tint, style = stroke)
+                drawPath(b2, tint, style = stroke)
+            }
+
+            "trending" -> {
+                val line = Path().apply {
+                    moveTo(3f * sx, 17f * sy)
+                    lineTo(9.5f * sx, 10.5f * sy)
+                    lineTo(13.5f * sx, 14.5f * sy)
+                    lineTo(21f * sx, 7f * sy)
+                }
+                drawPath(line, tint, style = stroke)
+                drawLine(tint, pt(15.5f, 7f), pt(21f, 7f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(21f, 12.5f), pt(21f, 7f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+
+            "shield" -> {
+                val sh = Path().apply {
+                    moveTo(12f * sx, 2.5f * sy)
+                    lineTo(20f * sx, 6f * sy)
+                    lineTo(20f * sx, 12f * sy)
+                    cubicTo(20f * sx, 17f * sy, 16.2f * sx, 20f * sy, 12f * sx, 21.8f * sy)
+                    cubicTo(7.8f * sx, 20f * sy, 4f * sx, 17f * sy, 4f * sx, 12f * sy)
+                    lineTo(4f * sx, 6f * sy)
+                    close()
+                }
+                drawPath(sh, tint, style = stroke)
+            }
+
+            "arrow_up" -> {
+                drawLine(tint, pt(12f, 19f), pt(12f, 5f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(6.5f, 10.5f), pt(12f, 5f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(17.5f, 10.5f), pt(12f, 5f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+
+            "arrow_down" -> {
+                drawLine(tint, pt(12f, 5f), pt(12f, 19f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(6.5f, 13.5f), pt(12f, 19f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(17.5f, 13.5f), pt(12f, 19f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+
+            "star" -> {
+                val st = Path().apply {
+                    moveTo(12f * sx, 2.6f * sy)
+                    lineTo(14.9f * sx, 8.6f * sy)
+                    lineTo(21.4f * sx, 9.5f * sy)
+                    lineTo(16.7f * sx, 14f * sy)
+                    lineTo(17.8f * sx, 20.5f * sy)
+                    lineTo(12f * sx, 17.4f * sy)
+                    lineTo(6.2f * sx, 20.5f * sy)
+                    lineTo(7.3f * sx, 14f * sy)
+                    lineTo(2.6f * sx, 9.5f * sy)
+                    lineTo(9.1f * sx, 8.6f * sy)
+                    close()
+                }
+                drawPath(st, tint, style = stroke)
+            }
+
+            "dollar" -> {
+                drawLine(tint, pt(12f, 3f), pt(12f, 21f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                val sPath = Path().apply {
+                    moveTo(16.5f * sx, 7.5f * sy)
+                    cubicTo(16.5f * sx, 5.2f * sy, 7.5f * sx, 5.2f * sy, 7.5f * sx, 8.8f * sy)
+                    cubicTo(7.5f * sx, 12.2f * sy, 16.5f * sx, 11.8f * sy, 16.5f * sx, 15.2f * sy)
+                    cubicTo(16.5f * sx, 18.8f * sy, 7.5f * sx, 18.8f * sy, 7.5f * sx, 16.5f * sy)
+                }
+                drawPath(sPath, tint, style = stroke)
+            }
         }
     }
 }
+

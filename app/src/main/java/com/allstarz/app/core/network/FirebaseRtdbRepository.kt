@@ -173,6 +173,156 @@ object FirebaseRtdbRepository {
                     )
                 )
             }
+        }.onSuccess { _lastSyncAt.value = now }.onFailure { _pendingQueue.value += 1 }
+    }
+
+    private val _pendingQueue = MutableStateFlow(0)
+    val pendingQueue: StateFlow<Int> = _pendingQueue.asStateFlow()
+
+    private val _lastSyncAt = MutableStateFlow(0L)
+    val lastSyncAt: StateFlow<Long> = _lastSyncAt.asStateFlow()
+
+    fun publishSocialPost(playerId: String, postId: String, platform: String, authorName: String, text: String, hashtag: String) {
+        val db = database ?: run { _pendingQueue.value += 1; return }
+        val now = System.currentTimeMillis()
+        runCatching {
+            db.getReference(Nodes.POSTS).child(safeKey(postId)).setValue(
+                mapOf(
+                    "id" to safeKey(postId),
+                    "playerId" to safeKey(playerId),
+                    "platform" to platform,
+                    "authorName" to authorName.take(60),
+                    "text" to text.take(400),
+                    "hashtag" to hashtag.take(50),
+                    "createdAt" to now
+                )
+            )
+        }.onSuccess { _lastSyncAt.value = now }.onFailure { _pendingQueue.value += 1 }
+    }
+
+    fun publishFeaturingRequest(playerId: String, targetPlayerId: String, songTitle: String, fee: Long) {
+        val db = database ?: run { _pendingQueue.value += 1; return }
+        val key = "feat_${System.currentTimeMillis()}"
+        runCatching {
+            db.getReference(Nodes.FEATURINGS).child(key).setValue(
+                mapOf(
+                    "id" to key,
+                    "fromPlayerId" to safeKey(playerId),
+                    "toPlayerId" to safeKey(targetPlayerId),
+                    "songTitle" to songTitle.take(80),
+                    "fee" to fee,
+                    "status" to "pending",
+                    "createdAt" to System.currentTimeMillis()
+                )
+            )
+        }.onSuccess { _lastSyncAt.value = System.currentTimeMillis() }.onFailure { _pendingQueue.value += 1 }
+    }
+
+    fun syncLabel(labelId: String, ownerPlayerId: String, name: String, valuation: Long, level: Int) {
+        val db = database ?: return
+        runCatching {
+            db.getReference(Nodes.LABELS).child(safeKey(labelId)).setValue(
+                mapOf(
+                    "id" to safeKey(labelId),
+                    "ownerPlayerId" to safeKey(ownerPlayerId),
+                    "name" to name.take(60),
+                    "valuation" to valuation,
+                    "level" to level,
+                    "updatedAt" to System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    fun submitLabelApplication(labelId: String, playerId: String, stageName: String, fans: Long) {
+        val db = database ?: return
+        runCatching {
+            db.getReference(Nodes.LABEL_APPLICATIONS).child(safeKey(labelId)).child(safeKey(playerId)).setValue(
+                mapOf(
+                    "playerId" to safeKey(playerId),
+                    "stageName" to stageName.take(60),
+                    "fans" to fans,
+                    "status" to "pending",
+                    "createdAt" to System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    fun recordLabelPayout(labelId: String, payoutId: String, amount: Long, note: String) {
+        val db = database ?: return
+        runCatching {
+            db.getReference(Nodes.LABEL_PAYOUTS).child(safeKey(labelId)).child(safeKey(payoutId)).setValue(
+                mapOf(
+                    "id" to safeKey(payoutId),
+                    "amount" to amount,
+                    "note" to note.take(120),
+                    "createdAt" to System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    fun publishBeef(beefId: String, fromPlayerId: String, targetName: String, statement: String) {
+        val db = database ?: return
+        runCatching {
+            db.getReference(Nodes.BEEFS).child(safeKey(beefId)).setValue(
+                mapOf(
+                    "id" to safeKey(beefId),
+                    "fromPlayerId" to safeKey(fromPlayerId),
+                    "targetName" to targetName.take(60),
+                    "statement" to statement.take(280),
+                    "createdAt" to System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    fun syncAwardWin(awardId: String, playerId: String, ceremonyName: String, categoryName: String, year: Int) {
+        val db = database ?: return
+        runCatching {
+            db.getReference(Nodes.AWARDS).child(safeKey(awardId)).setValue(
+                mapOf(
+                    "id" to safeKey(awardId),
+                    "playerId" to safeKey(playerId),
+                    "ceremonyName" to ceremonyName.take(80),
+                    "categoryName" to categoryName.take(80),
+                    "year" to year,
+                    "createdAt" to System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    fun syncArtistFollow(followerId: String, targetHandle: String, isFollowing: Boolean) {
+        val db = database ?: return
+        val targetKey = safeKey(targetHandle)
+        runCatching {
+            val ref = db.getReference(Nodes.ARTIST_FOLLOWS).child(safeKey(followerId)).child(targetKey)
+            if (isFollowing) ref.setValue(true) else ref.removeValue()
+        }
+    }
+
+    fun syncSoundTrend(soundId: String, title: String, uses: Int, category: String) {
+        val db = database ?: return
+        runCatching {
+            db.getReference(Nodes.SOUND_TRENDS).child(safeKey(soundId)).setValue(
+                mapOf(
+                    "id" to safeKey(soundId),
+                    "title" to title.take(80),
+                    "uses" to uses,
+                    "category" to category.take(30),
+                    "updatedAt" to System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    fun flushPendingCounter() {
+        if (_isConnected.value) {
+            _pendingQueue.value = 0
+            _lastSyncAt.value = System.currentTimeMillis()
         }
     }
 }
+

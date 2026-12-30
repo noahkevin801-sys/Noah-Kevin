@@ -349,9 +349,58 @@ object StudioEngine {
 
     fun selectProducer(state: AllStarzGameState, producerId: String): ActionResult {
         val prod = StudioData.getProducer(producerId)
+        val alreadySigned = producerId in state.studio.signedProducerIds
         return ActionResult(
-            state.copy(studio = state.studio.copy(activeProducerId = prod.id)),
-            "Producteur sélectionné : ${prod.name} (${prod.baseFee} €/titre)"
+            state.copy(
+                studio = state.studio.copy(
+                    activeProducerId = prod.id,
+                    signedProducerIds = state.studio.signedProducerIds + prod.id
+                )
+            ),
+            if (alreadySigned) "Producteur sélectionné : ${prod.name} (${prod.baseFee} €/titre)"
+            else "Contrat signé avec ${prod.name} (${prod.baseFee} €/titre) !"
         )
     }
+
+    fun toggleVault(state: AllStarzGameState, songId: String): ActionResult {
+        val song = state.songs.firstOrNull { it.id == songId } ?: return ActionResult(state, "Titre introuvable.", false)
+        val nextInVault = !song.inVault
+        val next = state.copy(
+            songs = state.songs.map { if (it.id == songId) it.copy(inVault = nextInVault) else it },
+            empire = state.empire.copy(
+                vaultCount = state.songs.count { if (it.id == songId) nextInVault else it.inVault }
+            )
+        )
+        return ActionResult(
+            next,
+            if (nextInVault) "\"${song.title}\" placé dans le Coffre-fort (Vault)."
+            else "\"${song.title}\" restauré dans le catalogue actif."
+        )
+    }
+
+    fun createDeluxeEdition(state: AllStarzGameState, projectId: String, bonusTrackIds: List<String>): ActionResult {
+        val proj = state.projects.firstOrNull { it.id == projectId } ?: return ActionResult(state, "Album introuvable.", false)
+        if (proj.isDeluxe) return ActionResult(state, "Édition Deluxe déjà sortie.", false)
+        val mergedTracks = (proj.trackIds + bonusTrackIds).distinct()
+        val boost = max(850L, bonusTrackIds.size * 680L + state.artist.fans / 4L)
+        val next = state.copy(
+            projects = state.projects.map {
+                if (it.id == projectId) it.copy(
+                    isDeluxe = true,
+                    bonusTrackIds = bonusTrackIds,
+                    trackIds = mergedTracks,
+                    title = if (it.title.contains("Deluxe", true)) it.title else "${it.title} (Deluxe)",
+                    totalStreams = it.totalStreams + boost,
+                    weeklyStreams = it.weeklyStreams + boost
+                ) else it
+            },
+            artist = state.artist.copy(
+                totalStreams = state.artist.totalStreams + boost,
+                hype = (state.artist.hype + 9).coerceIn(0, 100),
+                fame = (state.artist.fame + 2).coerceIn(0, 100)
+            )
+        )
+        return ActionResult(next, "Édition Deluxe publiée (+$boost streams) !")
+    }
 }
+

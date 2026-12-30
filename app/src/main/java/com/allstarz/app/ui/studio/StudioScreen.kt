@@ -768,19 +768,64 @@ private fun CreateSingleWizard(
                         }
 
                         Spacer(modifier = Modifier.height(6.dp))
-                        Text("Durée : ${StudioData.formatDurationMMSS(durationSec)}", color = p.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            StudioData.DURATION_PRESETS_SEC.forEach { preset ->
-                                LiquidGlassSubtleCard(
-                                    cornerRadius = 999.dp,
-                                    priority = durationSec == preset,
-                                    onClick = { durationSec = preset },
-                                    contentPadding = PaddingValues(horizontal = 13.dp, vertical = 9.dp)
+                        val durMin = (durationSec / 60).coerceIn(1, 10)
+                        val durSecPart = (durationSec % 60).coerceIn(0, 59)
+                        LiquidGlassCard(cornerRadius = 20.dp, contentPadding = PaddingValues(13.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(StudioData.formatDurationMMSS(preset), color = p.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text("Durée exacte (1:00 – 10:59)", color = p.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                                    Text(
+                                        StudioData.formatDurationMMSS(durationSec),
+                                        color = p.accentSky,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                                Text("Minutes : $durMin min", color = p.textSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                androidx.compose.material3.Slider(
+                                    value = durMin.toFloat(),
+                                    onValueChange = { m ->
+                                        val nm = m.toInt().coerceIn(1, 10)
+                                        durationSec = nm * 60 + durSecPart
+                                    },
+                                    valueRange = 1f..10f,
+                                    steps = 8,
+                                    colors = androidx.compose.material3.SliderDefaults.colors(
+                                        thumbColor = p.accentPrimary,
+                                        activeTrackColor = p.accentPrimary
+                                    )
+                                )
+                                Text("Secondes : ${durSecPart.toString().padStart(2, '0')} s", color = p.textSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                androidx.compose.material3.Slider(
+                                    value = durSecPart.toFloat(),
+                                    onValueChange = { s ->
+                                        val ns = s.toInt().coerceIn(0, 59)
+                                        durationSec = durMin * 60 + ns
+                                    },
+                                    valueRange = 0f..59f,
+                                    colors = androidx.compose.material3.SliderDefaults.colors(
+                                        thumbColor = p.accentSky,
+                                        activeTrackColor = p.accentSky
+                                    )
+                                )
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                ) {
+                                    StudioData.DURATION_PRESETS_SEC.forEach { preset ->
+                                        LiquidGlassSubtleCard(
+                                            cornerRadius = 999.dp,
+                                            priority = durationSec == preset,
+                                            onClick = { durationSec = preset },
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
+                                        ) {
+                                            Text(StudioData.formatDurationMMSS(preset), color = p.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
                                 }
                             }
                         }
