@@ -381,3 +381,18 @@ fun MetricPill(label: String, value: String, valueColor: Color? = null, modifier
         }
     }
 }
+
+@Composable
+fun StarzVerifiedBadge(
+    tint: Color = Color(0xFF1D9BF0),
+    sizeDp: Int = 14,
+    modifier: Modifier = Modifier
+) {
+    StarzIcon(
+        name = "verified",
+        tint = tint,
+        size = sizeDp.dp,
+        modifier = modifier
+    )
+}
+

@@ -130,7 +130,7 @@ object TourAndStageEngine {
         val tpl = catalog.templates.firstOrNull { it.id == templateId } ?: catalog.templates.firstOrNull()
         val accent = catalog.palettes.firstOrNull { it.id == (tpl?.paletteId ?: "midnight_cyan") }?.accent ?: "#38BDF8"
         val items = mutableListOf<StageElementInstance>()
-        fun add(type: String, x: Float, y: Float, z: Float, color: String = accent) {
+        fun add(type: String, x: Float, y: Float, z: Float, color: String = accent, rotDeg: Float = 0f) {
             val s = catalog.elements.firstOrNull { it.type == type } ?: return
             items += StageElementInstance(
                 id = "el_${UUID.randomUUID().toString().take(6)}",
@@ -139,6 +139,7 @@ object TourAndStageEngine {
                 label = s.label,
                 x = x, y = y, z = z,
                 w = s.w, h = s.h, d = s.d,
+                rotationDeg = rotDeg,
                 colorHex = color,
                 material = s.material,
                 shape = s.shape
@@ -146,31 +147,50 @@ object TourAndStageEngine {
         }
         when (templateId) {
             "dome_360" -> {
-                add("stage_360_ring", 0f, 0f, 0f, "#1E293B")
-                add("platform_circular", 0f, 0.6f, 0f, accent)
-                add("led_ring", 0f, 5f, 0f, accent)
-                add("moving_head_rig", -5f, 4f, -4f, "#A855F7")
-                add("moving_head_rig", 5f, 4f, -4f, "#A855F7")
+                add("stage_360_ring", 0f, 0f, 0f, "#334155")
+                add("platform_circular", 0f, 0.45f, 0f, accent)
+                add("led_suspended", 0f, 5.2f, 0f, accent)
+                add("spotlight", -5f, 4.6f, -4f, "#A855F7")
+                add("spotlight", 5f, 4.6f, -4f, "#A855F7")
+                add("light_bar", 0f, 4.8f, 3.8f, accent)
             }
             "festival_mega" -> {
-                add("platform_main", 0f, 0f, -2f, "#181E29")
-                add("runway_t", 0f, 0f, 4.5f, "#1E293B")
-                add("led_wall_main", 0f, 3.5f, -5.5f, accent)
-                add("pyro_jet", -6f, 0.8f, -1f, "#F97316")
-                add("pyro_jet", 6f, 0.8f, -1f, "#F97316")
+                add("platform_main", 0f, 0f, -2f, "#334155")
+                add("runway_t", 0f, 0f, 4.2f, "#475569")
+                add("truss_frame", 0f, 0f, -5.8f, "#94A3B8")
+                add("led_monumental", 0f, 1.4f, -6.2f, accent)
+                add("fx_beam", -6f, 0.9f, -1f, "#F97316")
+                add("fx_beam", 6f, 0.9f, -1f, "#F97316")
+                add("av_speaker_line", -9.5f, 2.8f, -2.5f, "#1E293B")
+                add("av_speaker_line", 9.5f, 2.8f, -2.5f, "#1E293B")
             }
             "intimate_club" -> {
-                add("platform_main", 0f, 0f, -1f, "#1E1B4B")
-                add("spotlight_tower", -5f, 0f, -3f, accent)
-                add("spotlight_tower", 5f, 0f, -3f, accent)
+                add("platform_main", 0f, 0f, -1f, "#312E81")
+                add("led_rect", 0f, 2.4f, -4.4f, accent)
+                add("light_tower", -5.2f, 0f, -2.6f, accent)
+                add("light_tower", 5.2f, 0f, -2.6f, accent)
+                add("spotlight", -2.5f, 4.2f, -3f, "#FACC15")
+                add("spotlight", 2.5f, 4.2f, -3f, "#FACC15")
             }
-            "blank" -> add("platform_main", 0f, 0f, 0f, "#181E29")
+            "monumental_stadium" -> {
+                add("platform_main", 0f, 0f, -2.5f, "#334155")
+                add("runway_cross", 0f, 0f, 4.5f, "#475569")
+                add("arch_monumental", 0f, 0f, -5.2f, accent)
+                add("led_giant_back", 0f, 2.2f, -6.4f, accent)
+                add("tower_lateral", -9.5f, 0f, -2.5f, "#94A3B8")
+                add("tower_lateral", 9.5f, 0f, -2.5f, "#94A3B8")
+                add("av_speaker_line", -9.5f, 5.2f, -1.5f, "#1E293B")
+                add("av_speaker_line", 9.5f, 5.2f, -1.5f, "#1E293B")
+            }
+            "blank" -> add("platform_main", 0f, 0f, 0f, "#334155")
             else -> {
-                add("platform_main", 0f, 0f, -1.5f, "#181E29")
-                add("runway", 0f, 0f, 3.8f, "#1E293B")
-                add("led_wall_main", 0f, 3.2f, -5.2f, accent)
-                add("speaker_line_array", -7.5f, 3.5f, -2f, "#334155")
-                add("speaker_line_array", 7.5f, 3.5f, -2f, "#334155")
+                add("platform_main", 0f, 0f, -1.5f, "#334155")
+                add("runway", 0f, 0f, 3.8f, "#475569")
+                add("truss_frame", 0f, 0f, -5.4f, "#94A3B8")
+                add("led_giant_back", 0f, 1.8f, -5.8f, accent)
+                add("av_speaker_line", -7.5f, 3.2f, -2f, "#1E293B")
+                add("av_speaker_line", 7.5f, 3.2f, -2f, "#1E293B")
+                add("light_bar", 0f, 7.2f, -4.6f, accent)
             }
         }
         return StageDesignState(

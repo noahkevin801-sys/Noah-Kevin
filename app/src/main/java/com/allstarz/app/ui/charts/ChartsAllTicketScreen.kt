@@ -68,9 +68,11 @@ import com.allstarz.app.core.model.AllStarzGameState
 import com.allstarz.app.core.model.SavedStageProject
 import com.allstarz.app.core.model.StageDesignState
 import com.allstarz.app.core.model.StageElementInstance
+import com.allstarz.app.ui.apps.StarzAppChrome
 import com.allstarz.app.ui.lot1.Lot1Catalog
 import com.allstarz.app.ui.stage3d.AllStage3dViewport
 import com.allstarz.app.ui.stage3d.StageCameraPreset
+import com.allstarz.app.ui.stage3d.StageDesign3dThumbnail
 import com.allstarz.app.ui.studio.parseHexColor
 import java.util.UUID
 import kotlin.math.abs
@@ -78,17 +80,115 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * ALL STARZ 2.1.3 — Complete Charts + AllTicket 7-Step Organizer + Synchronized AllStage Builder.
- * - AllCharts: Singles / Albums / EP / Artistes, Global / National, Hebdo / Mensuel, sparkline Canvas, AllStage integrated tab
- * - AllTicket: Dashboard, 7-step Tour Organizer (Concept, Show, Schedule, Movie, Tickets & Money, Vérification, Publication),
- *              241 cities / 8 regions, 8-50 track Setlist editor, Haversine distance, Reports
- * - AllStage: Strict preview selection synchronization + full element inspector
+ * ALL STARZ 2.1.3 — Autonomous AllCharts Application (Billboard Charts Editorial UI).
+ * Standalone Charts app (Hot 100 / Global 200 / Albums / EP / Artistes, Peak & Semaines, sparkline Canvas).
  */
 @Composable
-fun ChartsAllTicketScreen(
+fun AllChartsScreen(
+    gameState: AllStarzGameState,
+    isOnline: Boolean = false,
+    onBack: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val bgBillboard = Color(0xFF0A0A0C)
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(bgBillboard)
+            .statusBarsPadding()
+            .then(
+                if (onBack != null) Modifier.padding(bottom = 12.dp)
+                else Modifier.padding(bottom = 104.dp)
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 460.dp)
+                .fillMaxSize()
+        ) {
+            // Stark Black & White Billboard Masthead
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF050507))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (onBack != null) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF18181D))
+                                    .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                                    .clickable(onClick = onBack),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                StarzIcon("back", Color.White, size = 16.dp)
+                            }
+                        }
+                        Text(
+                            text = "ALLCHARTS",
+                            color = Color.White,
+                            fontSize = 27.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 1.6.sp
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color.White)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = if (isOnline) "LIVE EDITION" else "OFFICIAL",
+                            color = Color.Black,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.7.sp
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .background(Color.White)
+                )
+            }
+
+            ChartsSection(
+                gameState = gameState,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+            )
+        }
+    }
+}
+
+/**
+ * ALL STARZ 2.1.3 — Autonomous AllTicket Application.
+ * Standalone Tour Organizer (7 steps), Quick Show across 241 cities / 51 venues, & Reports.
+ */
+@Composable
+fun AllTicketApp(
     gameState: AllStarzGameState,
     catalogs: LoadedAllStarzCatalogs,
-    initialSection: String = "charts",
+    isOnline: Boolean = false,
+    onBack: () -> Unit,
     onPlayShow: (
         city: WorldCitySeed,
         venue: WorldVenueSeed,
@@ -101,15 +201,6 @@ fun ChartsAllTicketScreen(
         sponsorName: String,
         sponsorBonus: Long
     ) -> Unit,
-    onUpdateStage: (StageDesignState) -> Unit,
-    onCreateBlankStage: () -> Unit = {},
-    onCreateTemplateStage: (String) -> Unit = {},
-    onOpenStageProject: (String) -> Unit = {},
-    onRenameStageProject: (projectId: String, newName: String) -> Unit = { _, _ -> },
-    onDuplicateStageProject: (String) -> Unit = {},
-    onToggleFavStageProject: (String) -> Unit = {},
-    onAssociateStageTour: (projectId: String, tourId: String?) -> Unit = { _, _ -> },
-    onDeleteStageProject: (String) -> Unit = {},
     onSaveTourDraft: (
         name: String,
         typeId: String,
@@ -123,109 +214,100 @@ fun ChartsAllTicketScreen(
     modifier: Modifier = Modifier
 ) {
     val p = LocalStarzPalette.current
-    var section by remember(initialSection) { mutableStateOf(initialSection) }
-
-    Column(
+    StarzAppChrome(
+        title = "AllTicket",
+        subtitle = "Tournées & Billetterie · ${catalogs.worldVenues.cities.size} villes",
+        accentColor = p.accentSky,
+        isOnline = isOnline,
+        onBack = onBack,
         modifier = modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .padding(horizontal = 14.dp)
-            .padding(top = 12.dp, bottom = 104.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(
+        AllTicketSection(
+            gameState = gameState,
+            catalogs = catalogs,
+            onPlayShow = onPlayShow,
+            onSaveTourDraft = onSaveTourDraft,
             modifier = Modifier
-                .widthIn(max = 440.dp)
-                .fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // Segmented section bar: Charts <-> AllTicket <-> AllStage
-            LiquidGlassCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp),
-                cornerRadius = 999.dp,
-                contentPadding = PaddingValues(4.dp)
-            ) {
-                Row(modifier = Modifier.fillMaxSize()) {
-                    listOf(
-                        "charts" to "AllCharts",
-                        "allticket" to "AllTicket",
-                        "allstage" to "All Stage"
-                    ).forEach { (id, label) ->
-                        val active = section == id
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxSize()
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(if (active) p.dockActiveBg else Color.Transparent)
-                                .border(
-                                    if (active) 1.dp else 0.dp,
-                                    if (active) p.dockActiveBorder else Color.Transparent,
-                                    RoundedCornerShape(999.dp)
-                                )
-                                .clickable { section = id },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = label,
-                                color = if (active) p.textPrimary else p.textSecondary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                    }
-                }
-            }
+                .fillMaxSize()
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        )
+    }
+}
 
-            when (section) {
-                "charts" -> ChartsSection(
-                    gameState = gameState,
-                    onJumpToAllTicket = { section = "allticket" },
-                    onJumpToAllStage = { section = "allstage" },
-                    modifier = Modifier.weight(1f)
-                )
-                "allticket" -> AllTicketSection(
-                    gameState = gameState,
-                    catalogs = catalogs,
-                    onPlayShow = onPlayShow,
-                    onJumpToAllStage = { section = "allstage" },
-                    onSaveTourDraft = onSaveTourDraft,
-                    modifier = Modifier.weight(1f)
-                )
-                else -> AllStageSection(
-                    gameState = gameState,
-                    catalogs = catalogs,
-                    onUpdateStage = onUpdateStage,
-                    onCreateBlankStage = onCreateBlankStage,
-                    onCreateTemplateStage = onCreateTemplateStage,
-                    onOpenStageProject = onOpenStageProject,
-                    onRenameStageProject = onRenameStageProject,
-                    onDuplicateStageProject = onDuplicateStageProject,
-                    onToggleFavStageProject = onToggleFavStageProject,
-                    onAssociateStageTour = onAssociateStageTour,
-                    onDeleteStageProject = onDeleteStageProject,
-                    onJumpToAllTicket = { section = "allticket" },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
+/**
+ * ALL STARZ 2.1.3 — Autonomous AllStage Application.
+ * Standalone 3D OpenGL ES 3.0 Stage Designer & Project Manager with direct « Utiliser → AllTicket » handoff.
+ */
+@Composable
+fun AllStageApp(
+    gameState: AllStarzGameState,
+    catalogs: LoadedAllStarzCatalogs,
+    isOnline: Boolean = false,
+    onBack: () -> Unit,
+    onUpdateStage: (StageDesignState) -> Unit,
+    onCreateBlankStage: () -> Unit = {},
+    onCreateTemplateStage: (String) -> Unit = {},
+    onOpenStageProject: (String) -> Unit = {},
+    onRenameStageProject: (projectId: String, newName: String) -> Unit = { _, _ -> },
+    onDuplicateStageProject: (String) -> Unit = {},
+    onToggleFavStageProject: (String) -> Unit = {},
+    onAssociateStageTour: (projectId: String, tourId: String?) -> Unit = { _, _ -> },
+    onDeleteStageProject: (String) -> Unit = {},
+    onUseInAllTicket: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val p = LocalStarzPalette.current
+    StarzAppChrome(
+        title = "AllStage",
+        subtitle = "Scénographie 3D · OpenGL ES 3.0",
+        accentColor = p.accentPrimary,
+        isOnline = isOnline,
+        onBack = onBack,
+        modifier = modifier
+    ) {
+        AllStageSection(
+            gameState = gameState,
+            catalogs = catalogs,
+            onUpdateStage = onUpdateStage,
+            onCreateBlankStage = onCreateBlankStage,
+            onCreateTemplateStage = onCreateTemplateStage,
+            onOpenStageProject = onOpenStageProject,
+            onRenameStageProject = onRenameStageProject,
+            onDuplicateStageProject = onDuplicateStageProject,
+            onToggleFavStageProject = onToggleFavStageProject,
+            onAssociateStageTour = onAssociateStageTour,
+            onDeleteStageProject = onDeleteStageProject,
+            onUseInAllTicket = onUseInAllTicket,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        )
     }
 }
 
 @Composable
 private fun ChartsSection(
     gameState: AllStarzGameState,
-    onJumpToAllTicket: () -> Unit,
-    onJumpToAllStage: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val p = LocalStarzPalette.current
-    var mode by remember { mutableStateOf("singles") } // singles | albums | ep | artists
+    val billboardGold = Color(0xFFEAB308)
+    val billboardUp = Color(0xFF10B981)
+    val billboardDown = Color(0xFFEF4444)
+    val cardBg = Color(0xFF131317)
+    val borderSubtle = Color.White.copy(alpha = 0.09f)
+
+    // Billboard main selector pill: "Hot 100" | "Global 200" | "Albums" | "Artistes" | "EP"
+    var activeBoard by remember { mutableStateOf("hot100") }
     var scope by remember { mutableStateOf("global") } // global | national
     var period by remember { mutableStateOf("weekly") } // weekly | monthly
     var chartId by remember { mutableStateOf("hot100") }
+
+    val mode = when (activeBoard) {
+        "albums" -> "albums"
+        "ep" -> "ep"
+        "artists" -> "artists"
+        else -> "singles"
+    }
 
     val chartDefs = when (mode) {
         "singles" -> TourAndStageEngine.SINGLE_CHARTS
@@ -234,9 +316,9 @@ private fun ChartsSection(
     }
 
     val periodMult = if (period == "monthly") 4L else 1L
-    val scopeMult = if (scope == "global") 1.0 else 0.42
+    val scopeMult = if (activeBoard == "global200" || scope == "global") 1.0 else 0.42
 
-    val rows = remember(gameState, mode, chartId, scope, period) {
+    val rows = remember(gameState, mode, chartId, scope, period, activeBoard) {
         when (mode) {
             "singles" -> TourAndStageEngine.buildSingleChart(gameState, chartId).map {
                 it.copy(score = max(100L, (it.score * periodMult * scopeMult).toLong()))
@@ -296,215 +378,391 @@ private fun ChartsSection(
     }
 
     val playerRow = rows.firstOrNull { it.isPlayer }
+    val topOne = rows.firstOrNull()
+    val weeksTracked = gameState.chartSnapshots.size.coerceAtLeast(1)
 
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        // Player rank KPI & sparkline evolution + cross-navigation
-        LiquidGlassCard(cornerRadius = 22.dp, highlighted = playerRow != null, contentPadding = PaddingValues(13.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            if (playerRow != null) "Position actuelle : #${playerRow.rank}" else "Non classé · Publie un titre",
-                            color = p.textPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        val peak = gameState.artist.bestChartRank.takeIf { it < 900 }?.let { "#$it" } ?: "—"
-                        val wks = gameState.chartSnapshots.size.coerceAtLeast(1)
-                        Text(
-                            "Peak $peak · $wks sem. suivies · ${if (scope == "global") "Global" else "National"}",
-                            color = p.textMuted,
-                            fontSize = 11.sp
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(p.accentSky.copy(alpha = 0.2f))
-                                .clickable { onJumpToAllTicket() }
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Text("AllTicket", color = p.accentSky, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(p.accentPrimary.copy(alpha = 0.2f))
-                                .clickable { onJumpToAllStage() }
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Text("All Stage", color = p.accentPrimary, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
-                        }
-                    }
-                }
-
-                // Compose Canvas rank sparkline
-                val snaps = gameState.chartSnapshots.sortedBy { it.week }
-                if (snaps.size >= 2) {
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp)
-                    ) {
-                        val maxScore = snaps.maxOf { it.playerTopScore.coerceAtLeast(1L) }.toFloat()
-                        val minScore = snaps.minOf { it.playerTopScore }.toFloat()
-                        val range = (maxScore - minScore).coerceAtLeast(1f)
-                        val stepX = size.width / (snaps.size - 1).coerceAtLeast(1)
-                        val path = Path()
-                        snaps.forEachIndexed { i, sn ->
-                            val x = i * stepX
-                            val norm = (sn.playerTopScore - minScore) / range
-                            val y = size.height - 8f - (norm * (size.height - 16f))
-                            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                            drawCircle(p.accentEmerald, radius = 4f, center = Offset(x, y))
-                        }
-                        drawPath(path, p.accentEmerald, style = Stroke(width = 2.6f, cap = StrokeCap.Round))
-                    }
-                }
-            }
-        }
-
-        // Category tabs: Singles / Albums / EP / Artistes
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("singles" to "Singles", "albums" to "Albums", "ep" to "EP", "artists" to "Artistes").forEach { (id, label) ->
-                LiquidGlassSubtleCard(
-                    modifier = Modifier.weight(1f),
-                    cornerRadius = 999.dp,
-                    priority = mode == id,
-                    onClick = {
-                        mode = id
-                        chartId = when (id) {
-                            "singles" -> "hot100"
-                            "albums", "ep" -> "alb200"
-                            else -> "top_artists"
-                        }
-                    },
-                    contentPadding = PaddingValues(vertical = 8.dp)
-                ) {
-                    Text(label, color = p.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                }
-            }
-        }
-
-        // Global/National + Weekly/Monthly pills
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("global" to "Global", "national" to "National").forEach { (id, lbl) ->
-                LiquidGlassSubtleCard(
-                    modifier = Modifier.weight(1f),
-                    cornerRadius = 999.dp,
-                    priority = scope == id,
-                    onClick = { scope = id },
-                    contentPadding = PaddingValues(vertical = 6.dp)
-                ) {
-                    Text(lbl, color = p.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                }
-            }
-            listOf("weekly" to "Hebdo", "monthly" to "Mensuel").forEach { (id, lbl) ->
-                LiquidGlassSubtleCard(
-                    modifier = Modifier.weight(1f),
-                    cornerRadius = 999.dp,
-                    priority = period == id,
-                    onClick = { period = id },
-                    contentPadding = PaddingValues(vertical = 6.dp)
-                ) {
-                    Text(lbl, color = p.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                }
-            }
-        }
-
-        // Sub-chart horizontal filter
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Billboard Horizontal Pill Selector ("Hot 100" | "Global 200" | "Albums" | "Artistes" | "EP")
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            chartDefs.forEach { (id, label) ->
-                LiquidGlassSubtleCard(
-                    cornerRadius = 999.dp,
-                    priority = chartId == id,
-                    onClick = { chartId = id },
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
+            listOf(
+                "hot100" to "Hot 100",
+                "global200" to "Global 200",
+                "albums" to "Albums",
+                "artists" to "Artistes",
+                "ep" to "EP"
+            ).forEach { (id, label) ->
+                val selected = activeBoard == id
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (selected) Color.White else cardBg)
+                        .border(1.dp, if (selected) Color.White else borderSubtle, RoundedCornerShape(999.dp))
+                        .clickable {
+                            activeBoard = id
+                            chartId = when (id) {
+                                "hot100" -> "hot100"
+                                "global200" -> TourAndStageEngine.SINGLE_CHARTS.getOrNull(1)?.first ?: "hot100"
+                                "albums", "ep" -> "alb200"
+                                else -> "top_artists"
+                            }
+                            if (id == "global200") scope = "global"
+                        }
+                        .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
-                    Text(label, color = p.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        text = label,
+                        color = if (selected) Color.Black else Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Black
+                    )
                 }
             }
         }
 
-        // Ranked chart rows
+        // Scope + Period + Sub-charts compact editorial bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf("global" to "Global", "national" to "National").forEach { (id, lbl) ->
+                val active = scope == id
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (active) billboardGold else cardBg)
+                        .clickable { scope = id }
+                        .padding(horizontal = 9.dp, vertical = 5.dp)
+                ) {
+                    Text(lbl, color = if (active) Color.Black else Color(0xFFB5B5C0), fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold)
+                }
+            }
+            listOf("weekly" to "Hebdo", "monthly" to "Mensuel").forEach { (id, lbl) ->
+                val active = period == id
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (active) Color(0xFF282832) else cardBg)
+                        .border(1.dp, borderSubtle, RoundedCornerShape(6.dp))
+                        .clickable { period = id }
+                        .padding(horizontal = 9.dp, vertical = 5.dp)
+                ) {
+                    Text(lbl, color = if (active) Color.White else Color(0xFF8E8E98), fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            chartDefs.forEach { (id, label) ->
+                val active = chartId == id
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (active) Color(0xFF282832) else Color.Transparent)
+                        .border(1.dp, if (active) Color.White.copy(alpha = 0.4f) else borderSubtle, RoundedCornerShape(6.dp))
+                        .clickable { chartId = id }
+                        .padding(horizontal = 9.dp, vertical = 5.dp)
+                ) {
+                    Text(label, color = if (active) Color.White else Color(0xFF8E8E98), fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        // Scrollable Chart Body (#1 Hero Card + #2..#100 Tight Billboard Rows)
         Column(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            rows.forEach { row ->
-                val isUp = row.deltaText.startsWith("+")
-                val isDown = row.deltaText.startsWith("-")
-                LiquidGlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 18.dp,
-                    highlighted = row.isPlayer,
-                    contentPadding = PaddingValues(horizontal = 13.dp, vertical = 10.dp)
+            // Player Summary & Canvas Sparkline Strip
+            if (playerRow != null || gameState.chartSnapshots.size >= 2) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(cardBg)
+                        .border(1.dp, borderSubtle, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 9.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (playerRow != null) "TON RANG ACTUEL : #${playerRow.rank}" else "NON CLASSÉ · PUBLIE UN HIT",
+                                color = if (playerRow != null) billboardGold else Color(0xFF9A9AA6),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 0.6.sp
+                            )
+                            val peak = gameState.artist.bestChartRank.takeIf { it < 900 }?.let { "#$it" } ?: "—"
+                            Text(
+                                text = "PEAK $peak · $weeksTracked SEM.",
+                                color = Color(0xFFA1A1AC),
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        val snaps = gameState.chartSnapshots.sortedBy { it.week }
+                        if (snaps.size >= 2) {
+                            Canvas(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(34.dp)
+                            ) {
+                                val maxScore = snaps.maxOf { it.playerTopScore.coerceAtLeast(1L) }.toFloat()
+                                val minScore = snaps.minOf { it.playerTopScore }.toFloat()
+                                val range = (maxScore - minScore).coerceAtLeast(1f)
+                                val stepX = size.width / (snaps.size - 1).coerceAtLeast(1)
+                                val path = Path()
+                                snaps.forEachIndexed { i, sn ->
+                                    val x = i * stepX
+                                    val norm = (sn.playerTopScore - minScore) / range
+                                    val y = size.height - 6f - (norm * (size.height - 12f))
+                                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                                    drawCircle(billboardGold, radius = 3.5f, center = Offset(x, y))
+                                }
+                                drawPath(path, billboardGold, style = Stroke(width = 2.4f, cap = StrokeCap.Round))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // #1 Billboard Hero Spotlight Card
+            if (topOne != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(Color(0xFF1F1C14), Color(0xFF121216))
+                            )
+                        )
+                        .border(1.5.dp, billboardGold.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+                        .padding(14.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Box {
+                            StarzGeneratedArtwork(
+                                seed = "chart_${topOne.artistName}_${topOne.title}",
+                                title = topOne.title,
+                                subtitle = topOne.artistName,
+                                kind = if (topOne.isPlayer) ArtworkKind.COVER else ArtworkKind.CHART_BADGE,
+                                accentHex = "#EAB308",
+                                widthPx = 220,
+                                heightPx = 220,
+                                modifier = Modifier
+                                    .size(92.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .background(billboardGold, RoundedCornerShape(bottomEnd = 8.dp, topStart = 8.dp))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                Text("#1", color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                            }
+                        }
+
                         Column(
-                            modifier = Modifier.widthIn(min = 34.dp),
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "NUMÉRO 1 DU CLASSEMENT",
+                                color = billboardGold,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 0.8.sp
+                            )
+                            Text(
+                                text = topOne.title + if (topOne.isPlayer) " ★" else "",
+                                color = Color.White,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Black,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = topOne.artistName,
+                                color = Color(0xFFD4D4DE),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    text = "Peak #1 · ${weeksTracked} sem.",
+                                    color = Color(0xFFA1A1AC),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = Lot1Catalog.formatCompactNumber(topOne.score),
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Tight Billboard Column Header for #2..#100
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("RANG", color = Color(0xFF7D7D89), fontSize = 9.5.sp, fontWeight = FontWeight.Black, modifier = Modifier.widthIn(min = 48.dp))
+                Text("TITRE / ARTISTE", color = Color(0xFF7D7D89), fontSize = 9.5.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+                Text("DERN · PEAK · SEM", color = Color(0xFF7D7D89), fontSize = 9.5.sp, fontWeight = FontWeight.Black)
+            }
+
+            // #2 to #100 Tight Numbered Rows
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(cardBg)
+                    .border(1.dp, borderSubtle, RoundedCornerShape(12.dp))
+            ) {
+                rows.drop(1).forEachIndexed { idx, row ->
+                    val isUp = row.deltaText.startsWith("+")
+                    val isDown = row.deltaText.startsWith("-")
+                    val isNew = row.deltaText.equals("NEW", ignoreCase = true)
+                    val deltaVal = row.deltaText.removePrefix("+").removePrefix("-").toIntOrNull() ?: 0
+                    val lastRank = when {
+                        isUp -> row.rank + deltaVal
+                        isDown -> (row.rank - deltaVal).coerceAtLeast(1)
+                        else -> row.rank
+                    }
+                    val peakRank = minOf(row.rank, lastRank)
+                    val semCount = ((row.score % 14L) + 1L).toInt().coerceAtLeast(if (row.isPlayer) weeksTracked else 2)
+
+                    if (idx > 0) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(Color.White.copy(alpha = 0.06f))
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(if (row.isPlayer) Color(0xFF231D35) else Color.Transparent)
+                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Bold Rank + Delta arrow
+                        Column(
+                            modifier = Modifier.widthIn(min = 38.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = "#${row.rank}",
-                                color = if (row.rank <= 3) p.accentAmber else if (row.isPlayer) p.accentPrimary else p.textSecondary,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.ExtraBold
+                                text = "${row.rank}",
+                                color = if (row.rank <= 3) billboardGold else Color.White,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Black
                             )
-                            Text(
-                                text = row.deltaText,
-                                color = when {
-                                    isUp -> p.accentEmerald
-                                    isDown -> p.accentRose
-                                    else -> p.textMuted
-                                },
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
+                            when {
+                                isNew -> Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(billboardGold)
+                                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                                ) {
+                                    Text("NEW", color = Color.Black, fontSize = 8.sp, fontWeight = FontWeight.Black)
+                                }
+                                isUp -> Text("▲ ${row.deltaText}", color = billboardUp, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                                isDown -> Text("▼ ${row.deltaText}", color = billboardDown, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                                else -> Text("=", color = Color(0xFF7D7D89), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
+
+                        // Square Cover
                         StarzGeneratedArtwork(
                             seed = "chart_${row.artistName}_${row.title}",
                             title = row.title,
                             subtitle = row.artistName,
                             kind = if (row.isPlayer) ArtworkKind.COVER else ArtworkKind.CHART_BADGE,
-                            accentHex = if (row.rank <= 3) "#F59E0B" else if (row.isPlayer) "#8B5CF6" else null,
+                            accentHex = if (row.rank <= 3) "#EAB308" else if (row.isPlayer) "#8B5CF6" else null,
                             widthPx = 140,
                             heightPx = 140,
                             modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(6.dp))
                         )
+
+                        // Title + Artist
                         Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Text(
+                                    text = row.title,
+                                    color = Color.White,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (row.isPlayer) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(billboardGold)
+                                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                                    ) {
+                                        Text("TOI", color = Color.Black, fontSize = 8.sp, fontWeight = FontWeight.Black)
+                                    }
+                                }
+                            }
                             Text(
-                                text = row.title + if (row.isPlayer) " ★" else "",
-                                color = p.textPrimary,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.ExtraBold,
+                                text = row.artistName,
+                                color = Color(0xFFA1A1AC),
+                                fontSize = 11.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Text(row.artistName, color = p.textMuted, fontSize = 11.sp, maxLines = 1)
                         }
+
+                        // Right-aligned Billboard Columns (Dern. / Peak / Sem.) + Score
                         Column(horizontalAlignment = Alignment.End) {
-                            Text(Lot1Catalog.formatCompactNumber(row.score), color = p.accentSky, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold)
-                            Text(if (period == "weekly") "/sem." else "/mois", color = p.textMuted, fontSize = 9.5.sp)
+                            Text(
+                                text = "$lastRank  ·  $peakRank  ·  $semCount",
+                                color = Color(0xFFC4C4CE),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = Lot1Catalog.formatCompactNumber(row.score),
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
                         }
                     }
                 }
@@ -537,7 +795,6 @@ private fun AllTicketSection(
         sponsorName: String,
         sponsorBonus: Long
     ) -> Unit,
-    onJumpToAllStage: () -> Unit,
     onSaveTourDraft: (
         name: String,
         typeId: String,
@@ -563,7 +820,7 @@ private fun AllTicketSection(
     var tourName by remember { mutableStateOf("${gameState.artist.stageName} World Tour") }
     var tourTypeId by remember { mutableStateOf("world_tour") }
     var tourConcept by remember { mutableStateOf("Show immersif son, lumières & visuels LED.") }
-    var stageTemplateId by remember { mutableStateOf(gameState.stageDesign.templateId) }
+    var stageTemplateId by remember(gameState.stageDesign.templateId) { mutableStateOf(gameState.stageDesign.templateId) }
     var selectedRegion by remember { mutableStateOf("Toutes") }
     var searchQuery by remember { mutableStateOf("") }
     var selectedCity by remember(cities) { mutableStateOf(cities.firstOrNull { it.name == "Paris" } ?: cities.firstOrNull()) }
@@ -714,16 +971,13 @@ private fun AllTicketSection(
                                             Text(tpl.name, color = p.textPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
                                         }
                                     }
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(p.accentPrimary.copy(alpha = 0.22f))
-                                            .clickable { onJumpToAllStage() }
-                                            .padding(horizontal = 11.dp, vertical = 6.dp)
-                                    ) {
-                                        Text("Ouvrir All Stage", color = p.accentPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold)
-                                    }
                                 }
+                                Text(
+                                    "Scène sélectionnée : ${gameState.stageDesign.name} (${gameState.stageDesign.elements.size} élém.)",
+                                    color = p.accentSky,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
                                 if (gameState.songs.isEmpty()) {
                                     Text("Enregistre des singles au Studio pour remplir ta setlist.", color = p.textMuted, fontSize = 12.sp)
                                 } else {
@@ -1150,7 +1404,7 @@ private fun AllStageSection(
     onToggleFavStageProject: (String) -> Unit = {},
     onAssociateStageTour: (projectId: String, tourId: String?) -> Unit = { _, _ -> },
     onDeleteStageProject: (String) -> Unit = {},
-    onJumpToAllTicket: () -> Unit,
+    onUseInAllTicket: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val p = LocalStarzPalette.current
@@ -1410,14 +1664,9 @@ private fun AllStageSection(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            StarzGeneratedArtwork(
-                                seed = "stg_card_${proj.id}_${proj.design.name}",
-                                title = proj.design.name,
-                                subtitle = "${elems.size} mod.",
-                                kind = ArtworkKind.BACKSTAGE,
-                                accentHex = stageCatalog.palettes.firstOrNull { it.id == proj.design.paletteId }?.accent ?: "#38BDF8",
-                                widthPx = 220,
-                                heightPx = 160,
+                            StageDesign3dThumbnail(
+                                design = proj.design,
+                                paletteAccentHex = stageCatalog.palettes.firstOrNull { it.id == proj.design.paletteId }?.accent ?: "#38BDF8",
                                 modifier = Modifier
                                     .size(width = 76.dp, height = 58.dp)
                                     .clip(RoundedCornerShape(12.dp))
@@ -1498,6 +1747,7 @@ private fun AllStageSection(
                                     .background(accentCol)
                                     .clickable {
                                         onOpenStageProject(proj.id)
+                                        selectedElementId = proj.design.elements.firstOrNull()?.id
                                         stageViewMode = "editor"
                                     }
                                     .padding(horizontal = 11.dp, vertical = 5.dp)
@@ -1584,7 +1834,7 @@ private fun AllStageSection(
                     .padding(10.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .background(p.accentPrimary.copy(alpha = 0.88f))
-                    .clickable { onJumpToAllTicket() }
+                    .clickable { onUseInAllTicket() }
                     .padding(horizontal = 10.dp, vertical = 5.dp)
             ) {
                 Text("Utiliser → AllTicket", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)

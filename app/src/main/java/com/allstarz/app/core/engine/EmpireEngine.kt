@@ -487,18 +487,44 @@ object EmpireEngine {
             )
             totalWeeklyStreams += weekStreams
             val nextTotal = song.totalStreams + weekStreams
+            val weekSales = max(1L, weekStreams / 140L)
+            val weekRev = max(1L, (weekStreams * STREAM_RATE_EURO * ownerPct * bon.revMult).roundToLong())
+            val nextStreamHist = (song.streamHistory + weekStreams).takeLast(24)
+            val nextSalesHist = (song.salesHistory + weekSales).takeLast(24)
             song.copy(
                 weeklyStreams = weekStreams,
                 totalStreams = nextTotal,
                 bestWeekStreams = max(song.bestWeekStreams, weekStreams),
+                digitalSales = song.digitalSales + weekSales,
+                revenueEarned = song.revenueEarned + weekRev,
+                streamHistory = nextStreamHist,
+                salesHistory = nextSalesHist,
                 lifecyclePhase = lifecycle,
                 certification = getCertificationLevel(nextTotal)
+            )
+        }
+
+        val updatedProjects = state.projects.map { proj ->
+            if (!proj.released) return@map proj
+            val projTracks = updatedSongs.filter { it.id in proj.trackIds }
+            if (projTracks.isEmpty()) return@map proj
+            val pWeekStreams = projTracks.sumOf { it.weeklyStreams }
+            val pWeekSales = max(1L, pWeekStreams / 120L)
+            val pWeekRev = max(1L, (pWeekStreams * STREAM_RATE_EURO * ownerPct * bon.revMult).roundToLong())
+            proj.copy(
+                weeklyStreams = pWeekStreams,
+                totalStreams = max(proj.totalStreams + pWeekStreams, projTracks.sumOf { it.totalStreams }),
+                salesCount = proj.salesCount + pWeekSales,
+                revenueEarned = proj.revenueEarned + pWeekRev,
+                streamHistory = (proj.streamHistory + pWeekStreams).takeLast(24),
+                salesHistory = (proj.salesHistory + pWeekSales).takeLast(24)
             )
         }
 
         val rawRoyalty = (totalWeeklyStreams * STREAM_RATE_EURO * ownerPct * bon.revMult).roundToLong()
         var next = state.copy(
             songs = updatedSongs,
+            projects = updatedProjects,
             artist = state.artist.copy(
                 totalStreams = state.artist.totalStreams + totalWeeklyStreams,
                 monthlyListeners = max(state.artist.monthlyListeners, (totalWeeklyStreams * 0.62).roundToLong())

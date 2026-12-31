@@ -362,6 +362,7 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
             )
         )
         next = SocialUniverseEngine.ensurePopulated(next, _catalogs.value)
+        next = StudioEngine.ensureIncomingCollabSeeded(next)
         next = IndustryBus.emit(next, "career.started", "CoreEngine", "start_$pid", "$cleanName (${origin.name})").first
         commitGame(next, "Carrière lancée avec ${Lot1Catalog.formatCurrencyEuro(origin.startingCash)} !")
     }
@@ -537,6 +538,7 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
                     inspiration = (cur.artist.inspiration + iGain).coerceAtMost(100)
                 )
             )
+            cur = StudioEngine.processScheduledReleases(cur)
 
             // Simulate weekly engine ticks for every crossed week
             val weeksToTick = (newWeek - prevWeek).coerceAtLeast(0)
@@ -661,7 +663,11 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
         isCollab: Boolean,
         featuringName: String,
         coverColorHex: String,
-        releaseNow: Boolean
+        releaseNow: Boolean,
+        coverUri: String = "",
+        isDissTrack: Boolean = false,
+        lyrics: String = "",
+        saveAsWritten: Boolean = true
     ) {
         val res = StudioEngine.createSingle(
             state = _gameState.value,
@@ -674,9 +680,13 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
             isCollab = isCollab,
             featuringName = featuringName,
             coverColorHex = coverColorHex,
-            releaseImmediately = releaseNow
+            releaseImmediately = releaseNow && !saveAsWritten,
+            coverUri = coverUri,
+            isDissTrack = isDissTrack,
+            lyrics = lyrics,
+            saveAsWritten = saveAsWritten
         )
-        val nextState = if (releaseNow) {
+        val nextState = if (releaseNow && !saveAsWritten) {
             SocialUniverseEngine.appendAutoPressArticle(
                 state = res.state,
                 title = "${res.state.artist.stageName} dévoile son nouveau single « ${title.ifBlank { "Inédit" }} »",
@@ -690,9 +700,45 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
         commitGame(nextState, res.message)
     }
 
-    fun studioCreateAlbum(title: String, trackIds: List<String>, coverColorHex: String, releaseNow: Boolean) {
-        val res = StudioEngine.createAlbum(_gameState.value, title, trackIds, coverColorHex, releaseNow)
-        val nextState = if (releaseNow && res.state.projects.size > _gameState.value.projects.size) {
+    fun studioRecordWrittenSingle(songId: String) {
+        val res = StudioEngine.recordWrittenSingle(_gameState.value, songId)
+        commitGame(res.state, res.message)
+    }
+
+    fun studioToggleReserveForAlbum(songId: String) {
+        val res = StudioEngine.toggleReserveForAlbum(_gameState.value, songId)
+        commitGame(res.state, res.message)
+    }
+
+    fun studioCreateAlbum(
+        title: String,
+        trackIds: List<String>,
+        coverColorHex: String,
+        releaseNow: Boolean,
+        format: String = "album",
+        concept: String = "",
+        coverUri: String = "",
+        scheduledDay: Int = -1,
+        platforms: List<String> = listOf("alltify", "allmusic", "allcloud", "allradio", "alltub"),
+        promoMethod: String = "",
+        parentAlbumId: String = ""
+    ) {
+        val res = StudioEngine.createAlbum(
+            state = _gameState.value,
+            title = title,
+            trackIds = trackIds,
+            coverColorHex = coverColorHex,
+            releaseNow = releaseNow,
+            format = format,
+            concept = concept,
+            coverUri = coverUri,
+            scheduledDay = scheduledDay,
+            platforms = platforms,
+            promoMethod = promoMethod,
+            parentAlbumId = parentAlbumId
+        )
+        val publishImmediate = releaseNow && scheduledDay <= _gameState.value.artist.dayOffset
+        val nextState = if (publishImmediate && res.state.projects.size > _gameState.value.projects.size) {
             SocialUniverseEngine.appendAutoPressArticle(
                 state = res.state,
                 title = "Sortie événement : « ${title.ifBlank { "Nouvel Album" }} » de ${res.state.artist.stageName}",
@@ -706,17 +752,24 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
         commitGame(nextState, res.message)
     }
 
-    fun studioReleaseSingle(songId: String) {
+    fun studioReleaseSingle(
+        songId: String,
+        scheduledDay: Int = -1,
+        platforms: List<String> = listOf("alltify", "allmusic", "allcloud")
+    ) {
         val songTitle = _gameState.value.songs.firstOrNull { it.id == songId }?.title ?: "Nouveau titre"
-        val res = StudioEngine.releaseSingle(_gameState.value, songId)
-        val nextState = SocialUniverseEngine.appendAutoPressArticle(
-            state = res.state,
-            title = "${res.state.artist.stageName} publie « $songTitle » en streaming",
-            subtitle = "Le morceau entre officiellement en compétition sur AllCharts.",
-            body = "Longtemps gardé au studio, « $songTitle » est désormais disponible pour les auditeurs sur Alltify et prêt à être pitché sur AllRadio.",
-            category = "Musique",
-            accentHex = "#10B981"
-        )
+        val res = StudioEngine.releaseSingle(_gameState.value, songId, scheduledDay, platforms)
+        val isPublishedNow = res.success && (scheduledDay <= _gameState.value.artist.dayOffset)
+        val nextState = if (isPublishedNow) {
+            SocialUniverseEngine.appendAutoPressArticle(
+                state = res.state,
+                title = "${res.state.artist.stageName} publie « $songTitle » en streaming",
+                subtitle = "Le morceau entre officiellement en compétition sur AllCharts.",
+                body = "Longtemps gardé au studio, « $songTitle » est désormais disponible pour les auditeurs sur Alltify et prêt à être pitché sur AllRadio.",
+                category = "Musique",
+                accentHex = "#10B981"
+            )
+        } else res.state
         commitGame(nextState, res.message)
     }
 
@@ -747,6 +800,63 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
 
     fun studioSelectProducer(producerId: String) {
         val res = StudioEngine.selectProducer(_gameState.value, producerId)
+        commitGame(res.state, res.message)
+    }
+
+    fun studioEnsureCollabsSeeded() {
+        val seeded = StudioEngine.ensureIncomingCollabSeeded(_gameState.value)
+        if (seeded !== _gameState.value) {
+            _gameState.value = seeded
+            syncUiFromGame(seeded)
+            viewModelScope.launch { repository.saveGameState(seeded) }
+        }
+    }
+
+    fun studioSendCollab(
+        artistId: String,
+        trackMode: String,
+        songId: String,
+        futureTitle: String,
+        feeOffer: Long,
+        revenueSplit: Int,
+        rightsSplit: Int,
+        versesCount: Int,
+        conditions: String,
+        conceptNote: String
+    ) {
+        val res = StudioEngine.sendCollabRequest(
+            state = _gameState.value,
+            artistId = artistId,
+            trackMode = trackMode,
+            songId = songId,
+            futureTitle = futureTitle,
+            feeOffer = feeOffer,
+            revenueSplit = revenueSplit,
+            rightsSplit = rightsSplit,
+            versesCount = versesCount,
+            conditions = conditions,
+            conceptNote = conceptNote
+        )
+        commitGame(res.state, res.message)
+    }
+
+    fun studioRespondCollab(reqId: String, accept: Boolean, acceptCounter: Boolean = false) {
+        val res = StudioEngine.respondCollabRequest(_gameState.value, reqId, accept, acceptCounter)
+        commitGame(res.state, res.message)
+    }
+
+    fun studioConfirmCollab(reqId: String) {
+        val res = StudioEngine.confirmCollabRequest(_gameState.value, reqId)
+        commitGame(res.state, res.message)
+    }
+
+    fun studioCounterCollab(reqId: String, fee: Long, revSplit: Int, rightsSplit: Int, verses: Int) {
+        val res = StudioEngine.counterCollabRequest(_gameState.value, reqId, fee, revSplit, rightsSplit, verses)
+        commitGame(res.state, res.message)
+    }
+
+    fun studioCancelCollab(reqId: String) {
+        val res = StudioEngine.cancelCollabRequest(_gameState.value, reqId)
         commitGame(res.state, res.message)
     }
 

@@ -101,7 +101,14 @@ data class SongRecord(
     val viralScore: Int = 0,
     val inVault: Boolean = false,
     val writingStepsDone: Int = 8,
-    val coverUri: String = ""
+    val coverUri: String = "",
+    val isDissTrack: Boolean = false,
+    val reservedForAlbum: Boolean = false,
+    val scheduledDay: Int = -1,
+    val lyrics: String = "",
+    val revenueEarned: Long = 0L,
+    val streamHistory: List<Long> = emptyList(),
+    val salesHistory: List<Long> = emptyList()
 )
 
 @Serializable
@@ -119,7 +126,50 @@ data class ProjectRecord(
     val totalStreams: Long = 0L,
     val weeklyStreams: Long = 0L,
     val isDeluxe: Boolean = false,
-    val bonusTrackIds: List<String> = emptyList()
+    val bonusTrackIds: List<String> = emptyList(),
+    val coverUri: String = "",
+    val concept: String = "",
+    val scheduledDay: Int = -1,
+    val platforms: List<String> = listOf("alltify", "allmusic", "allcloud", "allradio", "alltub"),
+    val parentAlbumId: String = "",
+    val salesCount: Long = 0L,
+    val revenueEarned: Long = 0L,
+    val streamHistory: List<Long> = emptyList(),
+    val salesHistory: List<Long> = emptyList()
+)
+
+@Serializable
+data class CollabHistoryItem(
+    val actor: String,
+    val label: String
+)
+
+@Serializable
+data class CollabRequestRecord(
+    val id: String,
+    val artistId: String,
+    val artistName: String,
+    val artistHandle: String,
+    val artistGenre: String,
+    val artistPopularity: Int = 50,
+    val direction: String = "outgoing", // "incoming" | "outgoing"
+    val status: String = "sent", // "incoming_pending" | "sent" | "countered" | "accepted_pending_confirm" | "confirmed" | "refused" | "cancelled"
+    val trackMode: String = "future", // "future" | "existing"
+    val songId: String = "",
+    val songTitle: String = "",
+    val feeOffer: Long = 1200L,
+    val revenueSplit: Int = 40,
+    val rightsSplit: Int = 40,
+    val versesCount: Int = 1,
+    val counterFee: Long = 0L,
+    val counterRevenueSplit: Int = 0,
+    val counterRightsSplit: Int = 0,
+    val counterVersesCount: Int = 0,
+    val conditions: String = "Crédit officiel en featuring & validation commune.",
+    val conceptNote: String = "",
+    val lastReason: String = "",
+    val dayOffset: Int = 0,
+    val history: List<CollabHistoryItem> = emptyList()
 )
 
 @Serializable
@@ -918,7 +968,10 @@ data class AllStarzGameState(
     val stageProjects: List<SavedStageProject> = emptyList(),
     val activeStageProjectId: String = "",
     val allCordMessages: List<AllCordMessageRecord> = emptyList(),
-    val allxVerified: Boolean = false
+    val allxVerified: Boolean = false,
+    // Studio 2.1.3 Collaborations
+    val collabRequests: List<CollabRequestRecord> = emptyList(),
+    val artistRelations: Map<String, Int> = emptyMap()
 )
 
 @Serializable

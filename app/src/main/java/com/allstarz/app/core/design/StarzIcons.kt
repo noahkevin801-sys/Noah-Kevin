@@ -833,6 +833,56 @@ fun StarzIcon(
                 }
                 drawPath(back, tint, style = stroke)
             }
+
+            "double_check" -> {
+                val p1 = Path().apply {
+                    moveTo(2.5f * sx, 13f * sy)
+                    lineTo(6.5f * sx, 17f * sy)
+                    lineTo(14.5f * sx, 7.5f * sy)
+                }
+                val p2 = Path().apply {
+                    moveTo(8.5f * sx, 13.5f * sy)
+                    lineTo(12f * sx, 17f * sy)
+                    lineTo(21f * sx, 7.5f * sy)
+                }
+                drawPath(p1, tint, style = stroke)
+                drawPath(p2, tint, style = stroke)
+            }
+
+            "verified" -> {
+                drawCircle(tint, radius = 9.5f * sx, center = pt(12f, 12f))
+                val tick = Path().apply {
+                    moveTo(7.5f * sx, 12.2f * sy)
+                    lineTo(10.6f * sx, 15.3f * sy)
+                    lineTo(16.6f * sx, 8.8f * sy)
+                }
+                drawPath(
+                    tick,
+                    Color.White,
+                    style = Stroke(width = 2.4f * sx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
+            }
+
+            "grid" -> {
+                drawRoundRect(tint, topLeft = pt(3f, 3f), size = Size(18f * sx, 18f * sy), cornerRadius = CornerRadius(2f * sx, 2f * sy), style = stroke)
+                drawLine(tint, pt(9f, 3f), pt(9f, 21f), strokeWidth = stroke.width * 0.85f)
+                drawLine(tint, pt(15f, 3f), pt(15f, 21f), strokeWidth = stroke.width * 0.85f)
+                drawLine(tint, pt(3f, 9f), pt(21f, 9f), strokeWidth = stroke.width * 0.85f)
+                drawLine(tint, pt(3f, 15f), pt(21f, 15f), strokeWidth = stroke.width * 0.85f)
+            }
+
+            "more_horiz" -> {
+                drawCircle(tint, radius = 1.6f * sx, center = pt(5.5f, 12f))
+                drawCircle(tint, radius = 1.6f * sx, center = pt(12f, 12f))
+                drawCircle(tint, radius = 1.6f * sx, center = pt(18.5f, 12f))
+            }
+
+            "hash" -> {
+                drawLine(tint, pt(4f, 9f), pt(20f, 9f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(4f, 15f), pt(20f, 15f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(10f, 3f), pt(8f, 21f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, pt(16f, 3f), pt(14f, 21f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
         }
     }
 }

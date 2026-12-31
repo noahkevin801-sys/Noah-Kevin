@@ -5,21 +5,29 @@ import android.graphics.Color as AndroidColor
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
+import android.util.Log
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.viewinterop.AndroidView
 import com.allstarz.app.core.data.StageCatalogBundle
 import com.allstarz.app.core.model.GraphicsSettingsState
 import com.allstarz.app.core.model.StageDesignState
-import com.allstarz.app.core.model.StageElementInstance
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
+import java.util.concurrent.atomic.AtomicReference
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.PI
@@ -30,24 +38,37 @@ import kotlin.math.sin
 
 /**
  * 100% Native OpenGL ES 3.0 3D Engine for ALL STAGE.
- * - Real-time procedural 3D geometry for ALL 54 catalog elements
+ * - Real-time procedural 3D geometry for ALL 54 catalog elements using GPU VBOs & explicit attribute locations
  * - Dynamic directional + ambient + rim/neon emissive lighting & fog
  * - Volumetric additive spotlight beams & animated LED pulsing
  * - Full tactile orbital camera (drag 360°, pinch zoom, tap to select)
  * - 6 preset camera views: Pano, Face, Arrière, Côté, Dessus, Immersif
+ * - Native Compose Canvas 3D isometric miniature preview for Projets récents
  */
 enum class StageCameraPreset(val label: String, val yaw: Float, val pitch: Float, val distance: Float, val targetY: Float) {
-    PANO("Pano", 32f, 22f, 28f, 2.2f),
-    FACE("Face", 0f, 12f, 24f, 2.5f),
+    PANO("Pano", 32f, 24f, 27f, 2.2f),
+    FACE("Face", 0f, 14f, 24f, 2.5f),
     BACK("Arrière", 180f, 18f, 24f, 2.6f),
-    SIDE("Côté", 90f, 15f, 23f, 2.3f),
+    SIDE("Côté", 90f, 16f, 23f, 2.3f),
     TOP("Dessus", 0f, 82f, 30f, 0.5f),
-    IMMERSIVE("Immersif", 14f, 6f, 11f, 2.2f)
+    IMMERSIVE("Immersif", 14f, 8f, 12f, 2.2f)
 }
 
 internal data class MeshData(
     val vertexBuffer: FloatBuffer, // interleaved: x, y, z, nx, ny, nz
     val vertexCount: Int
+)
+
+private data class GpuMesh(
+    val vboId: Int,
+    val vertexCount: Int
+)
+
+internal data class StageRenderSnapshot(
+    val design: StageDesignState = StageDesignState(),
+    val catalog: StageCatalogBundle = StageCatalogBundle(),
+    val selectedId: String? = null,
+    val graphics: GraphicsSettingsState = GraphicsSettingsState()
 )
 
 internal class StageMeshBuilder {
@@ -134,13 +155,9 @@ internal class StageMeshBuilder {
             val ox1 = cx + c1 * outerR; val oz1 = cz + s1 * outerR
             val ix0 = cx + c0 * innerR; val iz0 = cz + s0 * innerR
             val ix1 = cx + c1 * innerR; val iz1 = cz + s1 * innerR
-            // Outer
             pushQuad(ox0, y0, oz0, ox1, y0, oz1, ox1, y1, oz1, ox0, y1, oz0)
-            // Inner
             pushQuad(ix1, y0, iz1, ix0, y0, iz0, ix0, y1, iz0, ix1, y1, iz1)
-            // Top
             pushQuad(ix0, y1, iz0, ox0, y1, oz0, ox1, y1, oz1, ix1, y1, iz1)
-            // Bottom
             pushQuad(ox0, y0, oz0, ix0, y0, iz0, ix1, y0, iz1, ox1, y0, oz1)
         }
     }
@@ -171,10 +188,8 @@ internal class StageMeshBuilder {
         val legH = height * 0.55f
         val archR = halfSpan - thick / 2f
         val segs = 14
-        // Left & right legs
         addBox(cx - halfSpan + thick / 2f, cy - height / 2f + legH / 2f, cz, thick, legH, depth)
         addBox(cx + halfSpan - thick / 2f, cy - height / 2f + legH / 2f, cz, thick, legH, depth)
-        // Curved top segments
         val baseY = cy - height / 2f + legH
         val archH = height - legH
         for (i in 0 until segs) {
@@ -200,28 +215,20 @@ internal class StageMeshBuilder {
             val x0 = t0 * w; val z0 = (1f - 4f * t0 * t0) * curveDepth * -0.65f + curveDepth * 0.2f
             val x1 = t1 * w; val z1 = (1f - 4f * t1 * t1) * curveDepth * -0.65f + curveDepth * 0.2f
             val th = 0.24f
-            // Front
             pushQuad(x0, -halfH, z0, x1, -halfH, z1, x1, halfH, z1, x0, halfH, z0)
-            // Back
             pushQuad(x1, -halfH, z1 - th, x0, -halfH, z0 - th, x0, halfH, z0 - th, x1, halfH, z1 - th)
-            // Top
             pushQuad(x0, halfH, z0, x1, halfH, z1, x1, halfH, z1 - th, x0, halfH, z0 - th)
         }
-        // Subtle support feet
         addBox(-arc * 0.55f, -halfH - 0.15f, -0.1f, 0.35f, 0.3f, 0.5f)
         addBox(arc * 0.55f, -halfH - 0.15f, -0.1f, 0.35f, 0.3f, 0.5f)
     }
 
     fun addRamp(w: Float, h: Float, d: Float) {
         val hw = w / 2f; val hh = h / 2f; val hd = d / 2f
-        // Slope from front bottom (-hh, +hd) to back top (+hh, -hd)
         pushQuad(-hw, -hh, hd, hw, -hh, hd, hw, hh, -hd, -hw, hh, -hd)
-        // Back
         pushQuad(hw, -hh, -hd, -hw, -hh, -hd, -hw, hh, -hd, hw, hh, -hd)
-        // Left & right triangles
         pushTri(-hw, -hh, hd, -hw, hh, -hd, -hw, -hh, -hd)
         pushTri(hw, -hh, hd, hw, -hh, -hd, hw, hh, -hd)
-        // Bottom
         pushQuad(-hw, -hh, -hd, hw, -hh, -hd, hw, -hh, hd, -hw, -hh, hd)
     }
 
@@ -249,13 +256,10 @@ internal class StageMeshBuilder {
 
     fun addTrussFrame(w: Float, h: Float, d: Float) {
         val col = (d * 0.72f).coerceIn(0.45f, 1.0f)
-        // Left & right towers
         addBox(-w / 2f + col / 2f, 0f, 0f, col, h, col)
         addBox(w / 2f - col / 2f, 0f, 0f, col, h, col)
-        // Top double-rail beam
         addBox(0f, h / 2f - col * 0.4f, 0f, w, col * 0.75f, col)
         addBox(0f, h / 2f - col * 1.35f, 0f, w - col * 1.4f, col * 0.28f, col * 0.65f)
-        // Cross struts along top span
         val struts = 7
         for (i in 1 until struts) {
             val sx = -w / 2f + (w / struts) * i
@@ -291,7 +295,7 @@ internal class StageMeshBuilder {
 }
 
 /**
- * Maps every one of the 54 catalog shapes to a faithful procedural 3D mesh.
+ * Maps every one of the 54 catalog shapes to a faithful procedural 3D mesh centered around (0,0,0).
  */
 internal object StageGeometryCache {
     private val cache = HashMap<String, MeshData>()
@@ -299,94 +303,96 @@ internal object StageGeometryCache {
     fun clear() = cache.clear()
 
     fun getMesh(shape: String, w: Float, h: Float, d: Float): MeshData {
-        val key = "${shape}_${(w * 10).toInt()}_${(h * 10).toInt()}_${(d * 10).toInt()}"
+        val sw = w.coerceAtLeast(0.25f)
+        val sh = h.coerceAtLeast(0.2f)
+        val sd = d.coerceAtLeast(0.25f)
+        val key = "${shape}_${(sw * 10).toInt()}_${(sh * 10).toInt()}_${(sd * 10).toInt()}"
         cache[key]?.let { return it }
 
         val b = StageMeshBuilder()
         when (shape) {
             "runway_t" -> {
-                b.addBox(0f, 0f, -d * 0.1f, w * 0.30f, h, d * 0.85f)
-                b.addBox(0f, 0f, d * 0.34f, w, h, d * 0.28f)
+                b.addBox(0f, 0f, -sd * 0.1f, sw * 0.30f, sh, sd * 0.85f)
+                b.addBox(0f, 0f, sd * 0.34f, sw, sh, sd * 0.28f)
             }
             "runway_cross" -> {
-                b.addBox(0f, 0f, 0f, w * 0.28f, h, d)
-                b.addBox(0f, 0f, d * 0.08f, w, h, d * 0.28f)
+                b.addBox(0f, 0f, 0f, sw * 0.28f, sh, sd)
+                b.addBox(0f, 0f, sd * 0.08f, sw, sh, sd * 0.28f)
             }
-            "cylinder" -> b.addCylinder(0f, 0f, 0f, minOf(w, d) / 2f, minOf(w, d) / 2f, h, 22)
-            "polygon" -> b.addCylinder(0f, 0f, 0f, minOf(w, d) / 2f, minOf(w, d) / 2f, h, 8)
+            "cylinder" -> b.addCylinder(0f, 0f, 0f, minOf(sw, sd) / 2f, minOf(sw, sd) / 2f, sh, 22)
+            "polygon" -> b.addCylinder(0f, 0f, 0f, minOf(sw, sd) / 2f, minOf(sw, sd) / 2f, sh, 8)
             "multilevel" -> {
-                b.addBox(0f, -h * 0.26f, 0f, w, h * 0.48f, d)
-                b.addBox(0f, h * 0.12f, -d * 0.14f, w * 0.72f, h * 0.34f, d * 0.62f)
-                b.addBox(0f, h * 0.38f, -d * 0.22f, w * 0.40f, h * 0.24f, d * 0.38f)
+                b.addBox(0f, -sh * 0.26f, 0f, sw, sh * 0.48f, sd)
+                b.addBox(0f, sh * 0.12f, -sd * 0.14f, sw * 0.72f, sh * 0.34f, sd * 0.62f)
+                b.addBox(0f, sh * 0.38f, -sd * 0.22f, sw * 0.40f, sh * 0.24f, sd * 0.38f)
             }
             "ring_stage" -> {
-                val r = minOf(w, d) / 2f
-                b.addRing(0f, 0f, 0f, r, r * 0.56f, h, 26)
-                b.addCylinder(0f, 0f, 0f, r * 0.32f, r * 0.36f, h * 1.15f, 20)
+                val r = minOf(sw, sd) / 2f
+                b.addRing(0f, 0f, 0f, r, r * 0.56f, sh, 26)
+                b.addCylinder(0f, 0f, 0f, r * 0.32f, r * 0.36f, sh * 1.15f, 20)
             }
             "moving_platform" -> {
-                b.addCylinder(0f, -h * 0.15f, 0f, minOf(w, d) * 0.48f, minOf(w, d) * 0.52f, h * 0.6f, 20)
-                b.addCylinder(0f, h * 0.22f, 0f, minOf(w, d) * 0.42f, minOf(w, d) * 0.42f, h * 0.4f, 20)
+                b.addCylinder(0f, -sh * 0.15f, 0f, minOf(sw, sd) * 0.48f, minOf(sw, sd) * 0.52f, sh * 0.6f, 20)
+                b.addCylinder(0f, sh * 0.22f, 0f, minOf(sw, sd) * 0.42f, minOf(sw, sd) * 0.42f, sh * 0.4f, 20)
             }
-            "stairs" -> b.addStairs(w, h, d, 5)
-            "stairs_curved" -> b.addCurvedStairs(w, h, d, 7)
-            "ramp" -> b.addRamp(w, h, d)
-            "truss" -> b.addTrussFrame(w, h, d)
+            "stairs" -> b.addStairs(sw, sh, sd, 5)
+            "stairs_curved" -> b.addCurvedStairs(sw, sh, sd, 7)
+            "ramp" -> b.addRamp(sw, sh, sd)
+            "truss" -> b.addTrussFrame(sw, sh, sd)
             "rig" -> {
-                b.addBox(0f, 0f, -d / 2f + 0.25f, w, h, 0.45f)
-                b.addBox(0f, 0f, d / 2f - 0.25f, w, h, 0.45f)
+                b.addBox(0f, 0f, -sd / 2f + 0.25f, sw, sh, 0.45f)
+                b.addBox(0f, 0f, sd / 2f - 0.25f, sw, sh, 0.45f)
                 for (i in -2..2) {
-                    b.addBox(i * (w / 5f), 0f, 0f, 0.3f, h * 0.7f, d)
+                    b.addBox(i * (sw / 5f), 0f, 0f, 0.3f, sh * 0.7f, sd)
                 }
             }
-            "tower", "light_tower" -> b.addTower(w, h, d)
+            "tower", "light_tower" -> b.addTower(sw, sh, sd)
             "monumental_frame" -> {
-                b.addTower(1.8f, h, d).also {}
-                // Reposition cleanly via explicit monumental columns & beams
-                val mb = StageMeshBuilder()
-                mb.addBox(-w * 0.44f, 0f, 0f, 2.0f, h, d)
-                mb.addBox(w * 0.44f, 0f, 0f, 2.0f, h, d)
-                mb.addBox(0f, h * 0.44f, 0f, w, 1.8f, d * 0.85f)
-                mb.addArch(0f, 0.2f, 0f, w * 0.82f, h * 0.88f, d * 0.6f, 0.9f)
-                return mb.build().also { cache[key] = it }
+                b.addBox(-sw * 0.44f, 0f, 0f, 2.0f, sh, sd)
+                b.addBox(sw * 0.44f, 0f, 0f, 2.0f, sh, sd)
+                b.addBox(0f, sh * 0.44f, 0f, sw, 1.8f, sd * 0.85f)
+                b.addArch(0f, 0.2f, 0f, sw * 0.82f, sh * 0.88f, sd * 0.6f, 0.9f)
             }
-            "screen", "screen_transparent", "panel_custom", "backdrop", "drape" -> b.addBox(0f, 0f, 0f, w, h, d.coerceAtLeast(0.28f))
-            "screen_curved" -> b.addCurvedScreen(w, h, d)
-            "screen_circle" -> b.addVerticalRing(0f, 0f, 0f, minOf(w, h) / 2f, minOf(w, h) * 0.42f, d.coerceAtLeast(0.35f), 24)
-            "screen_ring" -> b.addRing(0f, 0f, 0f, minOf(w, d) / 2f, minOf(w, d) / 2f - 0.55f, h, 26)
-            "screen_floor" -> b.addBox(0f, 0f, 0f, w, h.coerceAtLeast(0.2f), d)
+            "screen", "screen_transparent", "panel_custom", "backdrop", "drape" ->
+                b.addBox(0f, 0f, 0f, sw, sh, sd.coerceAtLeast(0.28f))
+            "screen_curved" -> b.addCurvedScreen(sw, sh, sd)
+            "screen_circle" ->
+                b.addVerticalRing(0f, 0f, 0f, minOf(sw, sh) / 2f, minOf(sw, sh) * 0.42f, sd.coerceAtLeast(0.35f), 24)
+            "screen_ring" ->
+                b.addRing(0f, 0f, 0f, minOf(sw, sd) / 2f, minOf(sw, sd) / 2f - 0.55f, sh, 26)
+            "screen_floor" -> b.addBox(0f, 0f, 0f, sw, sh.coerceAtLeast(0.2f), sd)
             "screen_monumental" -> {
-                b.addCurvedScreen(w, h, d.coerceAtLeast(1.8f), 16)
-                b.addBox(-w * 0.48f, 0f, -0.3f, 1.1f, h * 1.04f, 0.9f)
-                b.addBox(w * 0.48f, 0f, -0.3f, 1.1f, h * 1.04f, 0.9f)
+                b.addCurvedScreen(sw, sh, sd.coerceAtLeast(1.8f), 16)
+                b.addBox(-sw * 0.48f, 0f, -0.3f, 1.1f, sh * 1.04f, 0.9f)
+                b.addBox(sw * 0.48f, 0f, -0.3f, 1.1f, sh * 1.04f, 0.9f)
             }
             "spotlight", "followspot" -> {
-                b.addBox(0f, -h * 0.35f, 0f, w * 0.7f, h * 0.28f, d * 0.7f)
-                b.addCylinder(0f, h * 0.1f, 0f, w * 0.26f, w * 0.36f, h * 0.7f, 12)
+                b.addBox(0f, -sh * 0.35f, 0f, sw * 0.7f, sh * 0.28f, sd * 0.7f)
+                b.addCylinder(0f, sh * 0.1f, 0f, sw * 0.26f, sw * 0.36f, sh * 0.7f, 12)
             }
-            "light_bar", "trim_bar" -> b.addBox(0f, 0f, 0f, w, h.coerceAtLeast(0.25f), d.coerceAtLeast(0.25f))
-            "fx_beam", "volumetric" -> b.addCylinder(0f, h * 0.5f, 0f, w * 0.18f, w * 0.45f, h.coerceAtLeast(0.8f), 12)
+            "light_bar", "trim_bar" ->
+                b.addBox(0f, 0f, 0f, sw, sh.coerceAtLeast(0.25f), sd.coerceAtLeast(0.25f))
+            "fx_beam", "volumetric" ->
+                b.addCylinder(0f, 0f, 0f, sw * 0.22f, sw * 0.48f, sh.coerceAtLeast(0.85f), 14)
             "fog" -> {
-                b.addBox(0f, -h * 0.15f, 0f, w, h * 0.7f, d)
-                b.addCylinder(0f, h * 0.32f, 0f, w * 0.22f, w * 0.3f, h * 0.28f, 10)
+                b.addBox(0f, -sh * 0.15f, 0f, sw, sh * 0.7f, sd)
+                b.addCylinder(0f, sh * 0.32f, 0f, sw * 0.22f, sw * 0.3f, sh * 0.28f, 10)
             }
-            "arch" -> b.addArch(0f, 0f, 0f, w, h, d, 0.72f)
+            "arch" -> b.addArch(0f, 0f, 0f, sw, sh, sd, 0.72f)
             "speaker" -> {
                 for (i in -2..2) {
-                    b.addBox(0f, i * (h / 5.2f), (2 - abs(i)) * 0.08f, w, h / 5.6f, d * 0.88f)
+                    b.addBox(0f, i * (sh / 5.2f), (2 - abs(i)) * 0.08f, sw, sh / 5.6f, sd * 0.88f)
                 }
             }
-            "monolith" -> {
-                b.addCylinder(0f, 0f, 0f, w * 0.36f, w * 0.56f, h, 4)
-            }
-            "geo_cube" -> b.addBox(0f, 0f, 0f, w, h, d)
-            "prism" -> b.addCylinder(0f, 0f, 0f, 0.05f, minOf(w, d) * 0.55f, h, 6)
-            "sculpture_ring" -> b.addVerticalRing(0f, 0f, 0f, minOf(w, h) / 2f, 0.55f, d.coerceAtLeast(0.55f), 26)
+            "monolith" -> b.addCylinder(0f, 0f, 0f, sw * 0.36f, sw * 0.56f, sh, 4)
+            "geo_cube" -> b.addBox(0f, 0f, 0f, sw, sh, sd)
+            "prism" -> b.addCylinder(0f, 0f, 0f, 0.05f, minOf(sw, sd) * 0.55f, sh, 6)
+            "sculpture_ring" -> b.addVerticalRing(0f, 0f, 0f, minOf(sw, sh) / 2f, 0.55f, sd.coerceAtLeast(0.55f), 26)
             "sculpture_knot" -> {
-                b.addVerticalRing(0f, 0f, 0f, minOf(w, h) * 0.36f, 0.42f, 0.45f, 20)
-                b.addRing(0f, 0f, 0f, minOf(w, d) * 0.55f, minOf(w, d) * 0.34f, 0.45f, 20)
+                b.addVerticalRing(0f, 0f, 0f, minOf(sw, sh) * 0.36f, 0.42f, 0.45f, 20)
+                b.addRing(0f, 0f, 0f, minOf(sw, sd) * 0.55f, minOf(sw, sd) * 0.34f, 0.45f, 20)
             }
-            else -> b.addBox(0f, 0f, 0f, w, h, d)
+            else -> b.addBox(0f, 0f, 0f, sw, sh, sd)
         }
         return b.build().also { cache[key] = it }
     }
@@ -406,22 +412,41 @@ internal fun compileShaderProgram(vertexSrc: String, fragmentSrc: String): Int {
         val sh = GLES30.glCreateShader(type)
         GLES30.glShaderSource(sh, src)
         GLES30.glCompileShader(sh)
+        val status = IntArray(1)
+        GLES30.glGetShaderiv(sh, GLES30.GL_COMPILE_STATUS, status, 0)
+        if (status[0] == 0) {
+            Log.e("AllStage3D", "Shader compile error: ${GLES30.glGetShaderInfoLog(sh)}")
+            GLES30.glDeleteShader(sh)
+            return 0
+        }
         return sh
     }
     val vs = compile(GLES30.GL_VERTEX_SHADER, vertexSrc)
     val fs = compile(GLES30.GL_FRAGMENT_SHADER, fragmentSrc)
+    if (vs == 0 || fs == 0) return 0
     val prog = GLES30.glCreateProgram()
     GLES30.glAttachShader(prog, vs)
     GLES30.glAttachShader(prog, fs)
     GLES30.glLinkProgram(prog)
+    val linkStatus = IntArray(1)
+    GLES30.glGetProgramiv(prog, GLES30.GL_LINK_STATUS, linkStatus, 0)
+    if (linkStatus[0] == 0) {
+        Log.e("AllStage3D", "Program link error: ${GLES30.glGetProgramInfoLog(prog)}")
+        GLES30.glDeleteProgram(prog)
+        GLES30.glDeleteShader(vs)
+        GLES30.glDeleteShader(fs)
+        return 0
+    }
+    GLES30.glDeleteShader(vs)
+    GLES30.glDeleteShader(fs)
     return prog
 }
 
 private val STAGE_VERT_SHADER = """#version 300 es
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aNormal;
 uniform mat4 uMVP;
 uniform mat4 uModel;
-in vec3 aPos;
-in vec3 aNormal;
 out vec3 vNormal;
 out vec3 vWorldPos;
 void main() {
@@ -457,26 +482,27 @@ void main() {
 
     float diff1 = max(dot(N, L1), 0.0);
     float diff2 = max(dot(N, L2), 0.0);
+    float topBoost = max(N.y, 0.0) * 0.22;
     float shininess = mix(14.0, 64.0, uMetalness);
-    float spec = pow(max(dot(N, H1), 0.0), shininess) * mix(0.18, 0.95, uMetalness);
-    float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0) * 0.35;
+    float spec = pow(max(dot(N, H1), 0.0), shininess) * mix(0.22, 1.0, uMetalness);
+    float rim = pow(1.0 - max(dot(N, V), 0.0), 2.8) * 0.42;
 
-    vec3 ambient = uColor * 0.28;
-    vec3 diffuse = uColor * (uKeyColor * diff1 * 0.85 + uAccentColor * diff2 * 0.42);
+    vec3 ambient = uColor * 0.42 + vec3(0.03, 0.04, 0.07) * (1.0 - clamp(uEmissive, 0.0, 1.0));
+    vec3 diffuse = uColor * (uKeyColor * (diff1 * 0.88 + topBoost) + uAccentColor * diff2 * 0.44);
     vec3 specular = mix(uKeyColor, uColor, uMetalness * 0.5) * spec;
     vec3 emissive = uColor * uEmissive * (0.85 + 0.28 * uPulse);
     vec3 col = ambient + diffuse + specular + emissive + uAccentColor * rim + vec3(uHighlight * 0.35);
 
     float dist = length(uEyePos - vWorldPos);
-    float fogFactor = clamp(1.0 - exp(-uFogDensity * dist * dist * 0.06), 0.0, 0.88);
+    float fogFactor = clamp(1.0 - exp(-uFogDensity * dist * dist * 0.035), 0.0, 0.78);
     col = mix(col, uFogColor, fogFactor);
     fragColor = vec4(col, uAlpha);
 }
 """.trimIndent()
 
 private val LINE_VERT_SHADER = """#version 300 es
+layout(location = 0) in vec3 aPos;
 uniform mat4 uMVP;
-in vec3 aPos;
 void main() {
     gl_Position = uMVP * vec4(aPos, 1.0);
 }
@@ -495,14 +521,11 @@ class AllStage3dRenderer(
     private val context: Context,
     private val onTapSelect: (String?) -> Unit
 ) : GLSurfaceView.Renderer {
-    @Volatile var design: StageDesignState = StageDesignState()
-    @Volatile var catalog: StageCatalogBundle = StageCatalogBundle()
-    @Volatile var selectedId: String? = null
-    @Volatile var graphics: GraphicsSettingsState = GraphicsSettingsState()
+    internal val snapshotRef = AtomicReference(StageRenderSnapshot())
 
     @Volatile var yawDeg: Float = 32f
-    @Volatile var pitchDeg: Float = 22f
-    @Volatile var distance: Float = 28f
+    @Volatile var pitchDeg: Float = 24f
+    @Volatile var distance: Float = 27f
     @Volatile var targetY: Float = 2.2f
 
     private var surfaceW = 1
@@ -510,18 +533,48 @@ class AllStage3dRenderer(
     private var prog = 0
     private var lineProg = 0
 
+    // Cached uniform locations for STAGE shader
+    private var uMVP = -1
+    private var uModel = -1
+    private var uColor = -1
+    private var uKeyColor = -1
+    private var uAccentColor = -1
+    private var uFogColor = -1
+    private var uEyePos = -1
+    private var uEmissive = -1
+    private var uMetalness = -1
+    private var uAlpha = -1
+    private var uPulse = -1
+    private var uHighlight = -1
+    private var uFogDensity = -1
+
+    // Cached uniform locations for LINE shader
+    private var lMvp = -1
+    private var lCol = -1
+
     private val viewMat = FloatArray(16)
     private val projMat = FloatArray(16)
     private val vpMat = FloatArray(16)
     private val modelMat = FloatArray(16)
     private val mvpMat = FloatArray(16)
 
-    private var gridBuf: FloatBuffer? = null
+    // GL-thread owned VBOs (100% OpenGL ES 3.0 compliant)
+    private val vboCache = HashMap<String, GpuMesh>()
+    private var gridVboId = 0
     private var gridVertCount = 0
-    private var beamMesh: MeshData? = null
-    private var floorMesh: MeshData? = null
+    private var beamGpuMesh: GpuMesh? = null
+    private var floorGpuMesh: GpuMesh? = null
 
     private var startNs = System.nanoTime()
+
+    fun updateSnapshot(
+        design: StageDesignState,
+        catalog: StageCatalogBundle,
+        selectedId: String?,
+        graphics: GraphicsSettingsState
+    ) {
+        snapshotRef.set(StageRenderSnapshot(design, catalog, selectedId, graphics))
+    }
 
     fun applyPreset(preset: StageCameraPreset) {
         yawDeg = preset.yaw
@@ -531,7 +584,7 @@ class AllStage3dRenderer(
     }
 
     fun pickElementAt(screenX: Float, screenY: Float) {
-        val elems = design.elements
+        val elems = snapshotRef.get().design.elements
         if (elems.isEmpty()) return
         val tmpIn = FloatArray(4)
         val tmpOut = FloatArray(4)
@@ -560,14 +613,59 @@ class AllStage3dRenderer(
         }
     }
 
+    private fun uploadBufferToVbo(buf: FloatBuffer, floatCount: Int): Int {
+        val ids = IntArray(1)
+        GLES30.glGenBuffers(1, ids, 0)
+        val vbo = ids[0]
+        buf.position(0)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vbo)
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, floatCount * 4, buf, GLES30.GL_STATIC_DRAW)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+        return vbo
+    }
+
+    private fun getGpuMesh(shape: String, w: Float, h: Float, d: Float): GpuMesh {
+        val sw = w.coerceAtLeast(0.25f)
+        val sh = h.coerceAtLeast(0.2f)
+        val sd = d.coerceAtLeast(0.25f)
+        val key = "${shape}_${(sw * 10).toInt()}_${(sh * 10).toInt()}_${(sd * 10).toInt()}"
+        vboCache[key]?.let { return it }
+        val mesh = StageGeometryCache.getMesh(shape, sw, sh, sd)
+        val vboId = uploadBufferToVbo(mesh.vertexBuffer, mesh.vertexCount * 6)
+        return GpuMesh(vboId, mesh.vertexCount).also { vboCache[key] = it }
+    }
+
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+        GLES30.glDepthFunc(GLES30.GL_LEQUAL)
+        GLES30.glDisable(GLES30.GL_CULL_FACE)
         GLES30.glEnable(GLES30.GL_BLEND)
         GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
 
+        vboCache.clear()
         StageGeometryCache.clear()
         prog = compileShaderProgram(STAGE_VERT_SHADER, STAGE_FRAG_SHADER)
         lineProg = compileShaderProgram(LINE_VERT_SHADER, LINE_FRAG_SHADER)
+
+        if (prog != 0) {
+            uMVP = GLES30.glGetUniformLocation(prog, "uMVP")
+            uModel = GLES30.glGetUniformLocation(prog, "uModel")
+            uColor = GLES30.glGetUniformLocation(prog, "uColor")
+            uKeyColor = GLES30.glGetUniformLocation(prog, "uKeyColor")
+            uAccentColor = GLES30.glGetUniformLocation(prog, "uAccentColor")
+            uFogColor = GLES30.glGetUniformLocation(prog, "uFogColor")
+            uEyePos = GLES30.glGetUniformLocation(prog, "uEyePos")
+            uEmissive = GLES30.glGetUniformLocation(prog, "uEmissive")
+            uMetalness = GLES30.glGetUniformLocation(prog, "uMetalness")
+            uAlpha = GLES30.glGetUniformLocation(prog, "uAlpha")
+            uPulse = GLES30.glGetUniformLocation(prog, "uPulse")
+            uHighlight = GLES30.glGetUniformLocation(prog, "uHighlight")
+            uFogDensity = GLES30.glGetUniformLocation(prog, "uFogDensity")
+        }
+        if (lineProg != 0) {
+            lMvp = GLES30.glGetUniformLocation(lineProg, "uMVP")
+            lCol = GLES30.glGetUniformLocation(lineProg, "uLineColor")
+        }
 
         // Floor grid lines (-22..22)
         val lines = ArrayList<Float>()
@@ -579,16 +677,17 @@ class AllStage3dRenderer(
             lines.add(22f); lines.add(0.01f); lines.add(c)
         }
         val arr = FloatArray(lines.size) { lines[it] }
-        gridBuf = ByteBuffer.allocateDirect(arr.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply {
+        val gridBuf = ByteBuffer.allocateDirect(arr.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply {
             put(arr); position(0)
         }
+        gridVboId = uploadBufferToVbo(gridBuf, arr.size)
         gridVertCount = arr.size / 3
 
-        val fb = StageMeshBuilder().apply { addBox(0f, -0.08f, 0f, 52f, 0.14f, 52f) }
-        floorMesh = fb.build()
+        val floorMesh = StageMeshBuilder().apply { addBox(0f, -0.09f, 0f, 52f, 0.14f, 52f) }.build()
+        floorGpuMesh = GpuMesh(uploadBufferToVbo(floorMesh.vertexBuffer, floorMesh.vertexCount * 6), floorMesh.vertexCount)
 
-        val bm = StageMeshBuilder().apply { addCylinder(0f, 0f, 0f, 0.25f, 3.2f, 14f, 14) }
-        beamMesh = bm.build()
+        val beamMesh = StageMeshBuilder().apply { addCylinder(0f, 0f, 0f, 0.25f, 3.2f, 14f, 14) }.build()
+        beamGpuMesh = GpuMesh(uploadBufferToVbo(beamMesh.vertexBuffer, beamMesh.vertexCount * 6), beamMesh.vertexCount)
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
@@ -596,10 +695,16 @@ class AllStage3dRenderer(
         surfaceH = height.coerceAtLeast(1)
         GLES30.glViewport(0, 0, surfaceW, surfaceH)
         val ratio = surfaceW.toFloat() / surfaceH.toFloat()
-        Matrix.perspectiveM(projMat, 0, 46f, ratio, 0.5f, 120f)
+        Matrix.perspectiveM(projMat, 0, 46f, ratio, 0.5f, 140f)
     }
 
     override fun onDrawFrame(gl: GL10?) {
+        val snap = snapshotRef.get()
+        val design = snap.design
+        val catalog = snap.catalog
+        val graphics = snap.graphics
+        val curSel = snap.selectedId
+
         val tSec = ((System.nanoTime() - startNs) / 1_000_000_000.0).toFloat()
         val animOn = graphics.advancedAnimations
         val pulse = if (animOn) (sin(tSec * 2.6f) * 0.5f + 0.5f) else 0.5f
@@ -627,41 +732,26 @@ class AllStage3dRenderer(
         Matrix.setLookAtM(viewMat, 0, eyeX, eyeY, eyeZ, 0f, targetY, 0f, 0f, 1f, 0f)
         Matrix.multiplyMM(vpMat, 0, projMat, 0, viewMat, 0)
 
-        GLES30.glUseProgram(prog)
-        val aPos = GLES30.glGetAttribLocation(prog, "aPos")
-        val aNorm = GLES30.glGetAttribLocation(prog, "aNormal")
-        val uMVP = GLES30.glGetUniformLocation(prog, "uMVP")
-        val uModel = GLES30.glGetUniformLocation(prog, "uModel")
-        val uColor = GLES30.glGetUniformLocation(prog, "uColor")
-        val uKeyColor = GLES30.glGetUniformLocation(prog, "uKeyColor")
-        val uAccentColor = GLES30.glGetUniformLocation(prog, "uAccentColor")
-        val uFogColor = GLES30.glGetUniformLocation(prog, "uFogColor")
-        val uEyePos = GLES30.glGetUniformLocation(prog, "uEyePos")
-        val uEmissive = GLES30.glGetUniformLocation(prog, "uEmissive")
-        val uMetalness = GLES30.glGetUniformLocation(prog, "uMetalness")
-        val uAlpha = GLES30.glGetUniformLocation(prog, "uAlpha")
-        val uPulse = GLES30.glGetUniformLocation(prog, "uPulse")
-        val uHighlight = GLES30.glGetUniformLocation(prog, "uHighlight")
-        val uFogDensity = GLES30.glGetUniformLocation(prog, "uFogDensity")
-
-        GLES30.glUniform3f(uKeyColor, keyRgb[0], keyRgb[1], keyRgb[2])
-        GLES30.glUniform3f(uAccentColor, accentRgb[0], accentRgb[1], accentRgb[2])
-        GLES30.glUniform3f(uFogColor, bgRgb[0], bgRgb[1], bgRgb[2])
-        GLES30.glUniform3f(uEyePos, eyeX, eyeY, eyeZ)
-        GLES30.glUniform1f(uPulse, pulse)
-        GLES30.glUniform1f(uFogDensity, if (graphics.depthEffects) 0.16f else 0.04f)
-
-        GLES30.glEnableVertexAttribArray(aPos)
-        GLES30.glEnableVertexAttribArray(aNorm)
+        // 1. Draw Floor Grid first (or after floor) cleanly with VBO
+        if (prog != 0) {
+            GLES30.glUseProgram(prog)
+            GLES30.glUniform3f(uKeyColor, keyRgb[0], keyRgb[1], keyRgb[2])
+            GLES30.glUniform3f(uAccentColor, accentRgb[0], accentRgb[1], accentRgb[2])
+            GLES30.glUniform3f(uFogColor, bgRgb[0], bgRgb[1], bgRgb[2])
+            GLES30.glUniform3f(uEyePos, eyeX, eyeY, eyeZ)
+            GLES30.glUniform1f(uPulse, pulse)
+            GLES30.glUniform1f(uFogDensity, if (graphics.depthEffects) 0.12f else 0.03f)
+        }
 
         fun drawMesh(
-            mesh: MeshData,
+            mesh: GpuMesh,
             rgb: FloatArray,
             emissive: Float,
             metalness: Float,
             alpha: Float,
             highlight: Float
         ) {
+            if (prog == 0 || mesh.vboId == 0 || mesh.vertexCount <= 0) return
             Matrix.multiplyMM(mvpMat, 0, vpMat, 0, modelMat, 0)
             GLES30.glUniformMatrix4fv(uMVP, 1, false, mvpMat, 0)
             GLES30.glUniformMatrix4fv(uModel, 1, false, modelMat, 0)
@@ -671,58 +761,69 @@ class AllStage3dRenderer(
             GLES30.glUniform1f(uAlpha, alpha)
             GLES30.glUniform1f(uHighlight, highlight)
 
-            mesh.vertexBuffer.position(0)
-            GLES30.glVertexAttribPointer(aPos, 3, GLES30.GL_FLOAT, false, 24, mesh.vertexBuffer)
-            mesh.vertexBuffer.position(3)
-            GLES30.glVertexAttribPointer(aNorm, 3, GLES30.GL_FLOAT, false, 24, mesh.vertexBuffer)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, mesh.vboId)
+            GLES30.glEnableVertexAttribArray(0)
+            GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 24, 0)
+            GLES30.glEnableVertexAttribArray(1)
+            GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, 24, 12)
             GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, mesh.vertexCount)
+            GLES30.glDisableVertexAttribArray(0)
+            GLES30.glDisableVertexAttribArray(1)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
         }
 
         // 1. Arena Floor
-        floorMesh?.let {
+        floorGpuMesh?.let {
             Matrix.setIdentityM(modelMat, 0)
             drawMesh(it, floorRgb, 0.0f, 0.25f, 1.0f, 0f)
         }
 
         // 2. Floor Grid
-        gridBuf?.let { gb ->
+        if (lineProg != 0 && gridVboId != 0 && gridVertCount > 0) {
             GLES30.glUseProgram(lineProg)
-            val lPos = GLES30.glGetAttribLocation(lineProg, "aPos")
-            val lMvp = GLES30.glGetUniformLocation(lineProg, "uMVP")
-            val lCol = GLES30.glGetUniformLocation(lineProg, "uLineColor")
             GLES30.glUniformMatrix4fv(lMvp, 1, false, vpMat, 0)
-            GLES30.glUniform4f(lCol, accentRgb[0], accentRgb[1], accentRgb[2], 0.22f)
-            gb.position(0)
-            GLES30.glEnableVertexAttribArray(lPos)
-            GLES30.glVertexAttribPointer(lPos, 3, GLES30.GL_FLOAT, false, 12, gb)
+            GLES30.glUniform4f(lCol, accentRgb[0], accentRgb[1], accentRgb[2], 0.26f)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, gridVboId)
+            GLES30.glEnableVertexAttribArray(0)
+            GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 12, 0)
             GLES30.glDrawArrays(GLES30.GL_LINES, 0, gridVertCount)
-            GLES30.glDisableVertexAttribArray(lPos)
-            GLES30.glUseProgram(prog)
+            GLES30.glDisableVertexAttribArray(0)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
         }
 
-        // 3. Draw every stage element procedurally
-        val curSel = selectedId
+        // Re-bind stage shader program before drawing all 3D stage elements!
+        if (prog != 0) {
+            GLES30.glUseProgram(prog)
+            GLES30.glUniform3f(uKeyColor, keyRgb[0], keyRgb[1], keyRgb[2])
+            GLES30.glUniform3f(uAccentColor, accentRgb[0], accentRgb[1], accentRgb[2])
+            GLES30.glUniform3f(uFogColor, bgRgb[0], bgRgb[1], bgRgb[2])
+            GLES30.glUniform3f(uEyePos, eyeX, eyeY, eyeZ)
+            GLES30.glUniform1f(uPulse, pulse)
+            GLES30.glUniform1f(uFogDensity, if (graphics.depthEffects) 0.12f else 0.03f)
+        }
+
+        // 3. Draw every stage element procedurally above the grid
         val elems = design.elements
         for (el in elems) {
             val seed = catalog.elements.firstOrNull { it.type == el.type }
             val shape = el.shape.takeIf { it.isNotBlank() && it != "box" } ?: seed?.shape ?: "box"
             val matId = el.material.ifBlank { seed?.material ?: "matte_dark" }
-            val mesh = StageGeometryCache.getMesh(shape, el.w, el.h, el.d)
+            val mesh = getGpuMesh(shape, el.w, el.h, el.d)
             val rgb = parseColorRgb(el.colorHex, 0xFF38BDF8.toInt())
 
             val (emissive, metal, alpha) = when (matId) {
                 "neon_emissive" -> Triple(1.05f, 0.15f, 1.0f)
                 "led_panel" -> Triple(0.68f, 0.22f, 1.0f)
-                "chrome_mirror" -> Triple(0.05f, 0.96f, 1.0f)
-                "gold_luxe" -> Triple(0.08f, 0.90f, 1.0f)
-                "metal_brushed" -> Triple(0.02f, 0.84f, 1.0f)
-                "glass_acrylic" -> Triple(0.18f, 0.30f, 0.56f)
-                else -> Triple(0.0f, 0.12f, 1.0f)
+                "chrome_mirror" -> Triple(0.06f, 0.96f, 1.0f)
+                "gold_luxe" -> Triple(0.10f, 0.90f, 1.0f)
+                "metal_brushed" -> Triple(0.04f, 0.84f, 1.0f)
+                "glass_acrylic" -> Triple(0.20f, 0.30f, 0.62f)
+                else -> Triple(0.02f, 0.16f, 1.0f)
             }
 
             Matrix.setIdentityM(modelMat, 0)
             val rotY = el.rotationDeg + if (shape == "moving_platform" && animOn) tSec * 24f else 0f
-            Matrix.translateM(modelMat, 0, el.x, el.y + el.h / 2f, el.z)
+            Matrix.translateM(modelMat, 0, el.x, el.y + el.h.coerceAtLeast(0.2f) / 2f, el.z)
             Matrix.rotateM(modelMat, 0, rotY, 0f, 1f, 0f)
 
             val isSel = el.id == curSel
@@ -731,7 +832,7 @@ class AllStage3dRenderer(
 
         // 4. Volumetric additive spotlight beams
         if (graphics.depthEffects && graphics.mode != "performance") {
-            beamMesh?.let { bm ->
+            beamGpuMesh?.let { bm ->
                 GLES30.glDepthMask(false)
                 GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE)
                 val beamCount = if (graphics.mode == "advanced") 4 else 2
@@ -750,9 +851,6 @@ class AllStage3dRenderer(
                 GLES30.glDepthMask(true)
             }
         }
-
-        GLES30.glDisableVertexAttribArray(aPos)
-        GLES30.glDisableVertexAttribArray(aNorm)
     }
 }
 
@@ -769,6 +867,7 @@ private class InteractiveStageGLSurfaceView(
     private val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(detector: ScaleGestureDetector): Boolean {
             renderer.distance = (renderer.distance / detector.scaleFactor).coerceIn(7f, 48f)
+            requestRender()
             return true
         }
     })
@@ -796,6 +895,7 @@ private class InteractiveStageGLSurfaceView(
                     renderer.pitchDeg = (renderer.pitchDeg + dy * 0.32f).coerceIn(4f, 86f)
                     prevX = event.x; prevY = event.y
                     if (hypot(event.x - downX, event.y - downY) > 12f) moved = true
+                    requestRender()
                 }
             }
             MotionEvent.ACTION_UP -> {
@@ -823,9 +923,16 @@ fun AllStage3dViewport(
     modifier: Modifier = Modifier
 ) {
     val rendererHolder = remember { arrayOfNulls<AllStage3dRenderer>(1) }
+    val glViewHolder = remember { arrayOfNulls<InteractiveStageGLSurfaceView>(1) }
 
     LaunchedEffect(cameraPreset, presetTrigger) {
         rendererHolder[0]?.applyPreset(cameraPreset)
+        glViewHolder[0]?.requestRender()
+    }
+
+    LaunchedEffect(design, catalog, selectedId, graphics) {
+        rendererHolder[0]?.updateSnapshot(design, catalog, selectedId, graphics)
+        glViewHolder[0]?.requestRender()
     }
 
     AndroidView(
@@ -835,20 +942,92 @@ fun AllStage3dViewport(
                     onSelectElement(hitId)
                 }
             }
-            r.design = design
-            r.catalog = catalog
-            r.selectedId = selectedId
-            r.graphics = graphics
+            r.updateSnapshot(design, catalog, selectedId, graphics)
             r.applyPreset(cameraPreset)
             rendererHolder[0] = r
-            InteractiveStageGLSurfaceView(ctx, r)
+            InteractiveStageGLSurfaceView(ctx, r).also { glViewHolder[0] = it }
         },
         update = { view ->
-            view.renderer.design = design
-            view.renderer.catalog = catalog
-            view.renderer.selectedId = selectedId
-            view.renderer.graphics = graphics
+            view.renderer.updateSnapshot(design, catalog, selectedId, graphics)
+            view.requestRender()
         },
         modifier = modifier.fillMaxSize()
     )
+}
+
+/**
+ * 100% Native Jetpack Compose Canvas 3D Isometric Miniature Preview for AllStage "Projets récents".
+ * Projects each StageElementInstance in true isometric 3D space above a perspective grid.
+ */
+@Composable
+fun StageDesign3dThumbnail(
+    design: StageDesignState,
+    paletteAccentHex: String,
+    modifier: Modifier = Modifier
+) {
+    val accentCol = remember(paletteAccentHex) {
+        val c = runCatching { AndroidColor.parseColor(paletteAccentHex) }.getOrDefault(0xFF38BDF8.toInt())
+        Color(c)
+    }
+
+    Canvas(
+        modifier = modifier.background(
+            Brush.verticalGradient(listOf(Color(0xFF0A1022), Color(0xFF050812)))
+        )
+    ) {
+        val w = size.width
+        val h = size.height
+        val cx = w * 0.5f
+        val cy = h * 0.68f
+        val scale = minOf(w, h) * 0.042f
+
+        fun isoProject(px: Float, py: Float, pz: Float): Offset {
+            val sx = cx + (px - pz) * 0.86f * scale
+            val sy = cy + (px + pz) * 0.42f * scale - py * scale
+            return Offset(sx, sy)
+        }
+
+        // Subtle perspective grid
+        for (i in -3..3) {
+            val g = i * 3.5f
+            drawLine(accentCol.copy(alpha = 0.18f), isoProject(g, 0f, -10.5f), isoProject(g, 0f, 10.5f), strokeWidth = 1f)
+            drawLine(accentCol.copy(alpha = 0.18f), isoProject(-10.5f, 0f, g), isoProject(10.5f, 0f, g), strokeWidth = 1f)
+        }
+
+        val sorted = design.elements.sortedBy { it.x + it.z + it.y * 0.1f }
+        for (el in sorted) {
+            val baseCol = Color(runCatching { AndroidColor.parseColor(el.colorHex) }.getOrDefault(0xFF38BDF8.toInt()))
+            val hw = el.w.coerceIn(0.6f, 18f) * 0.45f
+            val hd = el.d.coerceIn(0.6f, 14f) * 0.45f
+            val eh = el.h.coerceIn(0.35f, 9f)
+            val y0 = el.y
+            val y1 = el.y + eh
+
+            val rad = Math.toRadians(el.rotationDeg.toDouble())
+            val cR = cos(rad).toFloat()
+            val sR = sin(rad).toFloat()
+            fun corner(lx: Float, ly: Float, lz: Float): Offset {
+                val rx = lx * cR - lz * sR
+                val rz = lx * sR + lz * cR
+                return isoProject(el.x + rx, ly, el.z + rz)
+            }
+
+            val t0 = corner(-hw, y1, -hd)
+            val t1 = corner(hw, y1, -hd)
+            val t2 = corner(hw, y1, hd)
+            val t3 = corner(-hw, y1, hd)
+            val b1 = corner(hw, y0, -hd)
+            val b2 = corner(hw, y0, hd)
+            val b3 = corner(-hw, y0, hd)
+
+            val rightFace = Path().apply { moveTo(t1.x, t1.y); lineTo(t2.x, t2.y); lineTo(b2.x, b2.y); lineTo(b1.x, b1.y); close() }
+            val frontFace = Path().apply { moveTo(t3.x, t3.y); lineTo(t2.x, t2.y); lineTo(b2.x, b2.y); lineTo(b3.x, b3.y); close() }
+            val topFace = Path().apply { moveTo(t0.x, t0.y); lineTo(t1.x, t1.y); lineTo(t2.x, t2.y); lineTo(t3.x, t3.y); close() }
+
+            drawPath(rightFace, baseCol.copy(alpha = 0.65f))
+            drawPath(frontFace, baseCol.copy(alpha = 0.82f))
+            drawPath(topFace, baseCol.copy(alpha = 0.96f))
+            drawPath(topFace, Color.White.copy(alpha = 0.28f), style = Stroke(width = 1f))
+        }
+    }
 }

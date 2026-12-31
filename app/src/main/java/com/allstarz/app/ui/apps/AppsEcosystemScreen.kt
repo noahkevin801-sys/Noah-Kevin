@@ -43,10 +43,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.allstarz.app.core.data.LoadedAllStarzCatalogs
+import com.allstarz.app.core.data.WorldCitySeed
+import com.allstarz.app.core.data.WorldVenueSeed
 import com.allstarz.app.core.design.LiquidGlassCard
 import com.allstarz.app.core.design.LocalStarzPalette
 import com.allstarz.app.core.design.StarzIcon
 import com.allstarz.app.core.model.AllStarzGameState
+import com.allstarz.app.core.model.StageDesignState
+import com.allstarz.app.ui.charts.AllChartsScreen
+import com.allstarz.app.ui.charts.AllStageApp
+import com.allstarz.app.ui.charts.AllTicketApp
 import com.allstarz.app.ui.home.CoachingAndMissionsModal
 import com.allstarz.app.ui.lot1.Lot1UiState
 
@@ -104,9 +110,39 @@ fun AppsEcosystemScreen(
     isOnline: Boolean = false,
     pendingSyncCount: Int = 0,
     onImmersiveChange: (Boolean) -> Unit,
-    onNavigateChartsSection: (String) -> Unit = {},
     onNavigateChatMode: (String) -> Unit = {},
     onOpenAvatar3d: () -> Unit = {},
+    onPlayShow: (
+        city: WorldCitySeed,
+        venue: WorldVenueSeed,
+        stdPrice: Int,
+        premPrice: Int,
+        vipPrice: Int,
+        backPrice: Int,
+        openerName: String,
+        openerCost: Long,
+        sponsorName: String,
+        sponsorBonus: Long
+    ) -> Unit = { _, _, _, _, _, _, _, _, _, _ -> },
+    onUpdateStage: (StageDesignState) -> Unit = {},
+    onCreateBlankStage: () -> Unit = {},
+    onCreateTemplateStage: (String) -> Unit = {},
+    onOpenStageProject: (String) -> Unit = {},
+    onRenameStageProject: (projectId: String, newName: String) -> Unit = { _, _ -> },
+    onDuplicateStageProject: (String) -> Unit = {},
+    onToggleFavStageProject: (String) -> Unit = {},
+    onAssociateStageTour: (projectId: String, tourId: String?) -> Unit = { _, _ -> },
+    onDeleteStageProject: (String) -> Unit = {},
+    onSaveTourDraft: (
+        name: String,
+        typeId: String,
+        concept: String,
+        movieTitle: String,
+        hasFilm: Boolean,
+        setlistIds: List<String>,
+        stageTemplateId: String,
+        distanceKm: Double
+    ) -> Unit = { _, _, _, _, _, _, _, _ -> },
     onTrainSkill: (String) -> Unit = {},
     onClaimMission: (String) -> Unit = {},
     onPublishPost: (platform: String, text: String, hashtag: String) -> Unit,
@@ -157,9 +193,6 @@ fun AppsEcosystemScreen(
     val openAppAction: (String) -> Unit = { id ->
         when (id) {
             "alldrama" -> onOpenDramaModal()
-            "allticket_nav" -> onNavigateChartsSection("allticket")
-            "allcharts_nav" -> onNavigateChartsSection("charts")
-            "allstage_nav" -> onNavigateChartsSection("allstage")
             "allwhats" -> onNavigateChatMode("allwhats")
             "allcord" -> onNavigateChatMode("allcord")
             else -> activeAppId = id
@@ -294,7 +327,7 @@ fun AppsEcosystemScreen(
                             .clip(CircleShape)
                             .background(p.glassSubtleBg)
                             .border(1.dp, p.glassBorder, CircleShape)
-                            .clickable { onNavigateChartsSection("allticket") },
+                            .clickable { activeAppId = "allticket_nav" },
                         contentAlignment = Alignment.Center
                     ) {
                         ShortcutPlaneBadge(modifier = Modifier.size(23.dp))
@@ -528,6 +561,35 @@ fun AppsEcosystemScreen(
                 isOnline = isOnline,
                 onBack = { activeAppId = null }
             )
+            "allcharts_nav", "allcharts" -> AllChartsScreen(
+                gameState = gameState,
+                isOnline = isOnline,
+                onBack = { activeAppId = null }
+            )
+            "allticket_nav", "allticket" -> AllTicketApp(
+                gameState = gameState,
+                catalogs = catalogs,
+                isOnline = isOnline,
+                onBack = { activeAppId = null },
+                onPlayShow = onPlayShow,
+                onSaveTourDraft = onSaveTourDraft
+            )
+            "allstage_nav", "allstage" -> AllStageApp(
+                gameState = gameState,
+                catalogs = catalogs,
+                isOnline = isOnline,
+                onBack = { activeAppId = null },
+                onUpdateStage = onUpdateStage,
+                onCreateBlankStage = onCreateBlankStage,
+                onCreateTemplateStage = onCreateTemplateStage,
+                onOpenStageProject = onOpenStageProject,
+                onRenameStageProject = onRenameStageProject,
+                onDuplicateStageProject = onDuplicateStageProject,
+                onToggleFavStageProject = onToggleFavStageProject,
+                onAssociateStageTour = onAssociateStageTour,
+                onDeleteStageProject = onDeleteStageProject,
+                onUseInAllTicket = { activeAppId = "allticket_nav" }
+            )
             "igoogle" -> IGoogleApp(
                 gameState = gameState,
                 catalogs = catalogs,
@@ -535,8 +597,11 @@ fun AppsEcosystemScreen(
                 onBack = { activeAppId = null },
                 onOpenApp = { id -> activeAppId = id },
                 onOpenChartsSection = { sec ->
-                    activeAppId = null
-                    onNavigateChartsSection(sec)
+                    activeAppId = when (sec) {
+                        "allticket" -> "allticket_nav"
+                        "allstage" -> "allstage_nav"
+                        else -> "allcharts_nav"
+                    }
                 }
             )
             "snap" -> SnapStarzApp(

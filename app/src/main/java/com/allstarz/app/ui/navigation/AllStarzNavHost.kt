@@ -20,7 +20,7 @@ import com.allstarz.app.core.design.LiquidGlassBackground
 import com.allstarz.app.core.design.LocalStarzPalette
 import com.allstarz.app.core.engine.DramaEngine
 import com.allstarz.app.ui.apps.AppsEcosystemScreen
-import com.allstarz.app.ui.charts.ChartsAllTicketScreen
+import com.allstarz.app.ui.charts.AllChartsScreen
 import com.allstarz.app.ui.chat.ChatScreen
 import com.allstarz.app.ui.core.AllStarzCoreViewModel
 import com.allstarz.app.ui.home.AccueilScreen
@@ -51,7 +51,6 @@ fun AllStarzRootShell(
 
     var currentRoute by remember { mutableStateOf(AllStarzRoute.ACCUEIL) }
     var lastQuickAppHint by remember { mutableStateOf<String?>(null) }
-    var chartsInitialSection by remember { mutableStateOf("charts") }
     var chatInitialMode by remember { mutableStateOf("allwhats") }
     var settingsInitialSection by remember { mutableStateOf("profil") }
     var showDramaModal by remember { mutableStateOf(false) }
@@ -132,33 +131,31 @@ fun AllStarzRootShell(
 
                         AllStarzRoute.MUSIC -> StudioScreen(
                             gameState = gameState,
+                            catalogs = catalogs,
                             onImmersiveChange = { studioImmersive = it },
                             onCreateSingle = viewModel::studioCreateSingle,
+                            onRecordWrittenSingle = viewModel::studioRecordWrittenSingle,
+                            onToggleReserveForAlbum = viewModel::studioToggleReserveForAlbum,
                             onCreateAlbum = viewModel::studioCreateAlbum,
                             onReleaseSingle = viewModel::studioReleaseSingle,
                             onUpgradeMixMaster = viewModel::studioUpgradeMixMaster,
                             onShootVideo = viewModel::studioShootVideo,
                             onLaunchPromo = viewModel::studioLaunchPromo,
+                            onPitchRadio = viewModel::appPitchRadio,
                             onSelectOrBuyStudio = viewModel::studioSelectOrBuyStudio,
                             onBuyEquipment = viewModel::studioBuyEquipment,
-                            onSelectProducer = viewModel::studioSelectProducer
+                            onSelectProducer = viewModel::studioSelectProducer,
+                            onEnsureCollabsSeeded = viewModel::studioEnsureCollabsSeeded,
+                            onSendCollab = viewModel::studioSendCollab,
+                            onRespondCollab = viewModel::studioRespondCollab,
+                            onConfirmCollab = viewModel::studioConfirmCollab,
+                            onCounterCollab = viewModel::studioCounterCollab,
+                            onCancelCollab = viewModel::studioCancelCollab
                         )
 
-                        AllStarzRoute.CHARTS -> ChartsAllTicketScreen(
+                        AllStarzRoute.CHARTS -> AllChartsScreen(
                             gameState = gameState,
-                            catalogs = catalogs,
-                            initialSection = chartsInitialSection,
-                            onPlayShow = viewModel::tourPlayShow,
-                            onUpdateStage = viewModel::stageUpdateDesign,
-                            onCreateBlankStage = viewModel::stageCreateBlank,
-                            onCreateTemplateStage = viewModel::stageCreateFromTemplate,
-                            onOpenStageProject = viewModel::stageOpenProject,
-                            onRenameStageProject = viewModel::stageRenameProject,
-                            onDuplicateStageProject = viewModel::stageDuplicateProject,
-                            onToggleFavStageProject = viewModel::stageToggleFavoriteProject,
-                            onAssociateStageTour = viewModel::stageAssociateTour,
-                            onDeleteStageProject = viewModel::stageDeleteProject,
-                            onSaveTourDraft = viewModel::tourSaveDraft
+                            isOnline = isOnline
                         )
 
                         AllStarzRoute.APPS -> AppsEcosystemScreen(
@@ -169,12 +166,6 @@ fun AllStarzRootShell(
                             isOnline = isOnline,
                             pendingSyncCount = pendingSyncCount,
                             onImmersiveChange = { appsImmersive = it },
-                            onNavigateChartsSection = { sec ->
-                                appsImmersive = false
-                                lastQuickAppHint = null
-                                chartsInitialSection = sec
-                                currentRoute = AllStarzRoute.CHARTS
-                            },
                             onNavigateChatMode = { mode ->
                                 appsImmersive = false
                                 lastQuickAppHint = null
@@ -187,6 +178,17 @@ fun AllStarzRootShell(
                                 settingsInitialSection = "profil"
                                 currentRoute = AllStarzRoute.SETTINGS
                             },
+                            onPlayShow = viewModel::tourPlayShow,
+                            onUpdateStage = viewModel::stageUpdateDesign,
+                            onCreateBlankStage = viewModel::stageCreateBlank,
+                            onCreateTemplateStage = viewModel::stageCreateFromTemplate,
+                            onOpenStageProject = viewModel::stageOpenProject,
+                            onRenameStageProject = viewModel::stageRenameProject,
+                            onDuplicateStageProject = viewModel::stageDuplicateProject,
+                            onToggleFavStageProject = viewModel::stageToggleFavoriteProject,
+                            onAssociateStageTour = viewModel::stageAssociateTour,
+                            onDeleteStageProject = viewModel::stageDeleteProject,
+                            onSaveTourDraft = viewModel::tourSaveDraft,
                             onTrainSkill = viewModel::trainSkill,
                             onClaimMission = viewModel::claimMission,
                             onPublishPost = viewModel::appPublishPost,
@@ -262,9 +264,6 @@ fun AllStarzRootShell(
                     badges = state.badges,
                     onNavigate = { target ->
                         lastQuickAppHint = null
-                        if (target == AllStarzRoute.CHARTS) {
-                            chartsInitialSection = "charts"
-                        }
                         if (target == AllStarzRoute.CHAT) {
                             chatInitialMode = "allwhats"
                         }
