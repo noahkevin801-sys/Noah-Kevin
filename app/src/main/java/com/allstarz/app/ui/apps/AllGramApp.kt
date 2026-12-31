@@ -733,7 +733,7 @@ fun AllGramApp(
                                     StarzGeneratedAvatar(n.id, n.title, accentHex = "#EC4899", sizeDp = 40.dp)
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(n.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                        Text(n.body, color = Color(0xFFA8A8A8), fontSize = 11.5.sp, maxLines = 2)
+                                        Text(n.message, color = Color(0xFFA8A8A8), fontSize = 11.5.sp, maxLines = 2)
                                     }
                                 }
                             }

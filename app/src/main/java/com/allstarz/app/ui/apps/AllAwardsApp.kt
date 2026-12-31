@@ -65,7 +65,7 @@ fun AllAwardsApp(
     var activeTab by remember { mutableStateOf("nominations") } // trophies | nominations | history
     val ceremonies = catalogs.appsCatalog.awardCeremonies
     val wins = gameState.awardWins.filter { it.won }
-    val daysToGala = ((52 - (gameState.artist.week % 52)).coerceAtLeast(1) * 7)
+    val daysToGala = ((52 - (gameState.artist.weeksActive % 52)).coerceAtLeast(1) * 7)
 
     Column(
         modifier = Modifier

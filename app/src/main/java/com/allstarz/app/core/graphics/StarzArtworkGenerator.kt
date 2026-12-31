@@ -53,7 +53,8 @@ enum class ArtworkKind {
     THUMBNAIL,
     BACKSTAGE,
     PORTRAIT,
-    CHART_BADGE
+    CHART_BADGE,
+    POST_COVER
 }
 
 private class SeededRng(seedKey: String) {
@@ -312,6 +313,34 @@ fun generateArtworkBitmap(
             paint.style = Paint.Style.FILL
             paint.color = argbWithAlpha(0xFFFFFFFF.toInt(), 0.18f)
             canvas.drawCircle(cx, cy, minDim * 0.28f, paint)
+        }
+
+        ArtworkKind.POST_COVER -> {
+            // Editorial magazine diagonals & crisp halftone accent lines
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 2f
+            paint.color = argbWithAlpha(0xFFFFFFFF.toInt(), 0.14f)
+            for (d in -3..5) {
+                val xOff = safeW * (d * 0.18f)
+                canvas.drawLine(xOff, 0f, xOff + safeW * 0.35f, safeH.toFloat(), paint)
+            }
+            paint.style = Paint.Style.FILL
+            paint.color = argbWithAlpha(primary, 0.22f)
+            canvas.drawRoundRect(
+                RectF(safeW * 0.56f, safeH * 0.14f, safeW * 0.92f, safeH * 0.52f),
+                18f,
+                18f,
+                paint
+            )
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 2.5f
+            paint.color = argbWithAlpha(0xFFFFFFFF.toInt(), 0.28f)
+            canvas.drawRoundRect(
+                RectF(safeW * 0.56f, safeH * 0.14f, safeW * 0.92f, safeH * 0.52f),
+                18f,
+                18f,
+                paint
+            )
         }
     }
 

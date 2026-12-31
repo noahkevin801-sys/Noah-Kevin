@@ -119,7 +119,7 @@ fun AllPressApp(
                         }
                     }
                     Text(
-                        text = "Édition S${gameState.artist.week}" + if (isOnline) " • Dépêches Live" else " • Presse Musicale",
+                        text = "Édition S${gameState.artist.weeksActive}" + if (isOnline) " • Dépêches Live" else " • Presse Musicale",
                         color = Color(0xFF9A9AA6),
                         fontSize = 11.sp
                     )

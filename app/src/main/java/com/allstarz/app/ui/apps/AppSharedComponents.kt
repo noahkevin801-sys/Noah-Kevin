@@ -62,11 +62,12 @@ fun StarzAppChrome(
     activeTabId: String = "",
     onSelectTab: (String) -> Unit = {},
     headerAction: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
     val p = LocalStarzPalette.current
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .background(p.bgPage)
             .statusBarsPadding()
