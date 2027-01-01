@@ -437,7 +437,7 @@ fun AllFeatApp(
                             val isPending = req.status == "incoming_pending"
                             LiquidGlassCard(
                                 cornerRadius = 22.dp,
-                                priority = isPending,
+                                highlighted = isPending,
                                 contentPadding = PaddingValues(14.dp)
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -543,7 +543,7 @@ fun AllFeatApp(
                         actionable.forEach { req ->
                             LiquidGlassCard(
                                 cornerRadius = 22.dp,
-                                priority = req.status in setOf("accepted_pending_confirm", "countered"),
+                                highlighted = req.status in setOf("accepted_pending_confirm", "countered"),
                                 contentPadding = PaddingValues(14.dp)
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

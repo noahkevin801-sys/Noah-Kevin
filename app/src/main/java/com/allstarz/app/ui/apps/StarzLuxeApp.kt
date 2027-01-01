@@ -106,7 +106,7 @@ fun StarzLuxeApp(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Lifestyle Status Summary Card
-            LiquidGlassCard(cornerRadius = 22.dp, priority = true, contentPadding = PaddingValues(15.dp)) {
+            LiquidGlassCard(cornerRadius = 22.dp, highlighted = true, contentPadding = PaddingValues(15.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -181,7 +181,7 @@ fun StarzLuxeApp(
                         val isPrimary = owned.id == gameState.primaryResidenceId || owned.isPrimaryResidence
                         LiquidGlassCard(
                             cornerRadius = 20.dp,
-                            priority = isPrimary,
+                            highlighted = isPrimary,
                             contentPadding = PaddingValues(14.dp)
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -274,7 +274,7 @@ fun StarzLuxeApp(
                 items.forEach { item ->
                     val owned = item.id in ownedCatalogIds
                     val canAfford = gameState.artist.cash >= item.purchasePrice
-                    LiquidGlassCard(cornerRadius = 22.dp, priority = owned, contentPadding = PaddingValues(14.dp)) {
+                    LiquidGlassCard(cornerRadius = 22.dp, highlighted = owned, contentPadding = PaddingValues(14.dp)) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -396,7 +396,7 @@ private fun VipBrandsUnlockedSection(
                         .clip(RoundedCornerShape(12.dp))
                         .background(
                             when {
-                                signed -> emerald.copy(alpha = 0.2f)
+                                signed -> Brush.horizontalGradient(listOf(emerald.copy(alpha = 0.2f), emerald.copy(alpha = 0.2f)))
                                 unlocked -> Brush.horizontalGradient(listOf(Color(0xFFD97706), gold))
                                 else -> Brush.horizontalGradient(listOf(Color(0xFF1E293B), Color(0xFF1E293B)))
                             }

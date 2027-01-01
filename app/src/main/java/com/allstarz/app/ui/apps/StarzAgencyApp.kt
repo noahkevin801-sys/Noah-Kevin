@@ -162,7 +162,7 @@ fun StarzAgencyApp(
                     val member = gameState.agencyStaff.firstOrNull { it.roleId == role.id }
                     LiquidGlassCard(
                         cornerRadius = 22.dp,
-                        priority = member != null,
+                        highlighted = member != null,
                         contentPadding = PaddingValues(14.dp)
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
