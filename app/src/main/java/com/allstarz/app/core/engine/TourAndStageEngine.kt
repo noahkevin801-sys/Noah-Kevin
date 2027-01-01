@@ -92,7 +92,7 @@ object TourAndStageEngine {
         var crew = 0
         var power = 0f
         var impact = 0
-        design.elements.forEach { el ->
+        design.elements.filterNot { it.hidden }.forEach { el ->
             val seed = catalog.elements.firstOrNull { it.type == el.type }
             build += seed?.buildCost ?: 2500L
             transport += seed?.transportCost ?: 750L
@@ -129,8 +129,20 @@ object TourAndStageEngine {
     fun applyStageTemplate(templateId: String, catalog: StageCatalogBundle): StageDesignState {
         val tpl = catalog.templates.firstOrNull { it.id == templateId } ?: catalog.templates.firstOrNull()
         val accent = catalog.palettes.firstOrNull { it.id == (tpl?.paletteId ?: "midnight_cyan") }?.accent ?: "#38BDF8"
+        val lightPreset = catalog.lightingPresets.firstOrNull { it.id == (tpl?.lightingPresetId ?: "arena_electric") }
         val items = mutableListOf<StageElementInstance>()
-        fun add(type: String, x: Float, y: Float, z: Float, color: String = accent, rotDeg: Float = 0f) {
+        fun add(
+            type: String,
+            x: Float,
+            y: Float,
+            z: Float,
+            color: String = accent,
+            rotDeg: Float = 0f,
+            ledPreset: String = "aurora_pulse",
+            ledCustomText: String = "",
+            ledColorA: String = accent,
+            ledColorB: String = lightPreset?.secondaryColor ?: "#8B5CF6"
+        ) {
             val s = catalog.elements.firstOrNull { it.type == type } ?: return
             items += StageElementInstance(
                 id = "el_${UUID.randomUUID().toString().take(6)}",
@@ -142,43 +154,61 @@ object TourAndStageEngine {
                 rotationDeg = rotDeg,
                 colorHex = color,
                 material = s.material,
-                shape = s.shape
+                shape = s.shape,
+                ledPreset = ledPreset,
+                ledBrightness = 1.15f,
+                ledCustomText = ledCustomText,
+                ledColorA = ledColorA,
+                ledColorB = ledColorB,
+                lightEnabled = true,
+                lightIntensity = 1.55f,
+                lightRange = 14f,
+                lightAngle = 28f
             )
         }
         when (templateId) {
             "dome_360" -> {
                 add("stage_360_ring", 0f, 0f, 0f, "#334155")
                 add("platform_circular", 0f, 0.45f, 0f, accent)
-                add("led_suspended", 0f, 5.2f, 0f, accent)
-                add("spotlight", -5f, 4.6f, -4f, "#A855F7")
-                add("spotlight", 5f, 4.6f, -4f, "#A855F7")
+                add("led_suspended", 0f, 5.2f, 0f, accent, ledPreset = "gold_monolith", ledCustomText = "WORLD TOUR 360°", ledColorA = "#FACC15", ledColorB = "#B45309")
+                add("spotlight", -5f, 5.8f, -4f, "#A855F7")
+                add("spotlight", 5f, 5.8f, -4f, "#A855F7")
+                add("spotlight", -5f, 5.8f, 4f, accent)
+                add("spotlight", 5f, 5.8f, 4f, accent)
                 add("light_bar", 0f, 4.8f, 3.8f, accent)
             }
             "festival_mega" -> {
                 add("platform_main", 0f, 0f, -2f, "#334155")
                 add("runway_t", 0f, 0f, 4.2f, "#475569")
                 add("truss_frame", 0f, 0f, -5.8f, "#94A3B8")
-                add("led_monumental", 0f, 1.4f, -6.2f, accent)
+                add("led_monumental", 0f, 1.4f, -6.2f, accent, ledPreset = "neon_grid", ledCustomText = "FESTIVAL LIVE", ledColorA = "#38BDF8", ledColorB = "#EC4899")
+                add("led_side", -11.5f, 2.2f, -3.5f, "#A855F7", rotDeg = 22f, ledPreset = "aurora_pulse", ledColorA = "#22D3EE", ledColorB = "#A855F7")
+                add("led_side", 11.5f, 2.2f, -3.5f, "#A855F7", rotDeg = -22f, ledPreset = "aurora_pulse", ledColorA = "#22D3EE", ledColorB = "#A855F7")
                 add("fx_beam", -6f, 0.9f, -1f, "#F97316")
                 add("fx_beam", 6f, 0.9f, -1f, "#F97316")
+                add("spotlight", -7.2f, 8.6f, -5.2f, "#22D3EE")
+                add("spotlight", 7.2f, 8.6f, -5.2f, "#E879F9")
                 add("av_speaker_line", -9.5f, 2.8f, -2.5f, "#1E293B")
                 add("av_speaker_line", 9.5f, 2.8f, -2.5f, "#1E293B")
             }
             "intimate_club" -> {
                 add("platform_main", 0f, 0f, -1f, "#312E81")
-                add("led_rect", 0f, 2.4f, -4.4f, accent)
+                add("led_rect", 0f, 2.4f, -4.4f, accent, ledPreset = "crimson_beat", ledCustomText = "LIVE SESSION", ledColorA = "#F43F5E", ledColorB = "#FB7185")
                 add("light_tower", -5.2f, 0f, -2.6f, accent)
                 add("light_tower", 5.2f, 0f, -2.6f, accent)
-                add("spotlight", -2.5f, 4.2f, -3f, "#FACC15")
-                add("spotlight", 2.5f, 4.2f, -3f, "#FACC15")
+                add("spotlight", -2.5f, 4.8f, -3f, "#FACC15")
+                add("spotlight", 2.5f, 4.8f, -3f, "#FACC15")
             }
             "monumental_stadium" -> {
                 add("platform_main", 0f, 0f, -2.5f, "#334155")
                 add("runway_cross", 0f, 0f, 4.5f, "#475569")
                 add("arch_monumental", 0f, 0f, -5.2f, accent)
-                add("led_giant_back", 0f, 2.2f, -6.4f, accent)
+                add("led_giant_back", 0f, 2.2f, -6.4f, accent, ledPreset = "aurora_pulse", ledCustomText = "ALL STARZ STADIUM", ledColorA = "#38BDF8", ledColorB = "#8B5CF6")
+                add("led_floor", 0f, 1.15f, 2.4f, accent, ledPreset = "neon_grid", ledColorA = "#38BDF8", ledColorB = "#EC4899")
                 add("tower_lateral", -9.5f, 0f, -2.5f, "#94A3B8")
                 add("tower_lateral", 9.5f, 0f, -2.5f, "#94A3B8")
+                add("spotlight", -7.5f, 9.2f, -4.8f, "#38BDF8")
+                add("spotlight", 7.5f, 9.2f, -4.8f, "#A855F7")
                 add("av_speaker_line", -9.5f, 5.2f, -1.5f, "#1E293B")
                 add("av_speaker_line", 9.5f, 5.2f, -1.5f, "#1E293B")
             }
@@ -187,7 +217,10 @@ object TourAndStageEngine {
                 add("platform_main", 0f, 0f, -1.5f, "#334155")
                 add("runway", 0f, 0f, 3.8f, "#475569")
                 add("truss_frame", 0f, 0f, -5.4f, "#94A3B8")
-                add("led_giant_back", 0f, 1.8f, -5.8f, accent)
+                add("led_giant_back", 0f, 1.8f, -5.8f, accent, ledPreset = "aurora_pulse", ledCustomText = "ALL STARZ TOUR", ledColorA = "#0EA5E9", ledColorB = "#8B5CF6")
+                add("led_circular", 0f, 6.0f, -4.4f, "#FACC15", ledPreset = "gold_monolith", ledColorA = "#FACC15", ledColorB = "#B45309")
+                add("spotlight", -5.8f, 8.6f, -4.6f, "#38BDF8")
+                add("spotlight", 5.8f, 8.6f, -4.6f, "#A855F7")
                 add("av_speaker_line", -7.5f, 3.2f, -2f, "#1E293B")
                 add("av_speaker_line", 7.5f, 3.2f, -2f, "#1E293B")
                 add("light_bar", 0f, 7.2f, -4.6f, accent)
@@ -203,6 +236,10 @@ object TourAndStageEngine {
                 "festival" -> "festival"
                 else -> "arena"
             },
+            beamMode = "slow_sweep",
+            motionPlaying = true,
+            lightingExposure = lightPreset?.exposure ?: 1.08f,
+            lightingFogDensity = lightPreset?.fogDensity ?: 0.018f,
             elements = items
         )
     }
@@ -219,34 +256,105 @@ object TourAndStageEngine {
             }.coerceAtLeast(100L)
             rows += ChartRow(0, s.title, state.artist.stageName, score, "+${(s.viralScore / 8).coerceAtLeast(1)}", true)
         }
-        state.rivals.forEachIndexed { idx, r ->
-            val base = (r.monthlyListeners / 4L) + (r.fame * 900L)
-            val mult = when (chartId) {
-                "global200" -> 1.15
-                "sales" -> 0.55
-                "radio" -> 0.85
-                "viral" -> 0.72 + ((idx % 4) * 0.14)
-                else -> 1.0
+
+        val simNpcs = state.globalSimulation.npcArtists
+        if (simNpcs.isNotEmpty()) {
+            val allNpcSongs = simNpcs.values.flatMap { it.songs }
+            allNpcSongs.forEach { s ->
+                if (chartId == "emerging") {
+                    val npc = simNpcs[s.artistId]
+                    if ((npc?.popularity?.notoriety ?: 50) > 35) return@forEach
+                }
+                val score = when (chartId) {
+                    "streaming", "global200" -> if (chartId == "global200") (s.weeklyStreams * 1.12).roundToLong() else s.weeklyStreams
+                    "sales" -> s.digitalSales * 120L
+                    "radio" -> s.radioAirplay + (s.weeklyStreams / 8L)
+                    "viral" -> (s.viralScore * 1400L) + (s.weeklyStreams / 6L)
+                    else -> ((s.weeklyStreams * 0.50) + (s.radioAirplay * 0.25) + (s.digitalSales * 15L) + (s.viralScore * 450L)).roundToLong()
+                }.coerceAtLeast(120L)
+                val delta = when {
+                    s.isBreakout -> "+${3 + (s.viralScore % 5)}"
+                    s.lifecyclePhase == "croissance" || s.lifecyclePhase == "pic" -> "+${1 + (s.viralScore % 3)}"
+                    s.lifecyclePhase == "declin" -> "-${1 + (s.quality % 2)}"
+                    else -> "="
+                }
+                rows += ChartRow(0, s.title, s.artistName, score, delta, false)
             }
-            val score = max(500L, (base * mult).roundToLong())
-            val title = listOf("Nuit Électrique", "Horizon", "Mirage", "Crown", "Velours", "Eclipse", "Pulse", "Aurore", "Solstice", "Nomade", "Nebula", "Flash")[idx % 12]
-            rows += ChartRow(0, title, r.name, score, if (idx % 3 == 0) "+${1 + (idx % 4)}" else if (idx % 3 == 1) "=" else "-1", false)
+            // Also include live online multiplayer rivals (plr_*) that are not local NPCs
+            state.rivals.filter { it.id.startsWith("plr_") }.forEachIndexed { idx, r ->
+                val base = (r.monthlyListeners / 4L) + (r.fame * 900L)
+                rows += ChartRow(0, "Hit Live #${idx + 1}", r.name, max(500L, base), "=", false)
+            }
+        } else {
+            state.rivals.forEachIndexed { idx, r ->
+                val base = (r.monthlyListeners / 4L) + (r.fame * 900L)
+                val mult = when (chartId) {
+                    "global200" -> 1.15
+                    "sales" -> 0.55
+                    "radio" -> 0.85
+                    "viral" -> 0.72 + ((idx % 4) * 0.14)
+                    else -> 1.0
+                }
+                val score = max(500L, (base * mult).roundToLong())
+                val title = listOf("Nuit Électrique", "Horizon", "Mirage", "Crown", "Velours", "Eclipse", "Pulse", "Aurore", "Solstice", "Nomade", "Nebula", "Flash")[idx % 12]
+                rows += ChartRow(0, title, r.name, score, if (idx % 3 == 0) "+${1 + (idx % 4)}" else if (idx % 3 == 1) "=" else "-1", false)
+            }
         }
-        return rows.sortedByDescending { it.score }.mapIndexed { i, row -> row.copy(rank = i + 1) }
+        return rows.sortedByDescending { it.score }.take(50).mapIndexed { i, row -> row.copy(rank = i + 1) }
     }
 
     fun buildAlbumChart(state: AllStarzGameState, chartId: String): List<ChartRow> {
         val rows = mutableListOf<ChartRow>()
         state.projects.forEach { p ->
-            val score = max(400L, p.totalStreams / 2L + p.trackIds.size * 1200L)
-            rows += ChartRow(0, p.title, state.artist.stageName, score, "+2", true)
+            val genreMatch = when (chartId) {
+                "alb_pop" -> p.genreId.equals("pop", true)
+                "alb_rap" -> p.genreId in listOf("rap", "hiphop", "urban", "trap")
+                "alb_rnb" -> p.genreId.equals("rnb", true)
+                else -> true
+            }
+            if (!genreMatch) return@forEach
+            val base = when (chartId) {
+                "alb_sales" -> p.salesCount * 140L
+                "alb_stream" -> p.weeklyStreams
+                else -> (p.totalStreams / 2L) + (p.trackIds.size * 1200L) + (p.salesCount * 40L)
+            }
+            rows += ChartRow(0, p.title, state.artist.stageName, max(400L, base), "+2", true)
         }
-        state.rivals.forEachIndexed { idx, r ->
-            val score = max(1200L, (r.totalStreams / 6L) + (r.fame * 1800L))
-            val albTitle = listOf("Éclat Nocturne", "Empire Vol. 2", "Après Minuit", "Chrome Hearts", "L’Aube", "Nova Era", "Velvet Room", "Grand Angle")[idx % 8]
-            rows += ChartRow(0, albTitle, r.name, score, "=", false)
+
+        val simNpcs = state.globalSimulation.npcArtists
+        if (simNpcs.isNotEmpty()) {
+            simNpcs.values.flatMap { it.albums }.forEach { alb ->
+                val genreMatch = when (chartId) {
+                    "alb_pop" -> alb.genreId.equals("pop", true)
+                    "alb_rap" -> alb.genreId in listOf("rap", "hiphop", "urban", "trap")
+                    "alb_rnb" -> alb.genreId.equals("rnb", true)
+                    else -> true
+                }
+                if (!genreMatch) return@forEach
+                val base = when (chartId) {
+                    "alb_sales" -> alb.salesCount * 140L
+                    "alb_stream" -> alb.weeklyStreams
+                    else -> (alb.totalStreams / 2L) + (alb.songIds.size * 1200L) + (alb.salesCount * 40L)
+                }
+                rows += ChartRow(0, alb.title, alb.artistName, max(800L, base), "+1", false)
+            }
+            if (rows.count { !it.isPlayer } < 4) {
+                // Supplement with emerging NPCs who haven't dropped a full album yet if a genre filter is tight
+                state.rivals.filter { !it.id.startsWith("plr_") }.take(5).forEachIndexed { idx, r ->
+                    if (rows.none { it.artistName == r.name }) {
+                        val score = max(900L, (r.totalStreams / 8L) + (r.fame * 1200L))
+                        rows += ChartRow(0, "EP ${r.name}", r.name, score, "=", false)
+                    }
+                }
+            }
+        } else {
+            state.rivals.forEachIndexed { idx, r ->
+                val score = max(1200L, (r.totalStreams / 6L) + (r.fame * 1800L))
+                val albTitle = listOf("Éclat Nocturne", "Empire Vol. 2", "Après Minuit", "Chrome Hearts", "L’Aube", "Nova Era", "Velvet Room", "Grand Angle")[idx % 8]
+                rows += ChartRow(0, albTitle, r.name, score, "=", false)
+            }
         }
-        return rows.sortedByDescending { it.score }.mapIndexed { i, row -> row.copy(rank = i + 1) }
+        return rows.sortedByDescending { it.score }.take(50).mapIndexed { i, row -> row.copy(rank = i + 1) }
     }
 
     /**
@@ -275,8 +383,10 @@ object TourAndStageEngine {
         val demandBase = (state.artist.fans * 0.85) + (state.artist.fame * 180.0) + (state.artist.hype * 28.0) + (stageMetrics.visualImpact * 14.0)
         val pricePenalty = ((priceAvg - 48.0) / 140.0).coerceIn(-0.18, 0.55)
         val dramaMult: Double = getTicketMultiplier(state)
+        val agencyFillBonus: Double = CareerEcosystemEngine.getAgencyTourFillBonus(state)
+        val agencyCostDiscount: Double = CareerEcosystemEngine.getAgencyTourCostDiscount(state)
         val randomFactor: Double = 0.9 + Random.nextDouble() * 0.24
-        val rawDemand: Double = max(45.0, demandBase * (1.0 - pricePenalty) * dramaMult * randomFactor)
+        val rawDemand: Double = max(45.0, demandBase * (1.0 - pricePenalty) * dramaMult * agencyFillBonus * randomFactor)
         val ticketsSold = rawDemand.roundToInt().coerceIn(25, venue.capacity)
         val sellRatio = ticketsSold.toDouble() / max(1, venue.capacity)
 
@@ -287,7 +397,8 @@ object TourAndStageEngine {
                 (ticketsSold * 0.05 * backstagePrice)
             ).roundToLong()
         val merch = (ticketsSold * (4.5 + Random.nextDouble() * 5.0)).roundToLong()
-        val costs = venue.rent + openerCost + (stageMetrics.transportCost / 4L)
+        val discountedRent = (venue.rent * (1.0 - agencyCostDiscount)).roundToLong()
+        val costs = discountedRent + openerCost + (stageMetrics.transportCost / 4L)
         val netProfit = (gross + merch + sponsorBonus) - costs
         val rating = (58 + (state.artist.skills.stage * 0.22) + (stageMetrics.visualImpact * 0.15) + (sellRatio * 14)).roundToInt().coerceIn(50, 99)
 

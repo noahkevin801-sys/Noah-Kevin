@@ -401,8 +401,9 @@ object SocialUniverseEngine {
         accentHex: String = "#7C3AED",
         isBreaking: Boolean = false
     ): AllStarzGameState {
+        if (state.pressArticles.any { it.title == title }) return state
         val art = AllPressArticleRecord(
-            id = "art_auto_${System.currentTimeMillis()}",
+            id = "art_auto_${System.nanoTime()}",
             title = title,
             subtitle = subtitle,
             body = body,
@@ -414,4 +415,96 @@ object SocialUniverseEngine {
         )
         return state.copy(pressArticles = (listOf(art) + state.pressArticles).take(30))
     }
+
+    fun appendAutoSocialPost(
+        state: AllStarzGameState,
+        platform: String,
+        authorName: String,
+        authorHandle: String,
+        verified: Boolean,
+        text: String,
+        hashtag: String,
+        fansCount: Long,
+        category: String = "Musique",
+        mediaLabel: String = ""
+    ): AllStarzGameState {
+        if (state.socialPosts.any { it.authorName == authorName && it.text == text }) return state
+        val accent = ACCENT_POOL[kotlin.math.abs(authorName.hashCode()) % ACCENT_POOL.size]
+        val baseLikes = max(48, (fansCount / 28L).toInt().coerceAtMost(85000))
+        val post = SocialPostRecord(
+            id = "auto_${platform}_${System.nanoTime()}",
+            platform = platform,
+            authorName = authorName,
+            authorHandle = authorHandle,
+            isPlayer = false,
+            verified = verified,
+            text = text,
+            hashtag = hashtag,
+            likes = baseLikes,
+            reposts = max(6, baseLikes / 7),
+            comments = max(4, baseLikes / 12),
+            views = max(600, baseLikes * 11),
+            dayOffset = state.artist.dayOffset,
+            accentHex = accent,
+            category = category,
+            mediaLabel = mediaLabel
+        )
+        return state.copy(socialPosts = (listOf(post) + state.socialPosts).take(70))
+    }
+
+    fun appendAutoTokVideo(
+        state: AllStarzGameState,
+        authorName: String,
+        authorHandle: String,
+        verified: Boolean,
+        caption: String,
+        soundTitle: String,
+        soundUses: Int,
+        likes: Int
+    ): AllStarzGameState {
+        if (state.allTokVideos.any { it.authorName == authorName && it.soundTitle == soundTitle }) return state
+        val idx = kotlin.math.abs(authorName.hashCode()) % ACCENT_POOL.size
+        val video = AllTokVideoRecord(
+            id = "tok_auto_${System.nanoTime()}",
+            authorName = authorName,
+            authorHandle = authorHandle,
+            verified = verified,
+            isPlayer = false,
+            caption = caption,
+            soundTitle = soundTitle,
+            soundArtist = authorName,
+            soundUses = soundUses.coerceAtLeast(100),
+            category = "Tendances",
+            hashtag = "#AllTokMusic",
+            likes = likes.coerceAtLeast(120),
+            comments = max(8, likes / 18),
+            shares = max(12, likes / 12),
+            accentHex = ACCENT_POOL[idx],
+            secondaryHex = ACCENT_POOL[(idx + 3) % ACCENT_POOL.size],
+            durationSec = 22
+        )
+        return state.copy(allTokVideos = (listOf(video) + state.allTokVideos).take(36))
+    }
+
+    fun appendAutoGramStory(
+        state: AllStarzGameState,
+        authorName: String,
+        authorHandle: String,
+        caption: String
+    ): AllStarzGameState {
+        val accent = ACCENT_POOL[kotlin.math.abs(authorName.hashCode()) % ACCENT_POOL.size]
+        val story = AllGramStoryRecord(
+            id = "gst_auto_${System.nanoTime()}",
+            authorName = authorName,
+            authorHandle = authorHandle,
+            isPlayer = false,
+            caption = caption,
+            accentHex = accent,
+            viewed = false,
+            timeLabel = "Jour ${state.artist.dayOffset + 1}"
+        )
+        val deduped = listOf(story) + state.allGramStories.filterNot { it.authorName == authorName && it.caption == caption }
+        return state.copy(allGramStories = deduped.take(24))
+    }
 }
+

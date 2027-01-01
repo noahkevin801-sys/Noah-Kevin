@@ -443,15 +443,17 @@ object EmpireEngine {
             )
         )
 
-        // Autonomous rival competition drift
-        cur = simulateIndustryCompetition(cur, isWeek = true)
+        // Autonomous rival competition drift (fallback only when GlobalSimulationEngine is not yet initialized)
+        if (!cur.globalSimulation.initialized) {
+            cur = simulateIndustryCompetition(cur, isWeek = true)
+        }
 
         return recomputeLegacyScore(cur)
     }
 
     /**
-     * Weekly streaming royalties & audience growth simulation honoring DramaEngine stream multiplier
-     * and Empire executive bonuses.
+     * Weekly streaming royalties & audience growth simulation honoring DramaEngine stream multiplier,
+     * GlobalSimulationEngine fan loyalty retention, and Empire executive bonuses.
      */
     fun simulateWeeklyStreams(state: AllStarzGameState, dramaStreamMult: Double): Pair<AllStarzGameState, Long> {
         val released = state.songs.filter { it.released }
@@ -460,6 +462,7 @@ object EmpireEngine {
         val bon = getExecutiveBonuses(state.empire)
         val rights = state.empire.rights
         val ownerPct = (rights.ownedMasterPct * 0.65 + rights.ownedPublishingPct * 0.35) / 100.0
+        val loyaltyRetention = 1.0 + (state.globalSimulation.playerPopularity.fanLoyalty / 450.0)
         var totalWeeklyStreams = 0L
 
         val updatedSongs = state.songs.map { song ->
@@ -476,8 +479,8 @@ object EmpireEngine {
                 "sortie" -> 1.15
                 "croissance" -> 1.38
                 "pic" -> 1.55
-                "stabilisation" -> 0.92
-                else -> 0.56
+                "stabilisation" -> 0.92 * loyaltyRetention
+                else -> 0.56 * loyaltyRetention
             }
             val baseDemand = (song.quality * 14.0) + (state.artist.fans * 0.42) + (state.artist.hype * 22.0)
             val weekStreams = max(

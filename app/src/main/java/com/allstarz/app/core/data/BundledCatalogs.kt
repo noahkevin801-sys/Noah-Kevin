@@ -69,13 +69,35 @@ data class StagePaletteSeed(
 )
 
 @Serializable
+data class StageMaterialSeed(
+    val id: String,
+    val label: String,
+    val roughness: Float = 0.6f,
+    val metalness: Float = 0.2f,
+    val opacity: Float = 1f,
+    val emissive: Float = 0f
+)
+
+@Serializable
+data class StageLedPresetSeed(
+    val id: String,
+    val label: String,
+    val a: String = "#0EA5E9",
+    val b: String = "#8B5CF6",
+    val c: String = "#22D3EE"
+)
+
+@Serializable
 data class StageLightingSeed(
     val id: String,
     val name: String,
     val ambientColor: String = "#1E293B",
     val keyColor: String = "#DBEAFE",
     val accentColor: String = "#38BDF8",
-    val secondaryColor: String = "#A855F7"
+    val secondaryColor: String = "#A855F7",
+    val fogDensity: Float = 0.018f,
+    val fogColor: String = "#060913",
+    val exposure: Float = 1.08f
 )
 
 @Serializable
@@ -83,7 +105,8 @@ data class StageShowroomEnvSeed(
     val id: String,
     val label: String,
     val bg: String = "#0C1020",
-    val floor: String = "#111624"
+    val floor: String = "#111624",
+    val fogDensity: Float = 0.016f
 )
 
 @Serializable
@@ -118,7 +141,9 @@ data class StageElementSeed(
 
 @Serializable
 data class StageCatalogBundle(
+    val materials: List<StageMaterialSeed> = emptyList(),
     val palettes: List<StagePaletteSeed> = emptyList(),
+    val ledPresets: List<StageLedPresetSeed> = emptyList(),
     val lightingPresets: List<StageLightingSeed> = emptyList(),
     val showroomEnvs: List<StageShowroomEnvSeed> = emptyList(),
     val templates: List<StageTemplateSeed> = emptyList(),

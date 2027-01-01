@@ -214,7 +214,8 @@ object StudioData {
         ownedEquipmentIds: Set<String>,
         mixTierId: String = "standard",
         masterTierId: String = "standard",
-        isCollab: Boolean = false
+        isCollab: Boolean = false,
+        agencyQualityBonus: Int = 0
     ): Int {
         val producer = getProducer(producerId)
         val studio = getStudio(studioId)
@@ -230,7 +231,8 @@ object StudioData {
             (inspiration * 0.14) + (genreFit * 0.20)
         val total = base + (studio.qualityBonus * 0.45) + (equipBonus * 0.35) +
             (mix.mixBonus * 0.35) + (master.masterBonus * 0.35) +
-            (if (isCollab) 5.0 else 0.0)
+            (if (isCollab) 5.0 else 0.0) +
+            agencyQualityBonus
         return total.roundToInt().coerceIn(32, 99)
     }
 }

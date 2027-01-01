@@ -95,6 +95,7 @@ object DramaEngine {
     fun getCommManagerProfile(state: AllStarzGameState): CommManagerProfile {
         val hasPublicist = state.artist.hiredStaffIds.contains("publicist")
         val comExec = state.empire.board["comms"]
+        val agencyPress = state.agencyStaff.firstOrNull { it.roleId == "press_attache" }
         var bestSkill = if (hasPublicist) 72 else 0
         var name = if (hasPublicist) "Attaché de Presse" else ""
         var specialist = false
@@ -103,6 +104,11 @@ object DramaEngine {
             bestSkill = comExec.skill
             name = comExec.name
             specialist = comExec.id == "com_david" || comExec.skill >= 88
+        }
+        if (agencyPress != null && agencyPress.skillPct > bestSkill) {
+            bestSkill = agencyPress.skillPct
+            name = agencyPress.name
+            specialist = agencyPress.skillPct >= 82
         }
 
         if (bestSkill <= 0) return CommManagerProfile()

@@ -883,6 +883,89 @@ fun StarzIcon(
                 drawLine(tint, pt(10f, 3f), pt(8f, 21f), strokeWidth = stroke.width, cap = StrokeCap.Round)
                 drawLine(tint, pt(16f, 3f), pt(14f, 21f), strokeWidth = stroke.width, cap = StrokeCap.Round)
             }
+
+            "unlock" -> {
+                drawRoundRect(tint, topLeft = pt(5f, 10f), size = Size(14f * sx, 11f * sy), cornerRadius = CornerRadius(2.2f * sx, 2.2f * sy), style = stroke)
+                val shackle = Path().apply {
+                    moveTo(8f * sx, 10f * sy)
+                    lineTo(8f * sx, 7f * sy)
+                    cubicTo(8f * sx, 4.2f * sy, 15.6f * sx, 4.2f * sy, 15.8f * sx, 6.8f * sy)
+                }
+                drawPath(shackle, tint, style = stroke)
+            }
+
+            "eye" -> {
+                val eyePath = Path().apply {
+                    moveTo(2f * sx, 12f * sy)
+                    cubicTo(5.5f * sx, 5.5f * sy, 18.5f * sx, 5.5f * sy, 22f * sx, 12f * sy)
+                    cubicTo(18.5f * sx, 18.5f * sy, 5.5f * sx, 18.5f * sy, 2f * sx, 12f * sy)
+                    close()
+                }
+                drawPath(eyePath, tint, style = stroke)
+                drawCircle(tint, radius = 3f * sx, center = pt(12f, 12f), style = stroke)
+            }
+
+            "eye_off" -> {
+                val topArc = Path().apply {
+                    moveTo(3f * sx, 12f * sy)
+                    cubicTo(6.5f * sx, 6f * sy, 17.5f * sx, 6f * sy, 21f * sx, 12f * sy)
+                }
+                val botArc = Path().apply {
+                    moveTo(3f * sx, 12f * sy)
+                    cubicTo(6.5f * sx, 18f * sy, 17.5f * sx, 18f * sy, 21f * sx, 12f * sy)
+                }
+                drawPath(topArc, tint, style = stroke)
+                drawPath(botArc, tint, style = stroke)
+                drawLine(tint, pt(4f, 4f), pt(20f, 20f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+
+            "undo" -> {
+                val arc = Path().apply {
+                    moveTo(4f * sx, 9f * sy)
+                    lineTo(14.5f * sx, 9f * sy)
+                    cubicTo(18.5f * sx, 9f * sy, 20.5f * sx, 11.5f * sy, 20.5f * sx, 14.5f * sy)
+                    cubicTo(20.5f * sx, 17.5f * sy, 18.5f * sx, 19.5f * sy, 14.5f * sx, 19.5f * sy)
+                    lineTo(9f * sx, 19.5f * sy)
+                }
+                drawPath(arc, tint, style = stroke)
+                val arrow = Path().apply {
+                    moveTo(8f * sx, 5f * sy)
+                    lineTo(4f * sx, 9f * sy)
+                    lineTo(8f * sx, 13f * sy)
+                }
+                drawPath(arrow, tint, style = stroke)
+            }
+
+            "redo" -> {
+                val arc = Path().apply {
+                    moveTo(20f * sx, 9f * sy)
+                    lineTo(9.5f * sx, 9f * sy)
+                    cubicTo(5.5f * sx, 9f * sy, 3.5f * sx, 11.5f * sy, 3.5f * sx, 14.5f * sy)
+                    cubicTo(3.5f * sx, 17.5f * sy, 5.5f * sx, 19.5f * sy, 9.5f * sx, 19.5f * sy)
+                    lineTo(15f * sx, 19.5f * sy)
+                }
+                drawPath(arc, tint, style = stroke)
+                val arrow = Path().apply {
+                    moveTo(16f * sx, 5f * sy)
+                    lineTo(20f * sx, 9f * sy)
+                    lineTo(16f * sx, 13f * sy)
+                }
+                drawPath(arrow, tint, style = stroke)
+            }
+
+            "save" -> {
+                val body = Path().apply {
+                    moveTo(4f * sx, 4f * sy)
+                    lineTo(17f * sx, 4f * sy)
+                    lineTo(20f * sx, 7f * sy)
+                    lineTo(20f * sx, 20f * sy)
+                    lineTo(4f * sx, 20f * sy)
+                    close()
+                }
+                drawPath(body, tint, style = stroke)
+                drawRoundRect(tint, topLeft = pt(7f, 4f), size = Size(8f * sx, 5f * sy), cornerRadius = CornerRadius(1f * sx, 1f * sy), style = stroke)
+                drawRoundRect(tint, topLeft = pt(7f, 13f), size = Size(10f * sx, 7f * sy), cornerRadius = CornerRadius(1.2f * sx, 1.2f * sy), style = stroke)
+            }
         }
     }
 }

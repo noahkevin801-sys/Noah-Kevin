@@ -12,13 +12,16 @@ import com.allstarz.app.core.data.AllStarzDatabase
 import com.allstarz.app.core.data.BundledCatalogsLoader
 import com.allstarz.app.core.data.GameRepository
 import com.allstarz.app.core.data.LoadedAllStarzCatalogs
+import com.allstarz.app.core.data.SimulationLock
 import com.allstarz.app.core.data.WorldCitySeed
 import com.allstarz.app.core.data.WorldVenueSeed
 import com.allstarz.app.core.design.AllStarzColorTheme
 import com.allstarz.app.core.design.AllStarzUiStyle
+import com.allstarz.app.core.engine.CareerEcosystemEngine
 import com.allstarz.app.core.engine.ChatAiEngine
 import com.allstarz.app.core.engine.DramaEngine
 import com.allstarz.app.core.engine.EmpireEngine
+import com.allstarz.app.core.engine.GlobalSimulationEngine
 import com.allstarz.app.core.engine.IndustryBus
 import com.allstarz.app.core.engine.SocialUniverseEngine
 import com.allstarz.app.core.engine.StudioEngine
@@ -38,6 +41,8 @@ import com.allstarz.app.core.model.AwardWinRecord
 import com.allstarz.app.core.model.BrandCampaignRecord
 import com.allstarz.app.core.model.ChatMessageRecord
 import com.allstarz.app.core.model.ChatThreadRecord
+import com.allstarz.app.core.model.CollabHistoryItem
+import com.allstarz.app.core.model.CollabRequestRecord
 import com.allstarz.app.core.model.DealNegotiationRecord
 import com.allstarz.app.core.model.GraphicsSettingsState
 import com.allstarz.app.core.model.OwnedBrandRecord
@@ -51,6 +56,8 @@ import com.allstarz.app.core.model.StageDesignState
 import com.allstarz.app.core.model.StreamNewsRecord
 import com.allstarz.app.core.model.TourRecord
 import com.allstarz.app.core.network.FirebaseRtdbRepository
+import com.allstarz.app.core.network.RemoteDmInboxItem
+import com.allstarz.app.core.network.RemoteFeaturingRecord
 import com.allstarz.app.ui.lot1.Lot1ArtistSkills
 import com.allstarz.app.ui.lot1.Lot1ArtistState
 import com.allstarz.app.ui.lot1.Lot1Catalog
@@ -64,9 +71,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 import kotlin.math.max
 import kotlin.math.roundToLong
@@ -104,13 +113,18 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
     private val _uiState = MutableStateFlow(Lot1UiState())
     val uiState: StateFlow<Lot1UiState> = _uiState.asStateFlow()
 
-    val firebaseConnected: StateFlow<Boolean> = FirebaseRtdbRepository.isConnected
+    val isFirebaseConnected: StateFlow<Boolean> = FirebaseRtdbRepository.isFirebaseConnected
+    val firebaseConnected: StateFlow<Boolean> = isFirebaseConnected
     val pendingSyncCount: StateFlow<Int> = FirebaseRtdbRepository.pendingQueue
 
     private var firebaseUnsubPlayers: (() -> Unit)? = null
+    private var firebaseUnsubPosts: (() -> Unit)? = null
+    private var firebaseUnsubFeaturings: (() -> Unit)? = null
+    private var firebaseUnsubDmInbox: (() -> Unit)? = null
+    private val firebaseConvUnsubs = mutableMapOf<String, () -> Unit>()
 
     init {
-        FirebaseRtdbRepository.initializeIfAvailable()
+        FirebaseRtdbRepository.initializeIfAvailable(application)
 
         viewModelScope.launch {
             val prefs = themePrefs.data.first()
@@ -153,27 +167,44 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
 
             val defaultStage = TourAndStageEngine.applyStageTemplate("arena_mainstream", loadedCatalogs.stageCatalog)
 
-            val loaded = repository.loadGameState()
-            val initialGame = SocialUniverseEngine.ensurePopulated(
-                when {
-                    loaded != null -> {
-                        loaded.copy(
-                            rivals = if (loaded.rivals.isEmpty()) mergedRivals else loaded.rivals,
-                            chatThreads = if (loaded.chatThreads.isEmpty()) defaultThreads else loaded.chatThreads,
-                            stageDesign = if (loaded.stageDesign.elements.isEmpty()) defaultStage else loaded.stageDesign
+            val (initialGame, catchupDays) = SimulationLock.mutex.withLock {
+                val loaded = repository.loadGameState()
+                val baseGame = SocialUniverseEngine.ensurePopulated(
+                    when {
+                        loaded != null -> {
+                            loaded.copy(
+                                rivals = if (loaded.rivals.isEmpty()) mergedRivals else loaded.rivals,
+                                chatThreads = if (loaded.chatThreads.isEmpty()) defaultThreads else loaded.chatThreads,
+                                stageDesign = if (loaded.stageDesign.elements.isEmpty()) defaultStage else loaded.stageDesign
+                            )
+                        }
+                        else -> EmpireEngine.initializeEmpire(
+                            AllStarzGameState(
+                                playerId = "plr_${UUID.randomUUID().toString().take(8)}",
+                                rivals = mergedRivals,
+                                chatThreads = defaultThreads,
+                                stageDesign = defaultStage
+                            )
                         )
-                    }
-                    else -> EmpireEngine.initializeEmpire(
-                        AllStarzGameState(
-                            playerId = "plr_${UUID.randomUUID().toString().take(8)}",
-                            rivals = mergedRivals,
-                            chatThreads = defaultThreads,
-                            stageDesign = defaultStage
-                        )
+                    },
+                    loadedCatalogs
+                )
+                val simInitialized = CareerEcosystemEngine.ensureCandidatesPopulated(
+                    GlobalSimulationEngine.ensureInitialized(baseGame, loadedCatalogs)
+                )
+                if (simInitialized.hasStartedCareer) {
+                    val (caughtUp, advanced) = GlobalSimulationEngine.applyRealTimeElapsedCatchup(
+                        state = simInitialized,
+                        catalogs = loadedCatalogs
                     )
-                },
-                loadedCatalogs
-            )
+                    if (advanced > 0) {
+                        repository.saveGameState(caughtUp)
+                    }
+                    caughtUp to advanced
+                } else {
+                    simInitialized to 0
+                }
+            }
 
             _gameState.value = initialGame
             syncUiFromGame(
@@ -181,21 +212,293 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
                 colorTheme = colorTheme,
                 darkMode = darkMode,
                 uiStyle = uiStyle,
-                isHydrated = true
+                isHydrated = true,
+                feedbackBanner = if (catchupDays > 0) "Industrie mise à jour (+$catchupDays j simulé(s) pendant ton absence)." else null
             )
 
-            // Subscribe online players cache when Firebase is ready
-            firebaseUnsubPlayers = FirebaseRtdbRepository.subscribePlayers { onlinePlayers ->
-                viewModelScope.launch {
-                    repository.cacheOnlinePlayers(onlinePlayers)
+            // Activate real-time multiplayer sync (leaderboards, social feed, featurings, private DMs)
+            // as soon as Firebase Realtime Database `.info/connected` transitions to true.
+            isFirebaseConnected.collectLatest { connected ->
+                clearRealtimeSubscriptions()
+                if (connected) {
+                    FirebaseRtdbRepository.flushPendingCounter()
+                    val snapshot = _gameState.value
+                    if (snapshot.hasStartedCareer && snapshot.playerId.isNotBlank()) {
+                        FirebaseRtdbRepository.syncPlayer(snapshot.playerId, snapshot.artist)
+                    }
+                    startRealtimeMultiplayerSync()
                 }
             }
         }
     }
 
+    private fun clearRealtimeSubscriptions() {
+        firebaseUnsubPlayers?.invoke()
+        firebaseUnsubPlayers = null
+        firebaseUnsubPosts?.invoke()
+        firebaseUnsubPosts = null
+        firebaseUnsubFeaturings?.invoke()
+        firebaseUnsubFeaturings = null
+        firebaseUnsubDmInbox?.invoke()
+        firebaseUnsubDmInbox = null
+        firebaseConvUnsubs.values.forEach { it.invoke() }
+        firebaseConvUnsubs.clear()
+    }
+
+    private fun startRealtimeMultiplayerSync() {
+        // 1. Classements globaux (players)
+        firebaseUnsubPlayers = FirebaseRtdbRepository.subscribePlayers { onlinePlayers ->
+            viewModelScope.launch {
+                repository.cacheOnlinePlayers(onlinePlayers)
+                val cur = _gameState.value
+                val mySafeId = cur.playerId.replace(Regex("[.#$\\[\\]/]"), "_")
+                val remoteRivals = onlinePlayers
+                    .filter { it.playerId != mySafeId && it.playerId != cur.playerId && it.stageName.isNotBlank() }
+                    .map { op ->
+                        val onlineId = if (op.playerId.startsWith("plr_")) op.playerId else "plr_${op.playerId}"
+                        val cleanHandle = "@" + op.stageName.lowercase().replace(Regex("[^a-z0-9]"), "").ifBlank { "artiste" }
+                        RivalArtistState(
+                            id = onlineId,
+                            name = op.stageName,
+                            handle = cleanHandle,
+                            genreId = op.genre.ifBlank { "pop" },
+                            personality = "en ligne",
+                            city = "Global",
+                            fame = op.fame.coerceIn(0, 100),
+                            popularity = op.fame.coerceIn(0, 100),
+                            fans = op.fans,
+                            monthlyListeners = op.monthlyListeners,
+                            totalStreams = op.totalStreams,
+                            avatarUrl = op.avatarUrl
+                        )
+                    }
+                if (remoteRivals.isNotEmpty()) {
+                    val remoteById = remoteRivals.associateBy { it.id }
+                    // Keep simulated local NPCs isolated from online player entries
+                    val updatedExisting = cur.rivals.map { existing ->
+                        if (existing.id.startsWith("plr_")) remoteById[existing.id] ?: existing else existing
+                    }
+                    val existingIds = updatedExisting.map { it.id }.toSet()
+                    val mergedRivals = updatedExisting + remoteRivals.filter { it.id !in existingIds }
+                    if (mergedRivals != cur.rivals) {
+                        val next = cur.copy(rivals = mergedRivals)
+                        _gameState.value = next
+                        syncUiFromGame(next)
+                    }
+                }
+            }
+        }
+
+        // 2. Fil d'actualité social (posts)
+        firebaseUnsubPosts = FirebaseRtdbRepository.subscribePosts { remotePosts ->
+            val cur = _gameState.value
+            if (remotePosts.isEmpty()) return@subscribePosts
+            val localById = cur.socialPosts.associateBy { it.id }
+            val mergedRemote = remotePosts.map { rp ->
+                val existing = localById[rp.id]
+                if (existing != null) {
+                    rp.copy(
+                        isPlayer = existing.isPlayer,
+                        dayOffset = existing.dayOffset,
+                        commentItems = if (rp.commentItems.isNotEmpty()) rp.commentItems else existing.commentItems
+                    )
+                } else rp
+            }
+            val remoteIds = mergedRemote.map { it.id }.toSet()
+            val mergedPosts = (mergedRemote + cur.socialPosts.filter { it.id !in remoteIds }).take(140)
+            if (mergedPosts != cur.socialPosts) {
+                val next = cur.copy(socialPosts = mergedPosts)
+                _gameState.value = next
+                syncUiFromGame(next)
+            }
+        }
+
+        // 3. Demandes de featuring (featurings)
+        firebaseUnsubFeaturings = FirebaseRtdbRepository.subscribeFeaturings { remoteFeats ->
+            val cur = _gameState.value
+            val mySafeId = cur.playerId.replace(Regex("[.#$\\[\\]/]"), "_")
+            if (mySafeId.isBlank()) return@subscribeFeaturings
+            val relevant = remoteFeats.filter { it.fromPlayerId == mySafeId || it.toPlayerId == mySafeId }
+            if (relevant.isEmpty()) return@subscribeFeaturings
+
+            val existingById = cur.collabRequests.associateBy { it.id }
+            val mapped = relevant.map { rf ->
+                mapRemoteFeaturing(rf, mySafeId, cur, existingById[rf.id])
+            }
+            val mappedIds = mapped.map { it.id }.toSet()
+            val mergedCollabs = mapped + cur.collabRequests.filter { it.id !in mappedIds }
+            if (mergedCollabs != cur.collabRequests) {
+                val next = cur.copy(collabRequests = mergedCollabs)
+                _gameState.value = next
+                syncUiFromGame(next)
+            }
+        }
+
+        // 4. Messagerie privée (dmInbox + messages)
+        val pid = _gameState.value.playerId
+        if (pid.isNotBlank()) {
+            firebaseUnsubDmInbox = FirebaseRtdbRepository.subscribeDmInbox(pid) { inbox ->
+                mergeIncomingDmInbox(inbox)
+                inbox.forEach { item ->
+                    if (!firebaseConvUnsubs.containsKey(item.convId)) {
+                        firebaseConvUnsubs[item.convId] = FirebaseRtdbRepository.subscribeMessages(item.convId) { msgs ->
+                            mergeConversationMessages(item.convId, item.fromPlayerId, item.fromName, msgs)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun mapRemoteFeaturing(
+        rf: RemoteFeaturingRecord,
+        mySafeId: String,
+        cur: AllStarzGameState,
+        existing: CollabRequestRecord?
+    ): CollabRequestRecord {
+        val isIncoming = rf.toPlayerId == mySafeId && rf.fromPlayerId != mySafeId
+        val partnerId = if (isIncoming) rf.fromPlayerId else rf.toPlayerId
+        val partnerName = if (isIncoming) rf.fromArtistName else rf.toArtistName
+        val partnerRival = cur.rivals.firstOrNull { it.id == partnerId }
+        val normalizedStatus = when (rf.status.lowercase()) {
+            "pending" -> if (isIncoming) "incoming_pending" else "sent"
+            else -> rf.status.lowercase()
+        }
+        return existing?.copy(
+            status = normalizedStatus,
+            counterFee = if (rf.counterFee > 0L) rf.counterFee else existing.counterFee,
+            counterRevenueSplit = if (rf.counterRevenueSplit > 0) rf.counterRevenueSplit else existing.counterRevenueSplit,
+            counterRightsSplit = if (rf.counterRightsSplit > 0) rf.counterRightsSplit else existing.counterRightsSplit,
+            counterVersesCount = if (rf.counterVersesCount > 0) rf.counterVersesCount else existing.counterVersesCount
+        ) ?: CollabRequestRecord(
+            id = rf.id,
+            artistId = partnerId,
+            artistName = partnerName.ifBlank { partnerRival?.name ?: "Artiste" },
+            artistHandle = partnerRival?.handle ?: "@" + partnerName.lowercase().replace(Regex("[^a-z0-9]"), "").ifBlank { "artiste" },
+            artistGenre = partnerRival?.genreId ?: "pop",
+            artistPopularity = partnerRival?.popularity ?: 55,
+            direction = if (isIncoming) "incoming" else "outgoing",
+            status = normalizedStatus,
+            trackMode = rf.trackMode,
+            songId = rf.songId,
+            songTitle = rf.songTitle,
+            feeOffer = rf.fee,
+            revenueSplit = rf.revenueSplit,
+            rightsSplit = rf.rightsSplit,
+            versesCount = rf.versesCount,
+            counterFee = rf.counterFee,
+            counterRevenueSplit = rf.counterRevenueSplit,
+            counterRightsSplit = rf.counterRightsSplit,
+            counterVersesCount = rf.counterVersesCount,
+            conditions = rf.conditions,
+            conceptNote = rf.conceptNote,
+            dayOffset = cur.artist.dayOffset,
+            history = listOf(CollabHistoryItem("En ligne", "Synchronisé via All Starz Online"))
+        )
+    }
+
+    private fun mergeIncomingDmInbox(inbox: List<RemoteDmInboxItem>) {
+        if (inbox.isEmpty()) return
+        val cur = _gameState.value
+        val mySafeId = cur.playerId.replace(Regex("[.#$\\[\\]/]"), "_")
+        var changed = false
+        val threads = cur.chatThreads.toMutableList()
+        inbox.forEach { item ->
+            if (item.fromPlayerId == mySafeId) return@forEach
+            val idx = threads.indexOfFirst { it.contactId == item.fromPlayerId }
+            val incomingMsg = ChatMessageRecord(
+                id = item.lastMsgId,
+                senderIsPlayer = false,
+                text = item.text,
+                timeLabel = item.timeLabel.ifBlank { "En ligne" }
+            )
+            if (idx >= 0) {
+                val th = threads[idx]
+                if (th.messages.none { it.id == item.lastMsgId }) {
+                    threads[idx] = th.copy(
+                        unreadCount = th.unreadCount + 1,
+                        messages = (th.messages + incomingMsg).takeLast(100)
+                    )
+                    changed = true
+                }
+            } else {
+                val handle = "@" + item.fromName.lowercase().replace(Regex("[^a-z0-9]"), "").ifBlank { "artiste" }
+                threads.add(
+                    0,
+                    ChatThreadRecord(
+                        contactId = item.fromPlayerId,
+                        contactName = item.fromName,
+                        contactRole = "Artiste en ligne",
+                        handle = handle,
+                        archetype = "online_player",
+                        relationship = 55,
+                        unreadCount = 1,
+                        messages = listOf(incomingMsg)
+                    )
+                )
+                changed = true
+            }
+        }
+        if (changed) {
+            val next = cur.copy(chatThreads = threads)
+            _gameState.value = next
+            syncUiFromGame(next)
+        }
+    }
+
+    private fun mergeConversationMessages(
+        convId: String,
+        peerId: String,
+        peerName: String,
+        msgs: List<com.allstarz.app.core.network.RemotePrivateMessage>
+    ) {
+        if (msgs.isEmpty()) return
+        val cur = _gameState.value
+        val mySafeId = cur.playerId.replace(Regex("[.#$\\[\\]/]"), "_")
+        val idx = cur.chatThreads.indexOfFirst { it.contactId == peerId || convId.contains(it.contactId) }
+        val converted = msgs.map { rm ->
+            ChatMessageRecord(
+                id = rm.id,
+                senderIsPlayer = rm.fromPlayerId == mySafeId,
+                text = rm.text,
+                timeLabel = rm.timeLabel.ifBlank { "En ligne" }
+            )
+        }
+        val threads = cur.chatThreads.toMutableList()
+        if (idx >= 0) {
+            val existing = threads[idx]
+            val existingIds = existing.messages.map { it.id }.toSet()
+            val added = converted.filter { it.id !in existingIds }
+            if (added.isNotEmpty()) {
+                threads[idx] = existing.copy(messages = (existing.messages + added).takeLast(100))
+                val next = cur.copy(chatThreads = threads)
+                _gameState.value = next
+                syncUiFromGame(next)
+            }
+        } else if (peerId.isNotBlank()) {
+            val handle = "@" + peerName.lowercase().replace(Regex("[^a-z0-9]"), "").ifBlank { "artiste" }
+            threads.add(
+                0,
+                ChatThreadRecord(
+                    contactId = peerId,
+                    contactName = peerName,
+                    contactRole = "Artiste en ligne",
+                    handle = handle,
+                    archetype = "online_player",
+                    relationship = 55,
+                    unreadCount = converted.count { !it.senderIsPlayer },
+                    messages = converted
+                )
+            )
+            val next = cur.copy(chatThreads = threads)
+            _gameState.value = next
+            syncUiFromGame(next)
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
-        firebaseUnsubPlayers?.invoke()
+        clearRealtimeSubscriptions()
     }
 
     private fun syncUiFromGame(
@@ -296,10 +599,23 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
         _gameState.value = next
         syncUiFromGame(next, feedbackBanner = feedback)
         viewModelScope.launch {
-            repository.saveGameState(next)
+            SimulationLock.mutex.withLock {
+                repository.saveGameState(next)
+            }
             if (next.hasStartedCareer) {
                 FirebaseRtdbRepository.syncPlayer(next.playerId, next.artist)
                 next.dramaEngine.activeMajor?.let { FirebaseRtdbRepository.publishDramaEvent(next.playerId, it) }
+                val lifestyle = CareerEcosystemEngine.computeLifestyleStatus(next)
+                FirebaseRtdbRepository.syncCareerEcosystemSnapshot(
+                    playerId = next.playerId,
+                    merchDropsCount = next.merchDrops.size,
+                    merchRevenue = next.merchTotalRevenue,
+                    luxuryAssetsCount = next.ownedLuxuryAssets.size,
+                    luxuryPortfolioValue = lifestyle.totalAssetValue,
+                    lifestyleTier = lifestyle.tierLabel,
+                    agencyStaffCount = next.agencyStaff.size,
+                    monthlyAgencyPayroll = next.agencyStaff.sumOf { it.monthlySalary }
+                )
             }
         }
     }
@@ -362,6 +678,7 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
             )
         )
         next = SocialUniverseEngine.ensurePopulated(next, _catalogs.value)
+        next = GlobalSimulationEngine.ensureInitialized(next, _catalogs.value)
         next = StudioEngine.ensureIncomingCollabSeeded(next)
         next = IndustryBus.emit(next, "career.started", "CoreEngine", "start_$pid", "$cleanName (${origin.name})").first
         commitGame(next, "Carrière lancée avec ${Lot1Catalog.formatCurrencyEuro(origin.startingCash)} !")
@@ -369,18 +686,23 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
 
     fun resetCareer() {
         viewModelScope.launch {
-            repository.clearAll()
-            val bundledRivals = repository.loadBundledWorldStateRivals()
-            val fresh = SocialUniverseEngine.ensurePopulated(
-                EmpireEngine.initializeEmpire(
-                    AllStarzGameState(
-                        playerId = "plr_${UUID.randomUUID().toString().take(8)}",
-                        hasStartedCareer = false,
-                        rivals = bundledRivals
-                    )
-                ),
-                _catalogs.value
-            )
+            val fresh = SimulationLock.mutex.withLock {
+                repository.clearAll()
+                val bundledRivals = repository.loadBundledWorldStateRivals()
+                val seeded = SocialUniverseEngine.ensurePopulated(
+                    EmpireEngine.initializeEmpire(
+                        AllStarzGameState(
+                            playerId = "plr_${UUID.randomUUID().toString().take(8)}",
+                            hasStartedCareer = false,
+                            rivals = bundledRivals
+                        )
+                    ),
+                    _catalogs.value
+                )
+                CareerEcosystemEngine.ensureCandidatesPopulated(
+                    GlobalSimulationEngine.ensureInitialized(seeded, _catalogs.value)
+                )
+            }
             _gameState.value = fresh
             syncUiFromGame(fresh, timeTransition = Lot1TimeTransitionState(), feedbackBanner = null)
         }
@@ -389,9 +711,12 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
     fun importLegacySaveJson(rawJson: String) {
         val parsed = repository.parseLegacyWebSaveJson(rawJson)
         parsed.onSuccess { imported ->
-            val initialized = SocialUniverseEngine.ensurePopulated(
-                EmpireEngine.initializeEmpire(
-                    imported.copy(rivals = _gameState.value.rivals)
+            val initialized = GlobalSimulationEngine.ensureInitialized(
+                SocialUniverseEngine.ensurePopulated(
+                    EmpireEngine.initializeEmpire(
+                        imported.copy(rivals = _gameState.value.rivals)
+                    ),
+                    _catalogs.value
                 ),
                 _catalogs.value
             )
@@ -540,11 +865,11 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
             )
             cur = StudioEngine.processScheduledReleases(cur)
 
-            // Simulate weekly engine ticks for every crossed week
+            // Simulate weekly engine ticks + GlobalSimulationEngine autonomous world cycles
             val weeksToTick = (newWeek - prevWeek).coerceAtLeast(0)
             if (days == 1) {
                 cur = DramaEngine.tickDay(cur)
-                cur = EmpireEngine.simulateIndustryCompetition(cur, isWeek = false)
+                cur = GlobalSimulationEngine.tickDay(cur, _catalogs.value)
             } else {
                 val ticks = max(1, weeksToTick)
                 repeat(ticks) {
@@ -553,8 +878,15 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
                     cur = afterStreams
                     cur = EmpireEngine.tickEmpireWeek(cur)
                     cur = DramaEngine.tickWeek(cur)
+                    cur = GlobalSimulationEngine.tickDay(cur, _catalogs.value)
+                    cur = GlobalSimulationEngine.tickWeek(cur, _catalogs.value)
                 }
             }
+            cur = cur.copy(
+                globalSimulation = cur.globalSimulation.copy(
+                    lastRealCatchupMs = System.currentTimeMillis()
+                )
+            )
 
             // Organic fan drift
             val organicFans = if (cur.artist.fans > 0L) {
@@ -566,10 +898,11 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
                 )
             }
 
-            // Monthly living expenses
+            // Monthly living expenses + idempotent StarzLuxe/StarzAgency monthly billing
             if (days >= 30) {
                 cur = EmpireEngine.addFinanceEntry(cur, "Frais personnels mensuels", "life", -180L)
             }
+            cur = CareerEcosystemEngine.processMonthlyBilling(cur)
 
             val newDate = Lot1Catalog.formatAccueilDateSingle(newDay)
             val cashDelta = cur.artist.cash - beforeArtist.cash
@@ -619,7 +952,9 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
                 game = cur,
                 timeTransition = Lot1TimeTransitionState(isRunning = false, label = "", summary = summary)
             )
-            repository.saveGameState(cur)
+            SimulationLock.mutex.withLock {
+                repository.saveGameState(cur)
+            }
             if (cur.hasStartedCareer) {
                 FirebaseRtdbRepository.syncPlayer(cur.playerId, cur.artist)
             }
@@ -824,8 +1159,9 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
         conditions: String,
         conceptNote: String
     ) {
+        val prev = _gameState.value
         val res = StudioEngine.sendCollabRequest(
-            state = _gameState.value,
+            state = prev,
             artistId = artistId,
             trackMode = trackMode,
             songId = songId,
@@ -837,26 +1173,67 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
             conditions = conditions,
             conceptNote = conceptNote
         )
+        if (res.success) {
+            res.state.collabRequests.firstOrNull()?.let { created ->
+                FirebaseRtdbRepository.publishFeaturingRequest(
+                    playerId = prev.playerId,
+                    targetPlayerId = artistId,
+                    songTitle = created.songTitle,
+                    fee = created.feeOffer,
+                    reqId = created.id,
+                    fromArtistName = prev.artist.stageName,
+                    toArtistName = created.artistName,
+                    songId = created.songId,
+                    revenueSplit = created.revenueSplit,
+                    rightsSplit = created.rightsSplit,
+                    versesCount = created.versesCount,
+                    conditions = created.conditions,
+                    conceptNote = created.conceptNote,
+                    trackMode = created.trackMode
+                )
+            }
+        }
         commitGame(res.state, res.message)
     }
 
     fun studioRespondCollab(reqId: String, accept: Boolean, acceptCounter: Boolean = false) {
         val res = StudioEngine.respondCollabRequest(_gameState.value, reqId, accept, acceptCounter)
+        if (res.success) {
+            res.state.collabRequests.firstOrNull { it.id == reqId }?.let { updated ->
+                FirebaseRtdbRepository.respondFeaturingRequest(reqId, updated.status)
+            }
+        }
         commitGame(res.state, res.message)
     }
 
     fun studioConfirmCollab(reqId: String) {
         val res = StudioEngine.confirmCollabRequest(_gameState.value, reqId)
+        if (res.success) {
+            FirebaseRtdbRepository.respondFeaturingRequest(reqId, "confirmed")
+        }
         commitGame(res.state, res.message)
     }
 
     fun studioCounterCollab(reqId: String, fee: Long, revSplit: Int, rightsSplit: Int, verses: Int) {
         val res = StudioEngine.counterCollabRequest(_gameState.value, reqId, fee, revSplit, rightsSplit, verses)
+        if (res.success) {
+            FirebaseRtdbRepository.respondFeaturingRequest(
+                featId = reqId,
+                status = "countered",
+                counterFee = fee,
+                counterRevenueSplit = revSplit,
+                counterRightsSplit = rightsSplit,
+                counterVersesCount = verses
+            )
+        }
         commitGame(res.state, res.message)
     }
 
     fun studioCancelCollab(reqId: String) {
         val res = StudioEngine.cancelCollabRequest(_gameState.value, reqId)
+        if (res.success) {
+            FirebaseRtdbRepository.respondFeaturingRequest(reqId, "cancelled")
+        }
         commitGame(res.state, res.message)
     }
 
@@ -957,13 +1334,17 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
             ) + cur.stageProjects
         }
         val nextId = if (exists) activeId else updatedProjects.first().id
+        val isExplicitSave = design == cur.stageDesign
+        if (isExplicitSave && cur.hasStartedCareer) {
+            FirebaseRtdbRepository.syncStageDesign(cur.playerId, nextId, design)
+        }
         commitGame(
             cur.copy(
                 stageDesign = design,
                 stageProjects = updatedProjects,
                 activeStageProjectId = nextId
             ),
-            "Scène AllStage sauvegardée."
+            if (isExplicitSave) "Scène AllStage sauvegardée." else null
         )
     }
 
@@ -1246,7 +1627,9 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
         val d = _catalogs.value.appsCatalog.dealMarketplace.firstOrNull { it.id == dealId } ?: return
         if (dealId in cur.signedDealIds) return
         val nego = cur.dealNegotiations.firstOrNull { it.dealId == dealId }
-        val amount = nego?.currentOffer ?: d.baseAmount
+        val baseAmt = nego?.currentOffer ?: d.baseAmount
+        val dealMult = CareerEcosystemEngine.getAgencyDealMult(cur)
+        val amount = (baseAmt * dealMult).roundToLong()
         var next = EmpireEngine.addFinanceEntry(cur, "Deal ${d.partner}", "contract", amount)
         val updatedNegos = next.dealNegotiations.map {
             if (it.dealId == dealId) it.copy(status = "accepted", partnerReply = "Contrat signé et versé !") else it
@@ -1325,7 +1708,8 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
         val cur = _gameState.value
         val b = _catalogs.value.appsCatalog.brands.firstOrNull { it.id == brandId } ?: return
         if (brandId in cur.signedBrandIds) return
-        var next = EmpireEngine.addFinanceEntry(cur, "Contrat ${b.name}", "brand", b.budget)
+        val finalPayout = (b.budget * CareerEcosystemEngine.getAgencyDealMult(cur)).roundToLong()
+        var next = EmpireEngine.addFinanceEntry(cur, "Contrat ${b.name}", "brand", finalPayout)
         next = next.copy(
             signedBrandIds = next.signedBrandIds + brandId,
             artist = next.artist.copy(
@@ -1333,7 +1717,7 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
                 hype = (next.artist.hype + 5).coerceIn(0, 100)
             )
         )
-        commitGame(next, "Ambassadeur ${b.name} (+${Lot1Catalog.formatCurrencyEuro(b.budget)}) !")
+        commitGame(next, "Ambassadeur ${b.name} (+${Lot1Catalog.formatCurrencyEuro(finalPayout)}) !")
     }
 
     fun appCreateOwnedBrand(name: String, sector: String, tagline: String) {
@@ -1420,6 +1804,7 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
             socialPosts = cur.socialPosts.map { if (it.id == postId) it.copy(likes = (it.likes + delta).coerceAtLeast(0)) else it },
             allTokVideos = cur.allTokVideos.map { if (it.id == postId) it.copy(likes = (it.likes + delta).coerceAtLeast(0)) else it }
         )
+        FirebaseRtdbRepository.togglePostLike(postId, cur.playerId, !already)
         commitGame(next, null)
     }
 
@@ -1432,6 +1817,7 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
             repostedPostIds = nextReposts,
             socialPosts = cur.socialPosts.map { if (it.id == postId) it.copy(reposts = (it.reposts + delta).coerceAtLeast(0)) else it }
         )
+        FirebaseRtdbRepository.togglePostRepost(postId, cur.playerId, !already)
         commitGame(next, if (!already) "Republication partagée !" else null)
     }
 
@@ -1464,6 +1850,7 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
                 if (it.id == postId) it.copy(comments = it.comments + 1, commentItems = it.commentItems + item) else it
             }
         )
+        FirebaseRtdbRepository.addPostComment(postId, item)
         commitGame(next, "Commentaire publié.")
     }
 
@@ -1664,20 +2051,50 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun chatSendMessage(contactId: String, text: String) {
+        val clean = text.trim()
+        if (clean.isBlank()) return
         val cur = _gameState.value
         val thread = cur.chatThreads.firstOrNull { it.contactId == contactId } ?: return
-        val (replyText, relGain) = ChatAiEngine.buildContextualReply(thread.contactName, thread.archetype, text, cur)
-        val userMsg = ChatMessageRecord("m_${System.nanoTime()}", true, text, "À l'instant")
-        val replyMsg = ChatMessageRecord("r_${System.nanoTime()}", false, replyText, "À l'instant")
-        val nextThreads = cur.chatThreads.map { t ->
-            if (t.contactId == contactId) {
-                t.copy(
-                    relationship = (t.relationship + relGain).coerceIn(0, 100),
-                    messages = t.messages + userMsg + replyMsg
-                )
-            } else t
+        val msgId = "m_${System.nanoTime()}"
+        val userMsg = ChatMessageRecord(msgId, true, clean, "À l'instant")
+
+        if (thread.archetype == "online_player" || contactId.startsWith("plr_")) {
+            val pair = listOf(cur.playerId, contactId).sorted()
+            val convId = "dm_${pair[0]}_${pair[1]}"
+            FirebaseRtdbRepository.sendPrivateMessage(
+                convId = convId,
+                msgId = msgId,
+                fromId = cur.playerId,
+                toId = contactId,
+                fromName = cur.artist.stageName,
+                text = clean,
+                timeLabel = "À l'instant"
+            )
+            if (!firebaseConvUnsubs.containsKey(convId)) {
+                firebaseConvUnsubs[convId] = FirebaseRtdbRepository.subscribeMessages(convId) { msgs ->
+                    mergeConversationMessages(convId, contactId, thread.contactName, msgs)
+                }
+            }
+            val nextThreads = cur.chatThreads.map { t ->
+                if (t.contactId == contactId) {
+                    t.copy(unreadCount = 0, messages = (t.messages + userMsg).takeLast(100))
+                } else t
+            }
+            commitGame(cur.copy(chatThreads = nextThreads), null)
+        } else {
+            val (replyText, relGain) = ChatAiEngine.buildContextualReply(thread.contactName, thread.archetype, clean, cur)
+            val replyMsg = ChatMessageRecord("r_${System.nanoTime()}", false, replyText, "À l'instant")
+            val nextThreads = cur.chatThreads.map { t ->
+                if (t.contactId == contactId) {
+                    t.copy(
+                        relationship = (t.relationship + relGain).coerceIn(0, 100),
+                        unreadCount = 0,
+                        messages = (t.messages + userMsg + replyMsg).takeLast(100)
+                    )
+                } else t
+            }
+            commitGame(cur.copy(chatThreads = nextThreads), null)
         }
-        commitGame(cur.copy(chatThreads = nextThreads), null)
     }
 
     fun chatSendAllCordMessage(channelId: String, text: String) {
@@ -1755,6 +2172,68 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
             )
         )
         commitGame(next, "Attaché de Presse recruté (-2 500 € · +5 Réputation) !")
+    }
+
+    // StarzMerch, StarzLuxe & StarzAgency actions
+    fun appLaunchMerchDrop(
+        itemType: String,
+        linkedProjectId: String,
+        linkedProjectTitle: String,
+        qualityTier: String,
+        unitPrice: Long
+    ) {
+        val res = CareerEcosystemEngine.launchMerchDrop(
+            state = _gameState.value,
+            itemType = itemType,
+            linkedProjectId = linkedProjectId,
+            linkedProjectTitle = linkedProjectTitle,
+            qualityTier = qualityTier,
+            unitPrice = unitPrice
+        )
+        commitGame(res.state, res.message)
+    }
+
+    fun appBuyLuxuryAsset(catalogId: String) {
+        val res = CareerEcosystemEngine.buyLuxuryAsset(_gameState.value, catalogId)
+        commitGame(res.state, res.message)
+    }
+
+    fun appSellLuxuryAsset(ownedId: String) {
+        val res = CareerEcosystemEngine.sellLuxuryAsset(_gameState.value, ownedId)
+        commitGame(res.state, res.message)
+    }
+
+    fun appSetPrimaryResidence(ownedId: String) {
+        val res = CareerEcosystemEngine.setPrimaryResidence(_gameState.value, ownedId)
+        commitGame(res.state, res.message)
+    }
+
+    fun appSignVipLuxuryBrand(vipId: String) {
+        val res = CareerEcosystemEngine.signVipLuxuryBrand(_gameState.value, vipId)
+        commitGame(res.state, res.message)
+    }
+
+    fun appRecruitAgencyStaff(candidateId: String) {
+        val res = CareerEcosystemEngine.recruitStaffMember(_gameState.value, candidateId)
+        commitGame(res.state, res.message)
+    }
+
+    fun appPromoteAgencyStaff(roleId: String) {
+        val res = CareerEcosystemEngine.promoteStaffMember(_gameState.value, roleId)
+        commitGame(res.state, res.message)
+    }
+
+    fun appFireAgencyStaff(roleId: String) {
+        val res = CareerEcosystemEngine.fireStaffMember(_gameState.value, roleId)
+        commitGame(res.state, res.message)
+    }
+
+    fun appRefreshAgencyCandidates() {
+        val cur = _gameState.value
+        val next = cur.copy(
+            agencyCandidates = CareerEcosystemEngine.generateAgencyCandidates(cur.artist.dayOffset + Random.nextInt(1, 999))
+        )
+        commitGame(next, "Nouveaux profils de spécialistes chargés !")
     }
 }
 

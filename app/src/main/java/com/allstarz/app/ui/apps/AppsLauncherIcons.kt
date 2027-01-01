@@ -458,6 +458,118 @@ fun StarzAppTileBadge(
                 drawCircle(Color(0xFFFACC15), radius = 4f * sx, center = px(44.5f, 19.5f))
             }
 
+            "allfeat" -> {
+                drawRoundRect(Color(0xFF082F49), cornerRadius = corner)
+                drawCircle(Color(0xFF0EA5E9).copy(alpha = 0.25f), radius = 19f * sx, center = px(32f, 32f))
+                // Left mic capsule
+                drawRoundRect(
+                    color = Color(0xFF38BDF8),
+                    topLeft = px(18f, 18f),
+                    size = sz(9f, 15f),
+                    cornerRadius = CornerRadius(4.5f * sx, 4.5f * sy)
+                )
+                drawLine(Color(0xFF38BDF8), px(22.5f, 33f), px(22.5f, 43f), strokeWidth = 3f * sx, cap = StrokeCap.Round)
+                drawLine(Color(0xFF38BDF8), px(18.5f, 43f), px(26.5f, 43f), strokeWidth = 2.8f * sx, cap = StrokeCap.Round)
+                // Right mic capsule
+                drawRoundRect(
+                    color = Color(0xFF60A5FA),
+                    topLeft = px(37f, 21f),
+                    size = sz(9f, 15f),
+                    cornerRadius = CornerRadius(4.5f * sx, 4.5f * sy)
+                )
+                drawLine(Color(0xFF60A5FA), px(41.5f, 36f), px(41.5f, 46f), strokeWidth = 3f * sx, cap = StrokeCap.Round)
+                drawLine(Color(0xFF60A5FA), px(37.5f, 46f), px(45.5f, 46f), strokeWidth = 2.8f * sx, cap = StrokeCap.Round)
+                // Intertwined studio soundwave
+                val linkWave = Path().apply {
+                    moveTo(27f * sx, 25f * sy)
+                    cubicTo(30.5f * sx, 19f * sy, 33.5f * sx, 33f * sy, 37f * sx, 28f * sy)
+                }
+                drawPath(linkWave, Color(0xFFA5F3FC), style = Stroke(width = 2.8f * sx, cap = StrokeCap.Round))
+            }
+
+            "starzmerch" -> {
+                drawRoundRect(Color(0xFF2E1065), cornerRadius = corner)
+                // Stylized hoodie silhouette
+                val hoodie = Path().apply {
+                    moveTo(24f * sx, 18f * sy)
+                    quadraticTo(32f * sx, 14f * sy, 40f * sx, 18f * sy)
+                    lineTo(49f * sx, 25f * sy)
+                    lineTo(45f * sx, 35f * sy)
+                    lineTo(41f * sx, 32f * sy)
+                    lineTo(41f * sx, 48f * sy)
+                    lineTo(23f * sx, 48f * sy)
+                    lineTo(23f * sx, 32f * sy)
+                    lineTo(19f * sx, 35f * sy)
+                    lineTo(15f * sx, 25f * sy)
+                    close()
+                }
+                drawPath(hoodie, Color(0xFFC084FC))
+                drawPath(hoodie, Color(0xFFF472B6), style = Stroke(width = 2.4f * sx, join = StrokeJoin.Round))
+                // Creator price tag emblem
+                drawCircle(Color(0xFFEC4899), radius = 4.6f * sx, center = px(32f, 34f))
+                drawCircle(Color.White, radius = 1.6f * sx, center = px(32f, 34f))
+            }
+
+            "starzluxe" -> {
+                drawRoundRect(Color(0xFF1C1406), cornerRadius = corner)
+                // Faceted golden luxury diamond
+                val crownTop = Path().apply {
+                    moveTo(21f * sx, 18f * sy)
+                    lineTo(43f * sx, 18f * sy)
+                    lineTo(50f * sx, 28f * sy)
+                    lineTo(32f * sx, 49f * sy)
+                    lineTo(14f * sx, 28f * sy)
+                    close()
+                }
+                drawPath(crownTop, Color(0xFFF59E0B).copy(alpha = 0.28f))
+                drawPath(crownTop, Color(0xFFFACC15), style = Stroke(width = 3f * sx, join = StrokeJoin.Round))
+                drawLine(Color(0xFFFDE047), px(14f, 28f), px(50f, 28f), strokeWidth = 2.4f * sx)
+                drawLine(Color(0xFFFDE047), px(25f, 18f), px(32f, 49f), strokeWidth = 2f * sx)
+                drawLine(Color(0xFFFDE047), px(39f, 18f), px(32f, 49f), strokeWidth = 2f * sx)
+            }
+
+            "starzagency" -> {
+                drawRoundRect(Color(0xFF0F172A), cornerRadius = corner)
+                // Metallic executive briefcase
+                drawRoundRect(
+                    color = Color(0xFF334155),
+                    topLeft = px(14f, 23f),
+                    size = sz(36f, 24f),
+                    cornerRadius = CornerRadius(5f * sx, 5f * sy)
+                )
+                drawRoundRect(
+                    color = Color(0xFFCBD5E1),
+                    topLeft = px(14f, 23f),
+                    size = sz(36f, 24f),
+                    cornerRadius = CornerRadius(5f * sx, 5f * sy),
+                    style = Stroke(width = 2.6f * sx)
+                )
+                val handle = Path().apply {
+                    moveTo(25f * sx, 23f * sy)
+                    lineTo(25f * sx, 17.5f * sy)
+                    quadraticTo(25f * sx, 15.5f * sy, 27.5f * sx, 15.5f * sy)
+                    lineTo(36.5f * sx, 15.5f * sy)
+                    quadraticTo(39f * sx, 15.5f * sy, 39f * sx, 17.5f * sy)
+                    lineTo(39f * sx, 23f * sy)
+                }
+                drawPath(handle, Color(0xFFCBD5E1), style = Stroke(width = 2.8f * sx))
+                // VIP star emblem
+                val vipStar = Path().apply {
+                    moveTo(32f * sx, 28f * sy)
+                    lineTo(34f * sx, 33f * sy)
+                    lineTo(39f * sx, 33.5f * sy)
+                    lineTo(35.2f * sx, 37f * sy)
+                    lineTo(36.3f * sx, 42f * sy)
+                    lineTo(32f * sx, 39.3f * sy)
+                    lineTo(27.7f * sx, 42f * sy)
+                    lineTo(28.8f * sx, 37f * sy)
+                    lineTo(25f * sx, 33.5f * sy)
+                    lineTo(30f * sx, 33f * sy)
+                    close()
+                }
+                drawPath(vipStar, Color(0xFF38BDF8))
+            }
+
             else -> {
                 drawRoundRect(Color(0xFF1E293B), cornerRadius = corner)
                 drawCircle(Color(0xFF38BDF8), radius = 12f * sx, center = px(32f, 32f))

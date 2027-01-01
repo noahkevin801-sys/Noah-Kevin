@@ -60,6 +60,7 @@ object StudioEngine {
         val studio = StudioData.getStudio(state.studio.activeStudioId)
 
         val effectiveCollab = isCollab || featuringName.isNotBlank()
+        val agencyQuality = CareerEcosystemEngine.getAgencyQualityBonus(state)
         val quality = StudioData.computeQualityPreview(
             vocals = state.artist.skills.vocals,
             writing = state.artist.skills.writing,
@@ -71,7 +72,8 @@ object StudioEngine {
             ownedEquipmentIds = state.studio.ownedEquipmentIds,
             mixTierId = mixTier,
             masterTierId = masterTier,
-            isCollab = effectiveCollab
+            isCollab = effectiveCollab,
+            agencyQualityBonus = agencyQuality
         )
 
         if (saveAsWritten) {
@@ -243,7 +245,8 @@ object StudioEngine {
             ownedEquipmentIds = state.studio.ownedEquipmentIds,
             mixTierId = song.mixTier,
             masterTierId = song.masterTier,
-            isCollab = song.isCollab
+            isCollab = song.isCollab,
+            agencyQualityBonus = CareerEcosystemEngine.getAgencyQualityBonus(state)
         ).coerceAtLeast(song.quality)
 
         val updatedSong = song.copy(
@@ -341,10 +344,11 @@ object StudioEngine {
             viralScore = (song.quality / 2 + platforms.size * 4 + if (song.isDissTrack) 12 else 0).coerceIn(15, 95),
             lifecyclePhase = "sortie"
         )
+        val pressHypeBonus = CareerEcosystemEngine.getAgencyPressHypeBonus(state)
         var next = state.copy(
             songs = state.songs.map { if (it.id == songId) updatedSong else it },
             artist = state.artist.copy(
-                hype = (state.artist.hype + 8).coerceIn(0, 100),
+                hype = (state.artist.hype + 8 + pressHypeBonus).coerceIn(0, 100),
                 fame = (state.artist.fame + if (song.quality >= 75) 3 else 1).coerceIn(0, 100),
                 fans = state.artist.fans + max(25L, firstStreams / 12L),
                 monthlyListeners = state.artist.monthlyListeners + (firstStreams / 2L),
@@ -694,6 +698,36 @@ object StudioEngine {
         return state.copy(collabRequests = listOf(req) + state.collabRequests)
     }
 
+    fun computeCollabAcceptanceProbability(
+        state: AllStarzGameState,
+        partner: CollabArtistProfile,
+        feeOffer: Long,
+        revenueSplit: Int,
+        rightsSplit: Int
+    ): Int {
+        if (feeOffer == 0L && partner.relationScore >= 80) return 96
+        val feeRatio = if (partner.baseFee > 0L) (feeOffer.toDouble() / partner.baseFee).coerceIn(0.0, 1.5) else 1.0
+        val playerGenreLabel = StudioData.getGenrePill(state.artist.genreId).label
+        val genreAffinity = if (partner.genreLabel.equals(playerGenreLabel, true)) 12 else 3
+        val repGap = ((state.artist.reputation - partner.reputation) * 0.25).toInt()
+        val relBonus = (partner.relationScore * 0.35).toInt()
+        val splitBonus = (((revenueSplit + rightsSplit) / 2.0 - 35.0) * 0.45).toInt()
+        val prob = (18 + (feeRatio * 46).toInt() + genreAffinity + repGap + relBonus + splitBonus)
+        return prob.coerceIn(5, 98)
+    }
+
+    fun getPartnerAudienceEstimate(state: AllStarzGameState, artistId: String, fallbackPopularity: Int): Long {
+        val npc = state.globalSimulation.npcArtists[artistId]
+        if (npc != null) {
+            return npc.fanSegments.totalAudience().coerceAtLeast(1200L)
+        }
+        val rival = state.rivals.firstOrNull { it.id == artistId }
+        if (rival != null) {
+            return max(rival.monthlyListeners, rival.fans).coerceAtLeast(1200L)
+        }
+        return (fallbackPopularity.toLong() * 850L).coerceAtLeast(1500L)
+    }
+
     fun sendCollabRequest(
         state: AllStarzGameState,
         artistId: String,
@@ -716,7 +750,8 @@ object StudioEngine {
             futureTitle.isNotBlank() -> futureTitle.trim()
             else -> "Nouveau Featuring (${partner.name})"
         }
-        val safeFee = feeOffer.coerceAtLeast(0L)
+        val freeExchange = feeOffer == 0L && partner.relationScore >= 80
+        val safeFee = if (freeExchange) 0L else feeOffer.coerceAtLeast(0L)
         val safeRev = revenueSplit.coerceIn(5, 95)
         val safeRights = rightsSplit.coerceIn(5, 95)
         val safeVerses = versesCount.coerceIn(1, 3)
@@ -726,6 +761,13 @@ object StudioEngine {
         val splitFriendly = (safeRev + safeRights) / 2.0
 
         val (status, reason, cFee, cRev, cRights) = when {
+            freeExchange -> {
+                Quintuple(
+                    "accepted_pending_confirm",
+                    "${partner.name} accepte un échange gratuit grâce à votre relation privilégiée (${partner.relationScore}%) !",
+                    0L, 0, 0
+                )
+            }
             feeRatio < 0.35 && partner.relationScore < 65 -> {
                 Quintuple(
                     "refused",
@@ -797,6 +839,7 @@ object StudioEngine {
 
     fun respondCollabRequest(state: AllStarzGameState, reqId: String, accept: Boolean, acceptCounter: Boolean = false): ActionResult {
         val req = state.collabRequests.firstOrNull { it.id == reqId } ?: return ActionResult(state, "Demande introuvable.", false)
+        if (req.status == "confirmed") return ActionResult(state, "Collaboration déjà confirmée !", false)
         if (!accept) {
             val updated = req.copy(
                 status = "refused",
@@ -826,13 +869,23 @@ object StudioEngine {
                 history = req.history + CollabHistoryItem("player", "Proposition acceptée & confirmée")
             )
             val prevRel = state.artistRelations[req.artistId] ?: 50
-            var next = EmpireEngine.addFinanceEntry(state, "Cachet featuring reçu : ${req.artistName}", "collab", finalFee)
+            val partnerAudience = getPartnerAudienceEstimate(state, req.artistId, req.artistPopularity)
+            val crossFans = max(35L, (partnerAudience * 0.045).roundToLong()).coerceAtMost(25_000L)
+            val crossListeners = max(60L, (partnerAudience * 0.075).roundToLong()).coerceAtMost(45_000L)
+            var next = if (finalFee > 0L) {
+                EmpireEngine.addFinanceEntry(state, "Cachet featuring reçu : ${req.artistName}", "collab", finalFee)
+            } else state
+            next = applyCollabSongChartBoost(next, req)
             next = next.copy(
                 collabRequests = next.collabRequests.map { if (it.id == reqId) updated else it },
                 artistRelations = next.artistRelations + (req.artistId to (prevRel + 8).coerceAtMost(100)),
-                artist = next.artist.copy(hype = (next.artist.hype + 4).coerceIn(0, 100))
+                artist = next.artist.copy(
+                    hype = (next.artist.hype + 6).coerceIn(0, 100),
+                    fans = next.artist.fans + crossFans,
+                    monthlyListeners = next.artist.monthlyListeners + crossListeners
+                )
             )
-            return ActionResult(next, "Collaboration confirmée avec ${req.artistName} (+$finalFee €) !")
+            return ActionResult(next, "Collaboration confirmée avec ${req.artistName} (+$finalFee € · +$crossFans fans) !")
         } else {
             val updated = req.copy(
                 status = "accepted_pending_confirm",
@@ -850,26 +903,59 @@ object StudioEngine {
         }
     }
 
+    private fun applyCollabSongChartBoost(state: AllStarzGameState, req: CollabRequestRecord): AllStarzGameState {
+        if (req.songId.isBlank()) return state
+        val partnerAudience = getPartnerAudienceEstimate(state, req.artistId, req.artistPopularity)
+        val streamBoost = max(350L, (partnerAudience * 0.14).roundToLong()).coerceAtMost(85_000L)
+        var addedStreams = 0L
+        val nextSongs = state.songs.map { s ->
+            if (s.id == req.songId) {
+                if (s.released) addedStreams = streamBoost
+                s.copy(
+                    isCollab = true,
+                    featuringName = if (s.featuringName.isBlank()) req.artistName else s.featuringName,
+                    streamMultiplier = max(s.streamMultiplier, 1.32),
+                    weeklyStreams = if (s.released) s.weeklyStreams + streamBoost else s.weeklyStreams,
+                    totalStreams = if (s.released) s.totalStreams + streamBoost else s.totalStreams,
+                    bestWeekStreams = if (s.released) max(s.bestWeekStreams, s.weeklyStreams + streamBoost) else s.bestWeekStreams
+                )
+            } else s
+        }
+        return state.copy(
+            songs = nextSongs,
+            artist = state.artist.copy(totalStreams = state.artist.totalStreams + addedStreams)
+        )
+    }
+
     fun confirmCollabRequest(state: AllStarzGameState, reqId: String): ActionResult {
         val req = state.collabRequests.firstOrNull { it.id == reqId } ?: return ActionResult(state, "Demande introuvable.", false)
+        if (req.status == "confirmed") return ActionResult(state, "Collaboration déjà confirmée !", false)
         if (req.feeOffer > state.artist.cash) {
             return ActionResult(state, "Budget insuffisant (${req.feeOffer} € requis pour le cachet).", false)
         }
         val updated = req.copy(
             status = "confirmed",
-            lastReason = "Featuring confirmé ! Tu peux citer ${req.artistName} en studio.",
-            history = req.history + CollabHistoryItem("player", "Collaboration confirmée (-${req.feeOffer} €)")
+            lastReason = "Featuring confirmé ! Audiences croisées & boost AllCharts actif.",
+            history = req.history + CollabHistoryItem("player", "Collaboration confirmée (${if (req.feeOffer > 0L) "-${req.feeOffer} €" else "Échange gratuit"})")
         )
         val prevRel = state.artistRelations[req.artistId] ?: 50
+        val partnerAudience = getPartnerAudienceEstimate(state, req.artistId, req.artistPopularity)
+        val crossFans = max(40L, (partnerAudience * 0.05).roundToLong()).coerceAtMost(30_000L)
+        val crossListeners = max(75L, (partnerAudience * 0.09).roundToLong()).coerceAtMost(55_000L)
         var next = if (req.feeOffer > 0L) {
-            EmpireEngine.addFinanceEntry(state, "Featuring Studio : ${req.artistName}", "studio", -req.feeOffer)
+            EmpireEngine.addFinanceEntry(state, "Featuring AllFeat : ${req.artistName}", "collab", -req.feeOffer)
         } else state
+        next = applyCollabSongChartBoost(next, req)
         next = next.copy(
             collabRequests = next.collabRequests.map { if (it.id == reqId) updated else it },
             artistRelations = next.artistRelations + (req.artistId to (prevRel + 10).coerceAtMost(100)),
-            artist = next.artist.copy(hype = (next.artist.hype + 4).coerceIn(0, 100))
+            artist = next.artist.copy(
+                hype = (next.artist.hype + 6).coerceIn(0, 100),
+                fans = next.artist.fans + crossFans,
+                monthlyListeners = next.artist.monthlyListeners + crossListeners
+            )
         )
-        return ActionResult(next, "Collaboration avec ${req.artistName} confirmée !")
+        return ActionResult(next, "Featuring avec ${req.artistName} confirmé (+$crossFans fans · +6% Hype) !")
     }
 
     fun counterCollabRequest(

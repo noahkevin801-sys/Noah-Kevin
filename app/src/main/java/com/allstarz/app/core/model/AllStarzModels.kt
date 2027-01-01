@@ -601,16 +601,38 @@ data class StageElementInstance(
     val type: String,
     val category: String,
     val label: String,
-    val x: Float = 0f, // -12f .. 12f
+    val x: Float = 0f, // -16f .. 16f
     val y: Float = 0f, // height offset
-    val z: Float = 0f, // -8f .. 8f
+    val z: Float = 0f, // -12f .. 12f
     val w: Float = 3f,
     val h: Float = 1f,
     val d: Float = 2f,
     val rotationDeg: Float = 0f,
+    val rx: Float = 0f,
+    val rz: Float = 0f,
     val colorHex: String = "#38BDF8",
     val material: String = "matte_dark",
-    val shape: String = "box"
+    val shape: String = "box",
+    val locked: Boolean = false,
+    val hidden: Boolean = false,
+    val opacity: Float = 1f,
+    // Lighting Pro properties (spotlights, bars, FX beams)
+    val lightEnabled: Boolean = true,
+    val lightIntensity: Float = 1.5f,
+    val lightRange: Float = 14f,
+    val lightAngle: Float = 28f,
+    // LED Pro properties (screens)
+    val ledPreset: String = "aurora_pulse",
+    val ledBrightness: Float = 1.0f, // 0.0f..2.0f (0%..200%)
+    val ledCustomText: String = "",
+    val ledColorA: String = "#0EA5E9",
+    val ledColorB: String = "#8B5CF6",
+    val ledResolution: String = "uhd4k",
+    // Motion animation properties
+    val motionEnabled: Boolean = false,
+    val motionType: String = "rotate_y", // rotate_y | oscillate_y | slide_x | slide_z | tilt_x | pulse_light
+    val motionAmount: Float = 45f,
+    val motionDuration: Float = 6f
 )
 
 @Serializable
@@ -620,6 +642,10 @@ data class StageDesignState(
     val paletteId: String = "midnight_cyan",
     val lightingPresetId: String = "arena_electric",
     val showroomEnvId: String = "arena",
+    val beamMode: String = "slow_sweep", // static | slow_sweep | strobe | synced
+    val motionPlaying: Boolean = true,
+    val lightingExposure: Float = 1.08f,
+    val lightingFogDensity: Float = 0.018f,
     val elements: List<StageElementInstance> = emptyList()
 )
 
@@ -971,7 +997,80 @@ data class AllStarzGameState(
     val allxVerified: Boolean = false,
     // Studio 2.1.3 Collaborations
     val collabRequests: List<CollabRequestRecord> = emptyList(),
-    val artistRelations: Map<String, Int> = emptyMap()
+    val artistRelations: Map<String, Int> = emptyMap(),
+    // Global Industry Simulation Engine 1.0
+    val globalSimulation: GlobalSimulationState = GlobalSimulationState(),
+    // StarzMerch, StarzLuxe & StarzAgency persistent records
+    val merchDrops: List<MerchDropRecord> = emptyList(),
+    val merchTotalRevenue: Long = 0L,
+    val merchTotalUnitsSold: Int = 0,
+    val lastMerchSalesWeek: Int = 0,
+    val ownedLuxuryAssets: List<OwnedLuxuryAssetRecord> = emptyList(),
+    val primaryResidenceId: String = "",
+    val agencyStaff: List<AgencyStaffMemberRecord> = emptyList(),
+    val agencyCandidates: List<AgencyCandidateRecord> = emptyList(),
+    val lastMonthlyEmpireBillingMonth: Int = 0
+)
+
+@Serializable
+data class MerchDropRecord(
+    val id: String,
+    val itemType: String,
+    val linkedProjectId: String = "",
+    val linkedProjectTitle: String = "",
+    val qualityTier: String = "Standard", // "Standard" | "Premium" | "Luxe"
+    val unitPrice: Long = 35L,
+    val unitCost: Long = 14L,
+    val initialStock: Int = 250,
+    val remainingStock: Int = 250,
+    val unitsSoldTotal: Int = 0,
+    val unitsSoldLastPeriod: Int = 0,
+    val totalRevenue: Long = 0L,
+    val satisfactionScore: Int = 78,
+    val status: String = "En stock", // "En stock" | "Presque épuisé" | "Sold Out"
+    val createdDay: Int = 0
+)
+
+@Serializable
+data class OwnedLuxuryAssetRecord(
+    val id: String,
+    val catalogId: String,
+    val category: String, // "real_estate" | "vehicle" | "watch_jet"
+    val name: String,
+    val subtitle: String = "",
+    val purchasePrice: Long = 0L,
+    val monthlyUpkeep: Long = 0L,
+    val inspBonusMonthly: Int = 0,
+    val repBonus: Int = 0,
+    val vipUnlockTier: Int = 0,
+    val purchasedDay: Int = 0,
+    val isPrimaryResidence: Boolean = false
+)
+
+@Serializable
+data class AgencyStaffMemberRecord(
+    val roleId: String, // "manager" | "executive_producer" | "press_attache" | "tour_agent"
+    val candidateId: String,
+    val name: String,
+    val tier: String = "Junior", // "Junior" | "Confirmé" | "Légendaire"
+    val skillPct: Int = 60,
+    val signingFee: Long = 1500L,
+    val monthlySalary: Long = 1200L,
+    val specialty: String = "",
+    val hiredDay: Int = 0
+)
+
+@Serializable
+data class AgencyCandidateRecord(
+    val id: String,
+    val roleId: String,
+    val name: String,
+    val tier: String = "Junior",
+    val skillPct: Int = 60,
+    val signingFee: Long = 1500L,
+    val monthlySalary: Long = 1200L,
+    val specialty: String = "",
+    val bio: String = ""
 )
 
 @Serializable

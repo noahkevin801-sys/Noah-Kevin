@@ -85,6 +85,7 @@ private val ALL_INTERNAL_APPS = listOf(
     // Musique et streaming
     StarzMiniApp("alltify", "Alltify", "streaming playlists singles albums", AppLauncherCategory.MUSIC),
     StarzMiniApp("allradio", "AllRadio", "radios fm direct promo", AppLauncherCategory.MUSIC),
+    StarzMiniApp("allfeat", "AllFeat", "featuring collab duo artistes studio", AppLauncherCategory.MUSIC),
     StarzMiniApp("allcharts_nav", "AllCharts", "classements tops charts", AppLauncherCategory.MUSIC),
     StarzMiniApp("allstage_nav", "All Stage", "scène 3d concerts scénographie", AppLauncherCategory.MUSIC),
     // Carrière et argent
@@ -92,6 +93,9 @@ private val ALL_INTERNAL_APPS = listOf(
     StarzMiniApp("allbank", "AllFinance", "banque argent revenus graphiques", AppLauncherCategory.CAREER),
     StarzMiniApp("alldeals", "AllDeals", "offres contrats négociation", AppLauncherCategory.CAREER),
     StarzMiniApp("brands", "Starz Brands", "marques drops mode", AppLauncherCategory.CAREER),
+    StarzMiniApp("starzmerch", "StarzMerch", "merchandising vêtements hoodie vinyle boutique", AppLauncherCategory.CAREER),
+    StarzMiniApp("starzluxe", "StarzLuxe", "luxe immobilier voitures montres jets lifestyle", AppLauncherCategory.CAREER),
+    StarzMiniApp("starzagency", "StarzAgency", "agence management staff producteur agent", AppLauncherCategory.CAREER),
     StarzMiniApp("forbes", "All Forbes", "classement fortune richesse", AppLauncherCategory.CAREER),
     StarzMiniApp("allindustry", "AllIndustry", "labels pros marché emploi", AppLauncherCategory.CAREER),
     StarzMiniApp("allawards", "AllAwards", "gala trophées votes prix", AppLauncherCategory.CAREER),
@@ -177,6 +181,31 @@ fun AppsEcosystemScreen(
     onPostSnap: (caption: String, filterId: String, sticker: String, mediaUri: String) -> Unit,
     onGptNewThread: (String) -> Unit = {},
     onGptSendPrompt: (threadId: String, prompt: String) -> Unit = { _, _ -> },
+    onSendCollab: (
+        artistId: String,
+        trackMode: String,
+        songId: String,
+        futureTitle: String,
+        feeOffer: Long,
+        revSplit: Int,
+        rightsSplit: Int,
+        verses: Int,
+        conditions: String,
+        conceptNote: String
+    ) -> Unit = { _, _, _, _, _, _, _, _, _, _ -> },
+    onRespondCollab: (reqId: String, accept: Boolean, acceptCounter: Boolean) -> Unit = { _, _, _ -> },
+    onConfirmCollab: (reqId: String) -> Unit = {},
+    onCounterCollab: (reqId: String, fee: Long, revSplit: Int, rightsSplit: Int, verses: Int) -> Unit = { _, _, _, _, _ -> },
+    onCancelCollab: (reqId: String) -> Unit = {},
+    onLaunchMerchDrop: (itemType: String, linkedProjectId: String, linkedProjectTitle: String, qualityTier: String, unitPrice: Long) -> Unit = { _, _, _, _, _ -> },
+    onBuyLuxuryAsset: (catalogId: String) -> Unit = {},
+    onSellLuxuryAsset: (ownedId: String) -> Unit = {},
+    onSetPrimaryResidence: (ownedId: String) -> Unit = {},
+    onSignVipLuxuryBrand: (vipId: String) -> Unit = {},
+    onRecruitAgencyStaff: (candidateId: String) -> Unit = {},
+    onPromoteAgencyStaff: (roleId: String) -> Unit = {},
+    onFireAgencyStaff: (roleId: String) -> Unit = {},
+    onRefreshAgencyCandidates: () -> Unit = {},
     onOpenDramaModal: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -204,6 +233,9 @@ fun AppsEcosystemScreen(
     }
     val unreadSocial = remember(gameState.notifications) {
         gameState.notifications.count { !it.read && it.category in listOf("social", "beef", "drama") }
+    }
+    val pendingFeatInvites = remember(gameState.collabRequests) {
+        gameState.collabRequests.count { it.direction == "incoming" && it.status == "incoming_pending" }
     }
     val hasActiveDrama = gameState.dramaEngine.activeMajor != null || gameState.dramaEngine.activeMinor != null
 
@@ -240,20 +272,37 @@ fun AppsEcosystemScreen(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(p.glassSubtleBg)
-                            .border(1.dp, p.glassSubtleBorder, RoundedCornerShape(999.dp))
+                            .border(
+                                1.dp,
+                                if (isOnline) Color(0xFF22C55E).copy(alpha = 0.38f) else p.glassSubtleBorder,
+                                RoundedCornerShape(999.dp)
+                            )
                             .padding(horizontal = 9.dp, vertical = 5.dp),
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(if (isOnline) p.accentEmerald else p.textMuted)
-                        )
+                            modifier = Modifier.size(11.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isOnline) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(11.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF22C55E).copy(alpha = 0.28f))
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isOnline) Color(0xFF22C55E) else Color(0xFF6B7280))
+                            )
+                        }
                         Text(
-                            text = if (isOnline) "En ligne" else if (pendingSyncCount > 0) "Local ($pendingSyncCount)" else "Hors-ligne",
-                            color = p.textSecondary,
+                            text = if (isOnline) "En ligne" else "Hors-ligne",
+                            color = if (isOnline) Color(0xFF22C55E) else p.textSecondary,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -396,6 +445,7 @@ fun AppsEcosystemScreen(
                             apps = matches,
                             unreadChat = unreadChat,
                             unreadSocial = unreadSocial,
+                            pendingFeatInvites = pendingFeatInvites,
                             hasActiveDrama = hasActiveDrama,
                             onOpenApp = openAppAction
                         )
@@ -415,6 +465,7 @@ fun AppsEcosystemScreen(
                                 apps = catApps,
                                 unreadChat = unreadChat,
                                 unreadSocial = unreadSocial,
+                                pendingFeatInvites = pendingFeatInvites,
                                 hasActiveDrama = hasActiveDrama,
                                 onOpenApp = openAppAction
                             )
@@ -618,6 +669,40 @@ fun AppsEcosystemScreen(
                 onNewThread = onGptNewThread,
                 onSendPrompt = onGptSendPrompt
             )
+            "allfeat" -> AllFeatApp(
+                gameState = gameState,
+                isOnline = isOnline,
+                onBack = { activeAppId = null },
+                onSendCollab = onSendCollab,
+                onRespondCollab = onRespondCollab,
+                onConfirmCollab = onConfirmCollab,
+                onCounterCollab = onCounterCollab,
+                onCancelCollab = onCancelCollab
+            )
+            "starzmerch" -> StarzMerchApp(
+                gameState = gameState,
+                isOnline = isOnline,
+                onBack = { activeAppId = null },
+                onLaunchMerchDrop = onLaunchMerchDrop
+            )
+            "starzluxe" -> StarzLuxeApp(
+                gameState = gameState,
+                isOnline = isOnline,
+                onBack = { activeAppId = null },
+                onBuyAsset = onBuyLuxuryAsset,
+                onSellAsset = onSellLuxuryAsset,
+                onSetPrimaryResidence = onSetPrimaryResidence,
+                onSignVipBrand = onSignVipLuxuryBrand
+            )
+            "starzagency" -> StarzAgencyApp(
+                gameState = gameState,
+                isOnline = isOnline,
+                onBack = { activeAppId = null },
+                onRecruitStaff = onRecruitAgencyStaff,
+                onPromoteStaff = onPromoteAgencyStaff,
+                onFireStaff = onFireAgencyStaff,
+                onRefreshCandidates = onRefreshAgencyCandidates
+            )
             else -> activeAppId = null
         }
     }
@@ -628,6 +713,7 @@ private fun AppsLauncherTileGrid(
     apps: List<StarzMiniApp>,
     unreadChat: Int,
     unreadSocial: Int,
+    pendingFeatInvites: Int,
     hasActiveDrama: Boolean,
     onOpenApp: (String) -> Unit
 ) {
@@ -642,6 +728,7 @@ private fun AppsLauncherTileGrid(
                     val badgeCount = when (app.id) {
                         "allwhats", "allcord" -> unreadChat
                         "allgram", "allx" -> unreadSocial
+                        "allfeat" -> pendingFeatInvites
                         "alldrama" -> if (hasActiveDrama) 1 else 0
                         else -> 0
                     }

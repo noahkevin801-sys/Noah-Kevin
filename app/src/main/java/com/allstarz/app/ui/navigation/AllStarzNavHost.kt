@@ -46,7 +46,7 @@ fun AllStarzRootShell(
     val p = LocalStarzPalette.current
     val gameState by viewModel.gameState.collectAsState()
     val catalogs by viewModel.catalogs.collectAsState()
-    val isOnline by viewModel.firebaseConnected.collectAsState()
+    val isOnline by viewModel.isFirebaseConnected.collectAsState()
     val pendingSyncCount by viewModel.pendingSyncCount.collectAsState()
 
     var currentRoute by remember { mutableStateOf(AllStarzRoute.ACCUEIL) }
@@ -223,6 +223,20 @@ fun AllStarzRootShell(
                             onPostSnap = viewModel::appPostSnap,
                             onGptNewThread = viewModel::appGptNewThread,
                             onGptSendPrompt = viewModel::appGptSendPrompt,
+                            onSendCollab = viewModel::studioSendCollab,
+                            onRespondCollab = viewModel::studioRespondCollab,
+                            onConfirmCollab = viewModel::studioConfirmCollab,
+                            onCounterCollab = viewModel::studioCounterCollab,
+                            onCancelCollab = viewModel::studioCancelCollab,
+                            onLaunchMerchDrop = viewModel::appLaunchMerchDrop,
+                            onBuyLuxuryAsset = viewModel::appBuyLuxuryAsset,
+                            onSellLuxuryAsset = viewModel::appSellLuxuryAsset,
+                            onSetPrimaryResidence = viewModel::appSetPrimaryResidence,
+                            onSignVipLuxuryBrand = viewModel::appSignVipLuxuryBrand,
+                            onRecruitAgencyStaff = viewModel::appRecruitAgencyStaff,
+                            onPromoteAgencyStaff = viewModel::appPromoteAgencyStaff,
+                            onFireAgencyStaff = viewModel::appFireAgencyStaff,
+                            onRefreshAgencyCandidates = viewModel::appRefreshAgencyCandidates,
                             onOpenDramaModal = { showDramaModal = true }
                         )
 
