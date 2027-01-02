@@ -388,7 +388,7 @@ fun OnboardingLot1Screen(
                         )
                     },
                     minHeight = 54.dp,
-                    fontSizeSp = 15.sp,
+                    fontSizeSp = 15f,
                     modifier = Modifier.fillMaxWidth()
                 )
             }

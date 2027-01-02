@@ -47,6 +47,7 @@ fun AllStarzRootShell(
     val gameState by viewModel.gameState.collectAsState()
     val catalogs by viewModel.catalogs.collectAsState()
     val isOnline by viewModel.isFirebaseConnected.collectAsState()
+    val connectionStatus by viewModel.firebaseConnectionStatus.collectAsState()
     val pendingSyncCount by viewModel.pendingSyncCount.collectAsState()
 
     var currentRoute by remember { mutableStateOf(AllStarzRoute.ACCUEIL) }
@@ -164,6 +165,8 @@ fun AllStarzRootShell(
                             lot1State = state,
                             initialAppId = lastQuickAppHint,
                             isOnline = isOnline,
+                            connectionStatus = connectionStatus,
+                            onEnsureOnline = viewModel::ensureFirebaseOnline,
                             pendingSyncCount = pendingSyncCount,
                             onImmersiveChange = { appsImmersive = it },
                             onNavigateChatMode = { mode ->

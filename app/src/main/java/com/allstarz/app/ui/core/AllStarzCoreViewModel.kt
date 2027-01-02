@@ -60,6 +60,7 @@ import com.allstarz.app.core.model.SocialPostRecord
 import com.allstarz.app.core.model.StageDesignState
 import com.allstarz.app.core.model.StreamNewsRecord
 import com.allstarz.app.core.model.TourRecord
+import com.allstarz.app.core.network.FirebaseConnectionStatus
 import com.allstarz.app.core.network.FirebaseRtdbRepository
 import com.allstarz.app.core.network.RemoteDmInboxItem
 import com.allstarz.app.core.network.RemoteFeaturingRecord
@@ -122,7 +123,12 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
 
     val isFirebaseConnected: StateFlow<Boolean> = FirebaseRtdbRepository.isFirebaseConnected
     val firebaseConnected: StateFlow<Boolean> = isFirebaseConnected
+    val firebaseConnectionStatus: StateFlow<FirebaseConnectionStatus> = FirebaseRtdbRepository.connectionStatus
     val pendingSyncCount: StateFlow<Int> = FirebaseRtdbRepository.pendingQueue
+
+    fun ensureFirebaseOnline() {
+        FirebaseRtdbRepository.reconnectIfNeeded(getApplication())
+    }
 
     private var firebaseUnsubPlayers: (() -> Unit)? = null
     private var firebaseUnsubPosts: (() -> Unit)? = null

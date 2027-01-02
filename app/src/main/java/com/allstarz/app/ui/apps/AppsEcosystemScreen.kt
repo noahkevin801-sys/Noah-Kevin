@@ -50,6 +50,7 @@ import com.allstarz.app.core.design.LocalStarzPalette
 import com.allstarz.app.core.design.StarzIcon
 import com.allstarz.app.core.model.AllStarzGameState
 import com.allstarz.app.core.model.StageDesignState
+import com.allstarz.app.core.network.FirebaseConnectionStatus
 import com.allstarz.app.ui.charts.AllChartsScreen
 import com.allstarz.app.ui.charts.AllStageApp
 import com.allstarz.app.ui.charts.AllTicketApp
@@ -112,6 +113,8 @@ fun AppsEcosystemScreen(
     lot1State: Lot1UiState = Lot1UiState(),
     initialAppId: String? = null,
     isOnline: Boolean = false,
+    connectionStatus: FirebaseConnectionStatus = if (isOnline) FirebaseConnectionStatus.ONLINE else FirebaseConnectionStatus.OFFLINE,
+    onEnsureOnline: () -> Unit = {},
     pendingSyncCount: Int = 0,
     onImmersiveChange: (Boolean) -> Unit,
     onNavigateChatMode: (String) -> Unit = {},
@@ -215,6 +218,10 @@ fun AppsEcosystemScreen(
     var showSkillsModal by remember { mutableStateOf(false) }
     var showSuccessModal by remember { mutableStateOf(false) }
 
+    LaunchedEffect(Unit) {
+        onEnsureOnline()
+    }
+
     LaunchedEffect(activeAppId) {
         onImmersiveChange(activeAppId != null)
     }
@@ -268,13 +275,28 @@ fun AppsEcosystemScreen(
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-0.5).sp
                     )
+                    val statusColor = when (connectionStatus) {
+                        FirebaseConnectionStatus.ONLINE -> Color(0xFF22C55E)
+                        FirebaseConnectionStatus.CONNECTING -> Color(0xFFF59E0B)
+                        FirebaseConnectionStatus.OFFLINE -> Color(0xFFEF4444)
+                    }
+                    val statusLabel = when (connectionStatus) {
+                        FirebaseConnectionStatus.ONLINE -> "En ligne"
+                        FirebaseConnectionStatus.CONNECTING -> "Connexion..."
+                        FirebaseConnectionStatus.OFFLINE -> "Hors-ligne"
+                    }
+                    val statusBorderColor = when (connectionStatus) {
+                        FirebaseConnectionStatus.ONLINE -> statusColor.copy(alpha = 0.38f)
+                        FirebaseConnectionStatus.CONNECTING -> statusColor.copy(alpha = 0.42f)
+                        FirebaseConnectionStatus.OFFLINE -> statusColor.copy(alpha = 0.35f)
+                    }
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(p.glassSubtleBg)
                             .border(
                                 1.dp,
-                                if (isOnline) Color(0xFF22C55E).copy(alpha = 0.38f) else p.glassSubtleBorder,
+                                statusBorderColor,
                                 RoundedCornerShape(999.dp)
                             )
                             .padding(horizontal = 9.dp, vertical = 5.dp),
@@ -285,24 +307,24 @@ fun AppsEcosystemScreen(
                             modifier = Modifier.size(11.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (isOnline) {
+                            if (connectionStatus != FirebaseConnectionStatus.OFFLINE) {
                                 Box(
                                     modifier = Modifier
                                         .size(11.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFF22C55E).copy(alpha = 0.28f))
+                                        .background(statusColor.copy(alpha = 0.28f))
                                 )
                             }
                             Box(
                                 modifier = Modifier
                                     .size(7.dp)
                                     .clip(CircleShape)
-                                    .background(if (isOnline) Color(0xFF22C55E) else Color(0xFF6B7280))
+                                    .background(statusColor)
                             )
                         }
                         Text(
-                            text = if (isOnline) "En ligne" else "Hors-ligne",
-                            color = if (isOnline) Color(0xFF22C55E) else p.textSecondary,
+                            text = statusLabel,
+                            color = statusColor,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold
                         )

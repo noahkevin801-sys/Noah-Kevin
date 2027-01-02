@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import com.allstarz.app.core.data.OnlinePlayerCacheEntity
 import com.allstarz.app.core.model.ArtistState
 import com.allstarz.app.core.model.DramaEvent
@@ -18,9 +17,21 @@ import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.MutableData
 import com.google.firebase.database.Transaction
 import com.google.firebase.database.ValueEventListener
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+enum class FirebaseConnectionStatus {
+    ONLINE,
+    CONNECTING,
+    OFFLINE
+}
 
 data class RemoteFeaturingRecord(
     val id: String,
@@ -67,12 +78,12 @@ data class RemotePrivateMessage(
 
 /**
  * Native Android Firebase Realtime Database client for the EXISTING `all-starz-online` project
- * (exact 13 nodes matching `index.html`).
- * Monitors `.info/connected` + ConnectivityManager to expose `isFirebaseConnected: StateFlow<Boolean>`
- * and keeps real-time multiplayer streams (players, posts, featurings, DMs) synchronized.
+ * (exact nodes matching `index.html`).
+ * Monitors `.info/connected`, lightweight keep-alive listeners (`.info/serverTimeOffset` & `awards/hit_of_week`),
+ * and ConnectivityManager (`NET_CAPABILITY_VALIDATED`) to expose both `isFirebaseConnected` and 3-state `connectionStatus`.
  */
 object FirebaseRtdbRepository {
-    const val DATABASE_URL = "https://all-starz-online-default-rtdb.firebaseio.com"
+    const val DATABASE_URL = "https://all-starz-online-default-rtdb.firebaseio.com/"
 
     // Exact 13 nodes from index.html
     object Nodes {
@@ -97,6 +108,12 @@ object FirebaseRtdbRepository {
     val isFirebaseConnected: StateFlow<Boolean> = _isFirebaseConnected.asStateFlow()
     val isConnected: StateFlow<Boolean> = isFirebaseConnected
 
+    private val _hasValidatedInternet = MutableStateFlow(false)
+    private val _connectionFailed = MutableStateFlow(false)
+
+    private val _connectionStatus = MutableStateFlow(FirebaseConnectionStatus.OFFLINE)
+    val connectionStatus: StateFlow<FirebaseConnectionStatus> = _connectionStatus.asStateFlow()
+
     private val _pendingQueue = MutableStateFlow(0)
     val pendingQueue: StateFlow<Int> = _pendingQueue.asStateFlow()
 
@@ -110,7 +127,11 @@ object FirebaseRtdbRepository {
     private var initialized = false
 
     private var connectedListener: ValueEventListener? = null
+    private var serverTimeOffsetListener: ValueEventListener? = null
+    private var hitOfWeekKeepAliveListener: ValueEventListener? = null
     private var networkCallbackRegistered = false
+    private val connectionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var connectTimeoutJob: Job? = null
 
     private fun safeKey(raw: String): String =
         raw.ifBlank { "unknown" }.replace(Regex("[.#$\\[\\]/]"), "_")
@@ -130,12 +151,115 @@ object FirebaseRtdbRepository {
     private fun DataSnapshot.readStr(key: String, default: String = ""): String =
         child(key).value?.toString()?.takeIf { it.isNotBlank() } ?: default
 
+    private fun updateConnectionStatus() {
+        val next = when {
+            _isFirebaseConnected.value -> FirebaseConnectionStatus.ONLINE
+            _hasValidatedInternet.value && !_connectionFailed.value -> FirebaseConnectionStatus.CONNECTING
+            else -> FirebaseConnectionStatus.OFFLINE
+        }
+        _connectionStatus.value = next
+        if (next == FirebaseConnectionStatus.CONNECTING) {
+            if (connectTimeoutJob == null || connectTimeoutJob?.isActive != true) {
+                connectTimeoutJob = connectionScope.launch {
+                    delay(15_000L)
+                    if (!_isFirebaseConnected.value && _hasValidatedInternet.value) {
+                        _connectionFailed.value = true
+                        updateConnectionStatus()
+                    }
+                }
+            }
+        } else {
+            connectTimeoutJob?.cancel()
+            connectTimeoutJob = null
+        }
+    }
+
+    private fun checkValidatedInternet(cm: ConnectivityManager): Boolean {
+        val active = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(active) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
+    private fun refreshNetworkState(context: Context?) {
+        val ctx = context?.applicationContext
+            ?: runCatching { FirebaseApp.getInstance().applicationContext }.getOrNull()
+            ?: return
+        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        _hasValidatedInternet.value = checkValidatedInternet(cm)
+        updateConnectionStatus()
+    }
+
+    private fun attachKeepAliveListeners(db: FirebaseDatabase) {
+        if (connectedListener == null) {
+            val infoRef = db.getReference(".info/connected")
+            val listener = object : ValueEventListener {
+                override fun onDataChange(snapshot: DataSnapshot) {
+                    val online = snapshot.getValue(Boolean::class.java) == true
+                    _isFirebaseConnected.value = online
+                    if (online) {
+                        _connectionFailed.value = false
+                        _pendingQueue.value = 0
+                        _lastSyncAt.value = System.currentTimeMillis()
+                    }
+                    updateConnectionStatus()
+                }
+
+                override fun onCancelled(error: DatabaseError) {
+                    _isFirebaseConnected.value = false
+                    _connectionFailed.value = true
+                    updateConnectionStatus()
+                }
+            }
+            connectedListener = listener
+            infoRef.addValueEventListener(listener)
+        }
+
+        if (serverTimeOffsetListener == null) {
+            val offsetRef = db.getReference(".info/serverTimeOffset")
+            val listener = object : ValueEventListener {
+                override fun onDataChange(snapshot: DataSnapshot) {
+                    // Lightweight keep-alive sync on .info/serverTimeOffset
+                }
+
+                override fun onCancelled(error: DatabaseError) {
+                    // Ignore cancellation
+                }
+            }
+            serverTimeOffsetListener = listener
+            offsetRef.addValueEventListener(listener)
+        }
+
+        if (hitOfWeekKeepAliveListener == null) {
+            val keepAliveRef = db.getReference("${Nodes.AWARDS}/hit_of_week")
+            val listener = object : ValueEventListener {
+                override fun onDataChange(snapshot: DataSnapshot) {
+                    // Active RTDB path listener preventing Firebase Android SDK from sleeping socket
+                }
+
+                override fun onCancelled(error: DatabaseError) {
+                    // Do not mark connection failed here in case security rules restrict this path
+                }
+            }
+            hitOfWeekKeepAliveListener = listener
+            keepAliveRef.addValueEventListener(listener)
+        }
+    }
+
     @Synchronized
     fun initializeIfAvailable(context: Context? = null) {
+        refreshNetworkState(context)
+
         if (initialized && database != null) {
+            if (context != null) {
+                registerNetworkObserver(context.applicationContext, database!!)
+            }
+            attachKeepAliveListeners(database!!)
             runCatching { database?.goOnline() }
+            updateConnectionStatus()
             return
         }
+
         runCatching {
             val appCtx = context?.applicationContext
                 ?: runCatching { FirebaseApp.getInstance().applicationContext }.getOrNull()
@@ -146,47 +270,35 @@ object FirebaseRtdbRepository {
                 runCatching { FirebaseApp.getInstance() }.getOrNull()
             } ?: run {
                 _isFirebaseConnected.value = false
+                _connectionFailed.value = true
+                updateConnectionStatus()
                 return
             }
 
             val db = database ?: run {
                 val instance = runCatching {
-                    FirebaseDatabase.getInstance(app, DATABASE_URL)
-                }.getOrElse {
                     FirebaseDatabase.getInstance(DATABASE_URL)
+                }.getOrElse {
+                    FirebaseDatabase.getInstance(app, DATABASE_URL)
                 }
                 runCatching { instance.setPersistenceEnabled(true) }
                 database = instance
                 instance
             }
 
-            if (connectedListener == null) {
-                val infoRef = db.getReference(".info/connected")
-                val listener = object : ValueEventListener {
-                    override fun onDataChange(snapshot: DataSnapshot) {
-                        val online = snapshot.getValue(Boolean::class.java) == true
-                        _isFirebaseConnected.value = online
-                        if (online) {
-                            _pendingQueue.value = 0
-                            _lastSyncAt.value = System.currentTimeMillis()
-                        }
-                    }
-
-                    override fun onCancelled(error: DatabaseError) {
-                        _isFirebaseConnected.value = false
-                    }
-                }
-                connectedListener = listener
-                infoRef.addValueEventListener(listener)
-            }
+            attachKeepAliveListeners(db)
 
             if (appCtx != null) {
                 registerNetworkObserver(appCtx, db)
             }
+            _connectionFailed.value = false
             runCatching { db.goOnline() }
             initialized = true
+            updateConnectionStatus()
         }.onFailure {
             _isFirebaseConnected.value = false
+            _connectionFailed.value = true
+            updateConnectionStatus()
         }
     }
 
@@ -194,32 +306,54 @@ object FirebaseRtdbRepository {
         if (networkCallbackRegistered) return
         runCatching {
             val cm = appCtx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
-            val activeCaps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
-            val hasNet = activeCaps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-            if (hasNet) {
+            val validated = checkValidatedInternet(cm)
+            _hasValidatedInternet.value = validated
+            updateConnectionStatus()
+            if (validated) {
                 runCatching { db.goOnline() }
             }
 
-            val request = NetworkRequest.Builder()
-                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                .build()
-            cm.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
+            cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
-                    runCatching { database?.goOnline() }
+                    val hasInternet = checkValidatedInternet(cm)
+                    val caps = cm.getNetworkCapabilities(network)
+                    val maybeInternet = hasInternet ||
+                        (caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+                            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+                    _hasValidatedInternet.value = maybeInternet
+                    if (maybeInternet) {
+                        _connectionFailed.value = false
+                        runCatching { database?.goOnline() }
+                    } else if (caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true) {
+                        // Wake Firebase while validation completes
+                        runCatching { database?.goOnline() }
+                    }
+                    updateConnectionStatus()
                 }
 
                 override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
-                    if (networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                    val validatedNow = checkValidatedInternet(cm)
+                    _hasValidatedInternet.value = validatedNow
+                    if (validatedNow) {
+                        _connectionFailed.value = false
                         runCatching { database?.goOnline() }
                     }
+                    updateConnectionStatus()
                 }
 
                 override fun onLost(network: Network) {
-                    val currentCaps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
-                    val stillOnline = currentCaps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-                    if (!stillOnline) {
+                    val stillValidated = checkValidatedInternet(cm)
+                    _hasValidatedInternet.value = stillValidated
+                    if (!stillValidated) {
                         _isFirebaseConnected.value = false
                     }
+                    updateConnectionStatus()
+                }
+
+                override fun onUnavailable() {
+                    _hasValidatedInternet.value = false
+                    _isFirebaseConnected.value = false
+                    updateConnectionStatus()
                 }
             })
             networkCallbackRegistered = true
@@ -227,10 +361,20 @@ object FirebaseRtdbRepository {
     }
 
     fun reconnectIfNeeded(context: Context? = null) {
+        refreshNetworkState(context)
+        if (_hasValidatedInternet.value && !_isFirebaseConnected.value) {
+            _connectionFailed.value = false
+        }
         if (!initialized || database == null) {
             initializeIfAvailable(context)
         } else {
-            runCatching { database?.goOnline() }
+            attachKeepAliveListeners(database!!)
+            runCatching {
+                FirebaseDatabase.getInstance(DATABASE_URL).goOnline()
+            }.onFailure {
+                runCatching { database?.goOnline() }
+            }
+            updateConnectionStatus()
         }
     }
 
