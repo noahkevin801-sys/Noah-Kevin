@@ -451,12 +451,28 @@ object TourAndStageEngine {
         }
 
         val gainFans = max(25L, (ticketsSold * 0.14).roundToLong())
-        var next = EmpireEngine.addFinanceEntry(state, "Concert ${city.name} (${venue.name})", "tour", netProfit)
+        val gainSubscribers = max(10L, (ticketsSold * 0.06).roundToLong())
+        var next = MarketEngine.recordTransaction(
+            state = state,
+            label = "Concert ${city.name} (${venue.name})",
+            category = "tour",
+            amount = netProfit,
+            origin = "AllTicket Live · ${city.name}",
+            recipient = if (netProfit >= 0L) state.artist.stageName else venue.name,
+            applyTaxOrFee = netProfit > 0L,
+            eventId = stop.id,
+            system = "TourAndStageEngine"
+        )
+        val liveCommunities = next.artist.audienceCommunities.toMutableMap()
+        liveCommunities["live"] = (liveCommunities["live"] ?: 0L) + gainFans
+        val beforeShow = next
         next = next.copy(
             tours = updatedTours,
             artist = next.artist.copy(
                 concertsPlayed = next.artist.concertsPlayed + 1,
                 fans = next.artist.fans + gainFans,
+                subscribers = next.artist.subscribers + gainSubscribers,
+                audienceCommunities = liveCommunities,
                 fame = (next.artist.fame + if (sellRatio >= 0.85) 3 else 1).coerceIn(0, 100),
                 hype = (next.artist.hype + 6).coerceIn(0, 100),
                 energy = (next.artist.energy - 14).coerceAtLeast(0),
@@ -473,6 +489,7 @@ object TourAndStageEngine {
                 )
             ) + next.streamNews).take(40)
         )
+        next = StatisticsIntegrityEngine.recordArtistAudit(beforeShow, next, "Concert ${city.name}", stop.id, "TourAndStageEngine")
         next = IndustryBus.emit(next, "concert.completed", "TourEngine", "show_${stop.id}", "${city.name} ($ticketsSold/${venue.capacity})").first
         return next to "Show joué à ${city.name} : $ticketsSold/${venue.capacity} billets · ${if (netProfit >= 0) "+" else ""}$netProfit € (Note $rating/100)"
     }

@@ -31,6 +31,45 @@ data class Reputation6(
 }
 
 @Serializable
+enum class DifficultyLevel(
+    val label: String,
+    val subtitle: String,
+    val shortBadge: String,
+    val description: String
+) {
+    FACILE(
+        label = "Rising Star",
+        subtitle = "Facile",
+        shortBadge = "Rising Star",
+        description = "Croissance fluide, coûts maîtrisés et labels ouverts."
+    ),
+    NORMAL(
+        label = "Artist Life",
+        subtitle = "Normal",
+        shortBadge = "Artist Life",
+        description = "Équilibre authentique entre opportunités et concurrence."
+    ),
+    DIFFICILE(
+        label = "Industry Pressure",
+        subtitle = "Difficile",
+        shortBadge = "Pressure",
+        description = "Concurrence accrue, coûts plus lourds et labels exigeants."
+    ),
+    EXTREME(
+        label = "Superstar Challenge",
+        subtitle = "Extrême",
+        shortBadge = "Challenge",
+        description = "Marché impitoyable, presse critique et marges serrées."
+    ),
+    REALISTE(
+        label = "Industry Simulator",
+        subtitle = "Réaliste",
+        shortBadge = "Réaliste",
+        description = "Modèle économique réaliste, fiscalité complète et rétention stricte."
+    )
+}
+
+@Serializable
 data class ArtistState(
     val stageName: String = "Nova",
     val genreId: String = "pop",
@@ -61,7 +100,15 @@ data class ArtistState(
     val bestChartRank: Int = 999,
     val hiredStaffIds: List<String> = emptyList(),
     val cityFame: Map<String, Int> = emptyMap(),
-    val skills: ArtistSkills = ArtistSkills()
+    val skills: ArtistSkills = ArtistSkills(),
+    // World Simulation Engine: separated audience & tax tracking (backward-compatible defaults)
+    val subscribers: Long = 0L,
+    val uniqueListeners: Long = 0L,
+    val recurrentListeners: Long = 0L,
+    val activeListeners: Long = 0L,
+    val casualListeners: Long = 0L,
+    val audienceCommunities: Map<String, Long> = emptyMap(),
+    val taxesPaidTotal: Long = 0L
 )
 
 @Serializable
@@ -108,7 +155,14 @@ data class SongRecord(
     val lyrics: String = "",
     val revenueEarned: Long = 0L,
     val streamHistory: List<Long> = emptyList(),
-    val salesHistory: List<Long> = emptyList()
+    val salesHistory: List<Long> = emptyList(),
+    // World Simulation Engine: granular music performance tracking
+    val uniqueListeners: Long = 0L,
+    val recurrentListeners: Long = 0L,
+    val playlistAdds: Int = 0,
+    val streamsFromRadio: Long = 0L,
+    val streamsFromPlaylists: Long = 0L,
+    val streamsFromOrganic: Long = 0L
 )
 
 @Serializable
@@ -179,7 +233,44 @@ data class FinanceEntry(
     val dayOffset: Int,
     val label: String,
     val category: String,
-    val amount: Long
+    val amount: Long,
+    val origin: String = "Système",
+    val recipient: String = "Artiste",
+    val status: String = "completed",
+    val grossAmount: Long = 0L,
+    val taxOrFeeAmount: Long = 0L,
+    val eventId: String = "",
+    val dateLabel: String = ""
+)
+
+@Serializable
+data class StatMutationRecord(
+    val id: String = "",
+    val dayOffset: Int = 0,
+    val stat: String = "",
+    val previousValue: Long = 0L,
+    val newValue: Long = 0L,
+    val cause: String = "",
+    val eventId: String = "",
+    val system: String = "CoreEngine"
+)
+
+@Serializable
+data class IntegrityAlertRecord(
+    val id: String = "",
+    val code: String = "",
+    val severity: String = "info", // info | warning | fixed
+    val message: String = "",
+    val dayOffset: Int = 0
+)
+
+@Serializable
+data class StatIntegrityState(
+    val schemaVersion: Int = 1,
+    val mutations: List<StatMutationRecord> = emptyList(),
+    val alerts: List<IntegrityAlertRecord> = emptyList(),
+    val lastCheckedDay: Int = -1,
+    val lastCheckPassed: Boolean = true
 )
 
 @Serializable
@@ -1009,7 +1100,10 @@ data class AllStarzGameState(
     val primaryResidenceId: String = "",
     val agencyStaff: List<AgencyStaffMemberRecord> = emptyList(),
     val agencyCandidates: List<AgencyCandidateRecord> = emptyList(),
-    val lastMonthlyEmpireBillingMonth: Int = 0
+    val lastMonthlyEmpireBillingMonth: Int = 0,
+    // World Simulation Engine: Difficulty & Statistics Integrity Audit Trail
+    val difficulty: DifficultyLevel = DifficultyLevel.NORMAL,
+    val statIntegrity: StatIntegrityState = StatIntegrityState()
 )
 
 @Serializable

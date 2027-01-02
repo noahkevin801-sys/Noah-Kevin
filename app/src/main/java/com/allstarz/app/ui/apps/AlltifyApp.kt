@@ -1012,7 +1012,12 @@ fun AlltifyApp(
                                             .background(surfaceTile)
                                             .padding(horizontal = 14.dp, vertical = 7.dp)
                                     ) {
-                                        Text("${Lot1Catalog.formatCompactNumber(gameState.artist.totalStreams)} streams", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            "${Lot1Catalog.formatCompactNumber(gameState.artist.totalStreams)} streams · ${Lot1Catalog.formatCompactNumber(gameState.artist.uniqueListeners)} auditeurs uniques",
+                                            color = Color.White,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
                                     }
                                     StarzIcon("more_horiz", mutedText, size = 20.dp)
                                 }

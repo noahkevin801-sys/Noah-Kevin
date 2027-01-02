@@ -17,13 +17,17 @@ import com.allstarz.app.core.data.WorldCitySeed
 import com.allstarz.app.core.data.WorldVenueSeed
 import com.allstarz.app.core.design.AllStarzColorTheme
 import com.allstarz.app.core.design.AllStarzUiStyle
+import com.allstarz.app.core.engine.AudienceEngine
 import com.allstarz.app.core.engine.CareerEcosystemEngine
 import com.allstarz.app.core.engine.ChatAiEngine
+import com.allstarz.app.core.engine.DifficultyEngine
 import com.allstarz.app.core.engine.DramaEngine
 import com.allstarz.app.core.engine.EmpireEngine
 import com.allstarz.app.core.engine.GlobalSimulationEngine
 import com.allstarz.app.core.engine.IndustryBus
+import com.allstarz.app.core.engine.MarketEngine
 import com.allstarz.app.core.engine.SocialUniverseEngine
+import com.allstarz.app.core.engine.StatisticsIntegrityEngine
 import com.allstarz.app.core.engine.StudioEngine
 import com.allstarz.app.core.engine.TourAndStageEngine
 import com.allstarz.app.core.model.AllCordMessageRecord
@@ -44,6 +48,7 @@ import com.allstarz.app.core.model.ChatThreadRecord
 import com.allstarz.app.core.model.CollabHistoryItem
 import com.allstarz.app.core.model.CollabRequestRecord
 import com.allstarz.app.core.model.DealNegotiationRecord
+import com.allstarz.app.core.model.DifficultyLevel
 import com.allstarz.app.core.model.GraphicsSettingsState
 import com.allstarz.app.core.model.OwnedBrandRecord
 import com.allstarz.app.core.model.RadioPitchRecord
@@ -67,6 +72,7 @@ import com.allstarz.app.ui.lot1.Lot1NotificationBadges
 import com.allstarz.app.ui.lot1.Lot1TimeDeltaSummary
 import com.allstarz.app.ui.lot1.Lot1TimeTransitionState
 import com.allstarz.app.ui.lot1.Lot1UiState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -76,6 +82,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.max
 import kotlin.math.roundToLong
@@ -512,6 +519,10 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
     ) {
         val a = game.artist
         val maxSongStreams = game.songs.maxOfOrNull { it.totalStreams } ?: 0L
+        val resolvedSubscribers = max(
+            a.subscribers,
+            if (a.subscribers == 0L && a.fans > 0L) (a.fans * 0.72).roundToLong() else a.subscribers
+        )
         val mappedArtist = Lot1ArtistState(
             stageName = a.stageName,
             genreId = a.genreId,
@@ -538,7 +549,9 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
             projectsReleased = game.projects.count { it.format != "single" },
             maxSongStreams = maxSongStreams,
             bestChartRank = a.bestChartRank,
-            skills = Lot1ArtistSkills(a.skills.vocals, a.skills.writing, a.skills.production, a.skills.stage)
+            skills = Lot1ArtistSkills(a.skills.vocals, a.skills.writing, a.skills.production, a.skills.stage),
+            subscribers = resolvedSubscribers,
+            uniqueListeners = a.uniqueListeners
         )
 
         val newsList = mutableListOf<Lot1NewsItem>()
@@ -591,7 +604,8 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
                 music = 0
             ),
             timeTransition = timeTransition,
-            feedbackBanner = feedbackBanner
+            feedbackBanner = feedbackBanner,
+            difficulty = game.difficulty
         )
     }
 
@@ -630,10 +644,18 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    fun startCareer(stageName: String, genreId: String, originId: String, avatarUrl: String) {
+    fun startCareer(
+        stageName: String,
+        genreId: String,
+        originId: String,
+        avatarUrl: String,
+        difficulty: DifficultyLevel = DifficultyLevel.NORMAL
+    ) {
         val origin = Lot1Catalog.ORIGINS.firstOrNull { it.id == originId } ?: Lot1Catalog.ORIGINS.first()
         val cleanName = stageName.trim().ifBlank { "Nova" }.take(28)
         val pid = _gameState.value.playerId.ifBlank { "plr_${UUID.randomUUID().toString().take(8)}" }
+        val diffCfg = DifficultyEngine.configFor(difficulty)
+        val startingCash = max(500L, (origin.startingCash * diffCfg.startingCashMult).roundToLong())
 
         val artist = ArtistState(
             stageName = cleanName,
@@ -643,7 +665,7 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
             startAge = 16,
             dayOffset = 0,
             weeksActive = 1,
-            cash = origin.startingCash,
+            cash = startingCash,
             energy = 100,
             maxEnergy = 100,
             inspiration = 82,
@@ -653,6 +675,8 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
             reputation = 45,
             fans = origin.startingFans,
             monthlyListeners = 0L,
+            subscribers = 0L,
+            uniqueListeners = 0L,
             skills = ArtistSkills(origin.vocals, origin.writing, origin.production, origin.stage)
         )
 
@@ -661,6 +685,7 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
                 playerId = pid,
                 hasStartedCareer = true,
                 updatedAt = System.currentTimeMillis(),
+                difficulty = difficulty,
                 artist = artist,
                 rivals = _gameState.value.rivals,
                 chatThreads = _gameState.value.chatThreads,
@@ -669,10 +694,10 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
                     StreamNewsRecord(
                         id = "launch_${System.currentTimeMillis()}",
                         title = "$cleanName lance sa carrière",
-                        detail = "${origin.name} · AllPress",
+                        detail = "${origin.name} · ${difficulty.label} · AllPress",
                         dateLabel = "Jour 1",
                         category = "press",
-                        deltaText = Lot1Catalog.formatCurrencyEuro(origin.startingCash)
+                        deltaText = Lot1Catalog.formatCurrencyEuro(startingCash)
                     )
                 )
             )
@@ -680,8 +705,9 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
         next = SocialUniverseEngine.ensurePopulated(next, _catalogs.value)
         next = GlobalSimulationEngine.ensureInitialized(next, _catalogs.value)
         next = StudioEngine.ensureIncomingCollabSeeded(next)
-        next = IndustryBus.emit(next, "career.started", "CoreEngine", "start_$pid", "$cleanName (${origin.name})").first
-        commitGame(next, "Carrière lancée avec ${Lot1Catalog.formatCurrencyEuro(origin.startingCash)} !")
+        next = IndustryBus.emit(next, "career.started", "CoreEngine", "start_$pid", "$cleanName (${origin.name} · ${difficulty.label})").first
+        next = StatisticsIntegrityEngine.validateAndAuditState(next).first
+        commitGame(next, "Carrière lancée (${difficulty.label}) avec ${Lot1Catalog.formatCurrencyEuro(startingCash)} !")
     }
 
     fun resetCareer() {
@@ -752,6 +778,21 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
         syncUiFromGame(_gameState.value, uiStyle = style)
     }
 
+    fun setDifficulty(level: DifficultyLevel) {
+        val cur = _gameState.value
+        if (cur.difficulty == level) return
+        val next = cur.copy(difficulty = level)
+        val audited = StatisticsIntegrityEngine.recordMutation(
+            state = next,
+            stat = "difficulty",
+            previousValue = cur.difficulty.ordinal.toLong(),
+            newValue = level.ordinal.toLong(),
+            cause = "Changement de difficulté : ${level.label}",
+            system = "DifficultyEngine"
+        )
+        commitGame(audited, "Difficulté ajustée : ${level.label} (${level.subtitle}).")
+    }
+
     fun setAvatarUrl(url: String) {
         if (url.isBlank()) return
         val next = _gameState.value.copy(artist = _gameState.value.artist.copy(avatarUrl = url))
@@ -770,7 +811,8 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
         var cur = _gameState.value
         val a = cur.artist
         if (skillKey == "rest") {
-            val restCost = if (a.cash >= 90L) 90L else 0L
+            val baseRest = MarketEngine.scaleCostForDifficulty(cur, 90L)
+            val restCost = if (a.cash >= baseRest) baseRest else 0L
             cur = cur.copy(
                 artist = a.copy(
                     energy = (a.energy + 38).coerceAtMost(a.maxEnergy),
@@ -778,14 +820,23 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
                 )
             )
             if (restCost > 0L) {
-                cur = EmpireEngine.addFinanceEntry(cur, "Repos & récupération", "life", -restCost)
+                cur = MarketEngine.recordTransaction(
+                    state = cur,
+                    label = "Repos & récupération",
+                    category = "life",
+                    amount = -restCost,
+                    origin = "Gestion Artiste",
+                    recipient = "Bien-être",
+                    system = "CoreEngine"
+                )
             }
-            commitGame(cur, if (restCost > 0L) "Repos terminé (-90 €) : +38 Vie · +24 Insp." else "Repos gratuit : +38 Vie · +24 Insp.")
+            commitGame(cur, if (restCost > 0L) "Repos terminé (-${Lot1Catalog.formatCurrencyEuro(restCost)}) : +38 Vie · +24 Insp." else "Repos gratuit : +38 Vie · +24 Insp.")
             return
         }
 
-        if (a.cash < 80L) {
-            _uiState.update { it.copy(feedbackBanner = "Il te faut 80 € pour une séance de coaching.") }
+        val coachCost = MarketEngine.scaleCostForDifficulty(cur, 80L)
+        if (a.cash < coachCost) {
+            _uiState.update { it.copy(feedbackBanner = "Il te faut ${Lot1Catalog.formatCurrencyEuro(coachCost)} pour une séance de coaching.") }
             return
         }
         if (a.energy < 15) {
@@ -806,7 +857,15 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
             "stage" -> a.skills.copy(stage = boost(a.skills.stage)) to "Scène"
             else -> return
         }
-        cur = EmpireEngine.addFinanceEntry(cur, "Coaching $label", "training", -80L)
+        cur = MarketEngine.recordTransaction(
+            state = cur,
+            label = "Coaching $label",
+            category = "training",
+            amount = -coachCost,
+            origin = "Compte Artiste",
+            recipient = "Coach Vocal/Scène",
+            system = "CoreEngine"
+        )
         cur = cur.copy(
             artist = cur.artist.copy(
                 energy = (cur.artist.energy - 15).coerceAtLeast(0),
@@ -814,18 +873,24 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
                 skills = skills
             )
         )
-        commitGame(cur, "Coaching $label réussi (-80 € · -15 Vie · +5 Insp.) !")
+        commitGame(cur, "Coaching $label réussi (-${Lot1Catalog.formatCurrencyEuro(coachCost)} · -15 Vie · +5 Insp.) !")
     }
 
     fun claimMission(missionId: String) {
         val mission = _uiState.value.missions.firstOrNull { it.id == missionId } ?: return
         if (!mission.completed || mission.claimed) return
-        var cur = EmpireEngine.addFinanceEntry(_gameState.value, "Objectif : ${mission.title}", "event", mission.rewardCash)
+        var cur = MarketEngine.recordTransaction(
+            state = _gameState.value,
+            label = "Objectif : ${mission.title}",
+            category = "event",
+            amount = mission.rewardCash,
+            origin = "Objectifs Carrière",
+            recipient = _gameState.value.artist.stageName,
+            eventId = "mission_$missionId",
+            applyTaxOrFee = false,
+            system = "CoreEngine"
+        )
         cur = cur.copy(
-            artist = cur.artist.copy(
-                hype = (cur.artist.hype + mission.rewardHype).coerceIn(0, 100),
-                fame = (cur.artist.fame + 2).coerceIn(0, 100)
-            ),
             claimedMissionIds = cur.claimedMissionIds + missionId
         )
         commitGame(cur, "Objectif validé : +${Lot1Catalog.formatCurrencyEuro(mission.rewardCash)} !")
@@ -843,118 +908,118 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
         }
 
         viewModelScope.launch {
-            delay(if (days == 1) 420L else if (days == 7) 580L else 720L)
-            val before = _gameState.value
-            val beforeArtist = before.artist
-            var cur = before
+            delay(if (days == 1) 260L else if (days == 7) 360L else 440L)
 
-            val newDay = beforeArtist.dayOffset + days
-            val prevWeek = beforeArtist.weeksActive.coerceAtLeast(1)
-            val newWeek = max(1, (newDay / 7) + 1)
+            val (cur, beforeArtist, summary) = withContext(Dispatchers.Default) {
+                SimulationLock.mutex.withLock {
+                    val before = _gameState.value
+                    val startArtist = before.artist
+                    var next = before
 
-            // Energy / Inspiration gentle daily recovery
-            val eGain = when (days) { 1 -> 12; 7 -> 28; else -> 40 }
-            val iGain = when (days) { 1 -> 6; 7 -> 14; else -> 22 }
-            cur = cur.copy(
-                artist = cur.artist.copy(
-                    dayOffset = newDay,
-                    weeksActive = newWeek,
-                    energy = (cur.artist.energy + eGain).coerceAtMost(cur.artist.maxEnergy),
-                    inspiration = (cur.artist.inspiration + iGain).coerceAtMost(100)
-                )
-            )
-            cur = StudioEngine.processScheduledReleases(cur)
+                    for (step in 1..days) {
+                        val prevWeek = next.artist.weeksActive.coerceAtLeast(1)
+                        val nextDay = next.artist.dayOffset + 1
+                        val nextWeek = max(1, (nextDay / 7) + 1)
 
-            // Simulate weekly engine ticks + GlobalSimulationEngine autonomous world cycles
-            val weeksToTick = (newWeek - prevWeek).coerceAtLeast(0)
-            if (days == 1) {
-                cur = DramaEngine.tickDay(cur)
-                cur = GlobalSimulationEngine.tickDay(cur, _catalogs.value)
-            } else {
-                val ticks = max(1, weeksToTick)
-                repeat(ticks) {
-                    val dramaMult = DramaEngine.getStreamMultiplier(cur)
-                    val (afterStreams, _) = EmpireEngine.simulateWeeklyStreams(cur, dramaMult)
-                    cur = afterStreams
-                    cur = EmpireEngine.tickEmpireWeek(cur)
-                    cur = DramaEngine.tickWeek(cur)
-                    cur = GlobalSimulationEngine.tickDay(cur, _catalogs.value)
-                    cur = GlobalSimulationEngine.tickWeek(cur, _catalogs.value)
+                        next = next.copy(
+                            artist = next.artist.copy(
+                                dayOffset = nextDay,
+                                weeksActive = nextWeek,
+                                energy = (next.artist.energy + 10).coerceAtMost(next.artist.maxEnergy),
+                                inspiration = (next.artist.inspiration + 5).coerceAtMost(100)
+                            )
+                        )
+                        next = StudioEngine.processScheduledReleases(next)
+                        next = DramaEngine.tickDay(next)
+                        next = AudienceEngine.tickDailyAudience(next)
+                        next = GlobalSimulationEngine.tickDay(next, _catalogs.value)
+
+                        if (nextWeek > prevWeek) {
+                            val dramaMult = DramaEngine.getStreamMultiplier(next)
+                            val (afterStreams, _) = EmpireEngine.simulateWeeklyStreams(next, dramaMult)
+                            next = afterStreams
+                            next = EmpireEngine.tickEmpireWeek(next)
+                            next = DramaEngine.tickWeek(next)
+                            next = GlobalSimulationEngine.tickWeek(next, _catalogs.value)
+                        }
+
+                        if (nextDay > 0 && nextDay % 30 == 0) {
+                            val livingCost = DifficultyEngine.fromGame(next).monthlyLivingExpense
+                            next = MarketEngine.recordTransaction(
+                                state = next,
+                                label = "Frais personnels mensuels",
+                                category = "life",
+                                amount = -livingCost,
+                                origin = "Gestion Artiste",
+                                recipient = "Logement & Quotidien",
+                                eventId = "living_m${nextDay / 30}",
+                                system = "TimeEngine"
+                            )
+                        }
+                    }
+
+                    next = CareerEcosystemEngine.processMonthlyBilling(next)
+                    next = next.copy(
+                        globalSimulation = next.globalSimulation.copy(
+                            lastRealCatchupMs = System.currentTimeMillis()
+                        )
+                    )
+                    next = StatisticsIntegrityEngine.validateAndAuditState(next).first
+
+                    val newDay = next.artist.dayOffset
+                    val newWeek = next.artist.weeksActive
+                    val newDate = Lot1Catalog.formatAccueilDateSingle(newDay)
+                    val cashDelta = next.artist.cash - startArtist.cash
+                    val fansDelta = next.artist.fans - startArtist.fans
+                    val listenersDelta = next.artist.monthlyListeners - startArtist.monthlyListeners
+
+                    val highlight = when {
+                        next.dramaEngine.activeMajor != null -> "Alerte AllDrama active : ${next.dramaEngine.activeMajor!!.hashtag} !"
+                        days >= 30 -> "Mois simulé · Frais, royalties & industrie mondiale mis à jour."
+                        days == 7 -> "Semaine simulée · Marché, rivaux & audience actualisés."
+                        else -> "Nouvelle journée au calendrier."
+                    }
+
+                    next = next.copy(
+                        streamNews = (listOf(
+                            StreamNewsRecord(
+                                id = "tick_${System.currentTimeMillis()}",
+                                title = when (days) {
+                                    1 -> "Journée du $newDate"
+                                    7 -> "Bilan hebdo · S$newWeek"
+                                    else -> "Bilan mensuel · $newDate"
+                                },
+                                detail = highlight,
+                                dateLabel = "J${newDay + 1}",
+                                category = "news",
+                                deltaText = if (cashDelta != 0L) "${if (cashDelta > 0) "+" else ""}${Lot1Catalog.formatCurrencyEuro(cashDelta)}" else ""
+                            )
+                        ) + next.streamNews).take(40)
+                    )
+                    next = SocialUniverseEngine.recordChartSnapshot(next)
+                    next = IndustryBus.emit(next, "time.advanced", "CoreEngine", summary = "+$days jour(s) → $newDate").first
+                    repository.saveGameState(next)
+
+                    val sum = Lot1TimeDeltaSummary(
+                        periodLabel = when (days) { 1 -> "+1 Jour"; 7 -> "+1 Semaine"; else -> "+1 Mois" },
+                        daysAdvanced = days,
+                        newDateLabel = newDate,
+                        cashDelta = cashDelta,
+                        energyDelta = next.artist.energy - startArtist.energy,
+                        inspirationDelta = next.artist.inspiration - startArtist.inspiration,
+                        fansDelta = fansDelta,
+                        listenersDelta = listenersDelta,
+                        highlightNote = highlight
+                    )
+                    Triple(next, startArtist, sum)
                 }
             }
-            cur = cur.copy(
-                globalSimulation = cur.globalSimulation.copy(
-                    lastRealCatchupMs = System.currentTimeMillis()
-                )
-            )
-
-            // Organic fan drift
-            val organicFans = if (cur.artist.fans > 0L) {
-                max(1L, ((cur.artist.fans * 0.008) * days * (0.85 + Random.nextDouble() * 0.35)).roundToLong())
-            } else 0L
-            if (organicFans > 0L) {
-                cur = cur.copy(
-                    artist = cur.artist.copy(fans = cur.artist.fans + organicFans)
-                )
-            }
-
-            // Monthly living expenses + idempotent StarzLuxe/StarzAgency monthly billing
-            if (days >= 30) {
-                cur = EmpireEngine.addFinanceEntry(cur, "Frais personnels mensuels", "life", -180L)
-            }
-            cur = CareerEcosystemEngine.processMonthlyBilling(cur)
-
-            val newDate = Lot1Catalog.formatAccueilDateSingle(newDay)
-            val cashDelta = cur.artist.cash - beforeArtist.cash
-            val fansDelta = cur.artist.fans - beforeArtist.fans
-            val listenersDelta = cur.artist.monthlyListeners - beforeArtist.monthlyListeners
-
-            val highlight = when {
-                cur.dramaEngine.activeMajor != null -> "Alerte AllDrama active : ${cur.dramaEngine.activeMajor!!.hashtag} !"
-                days >= 30 -> "Mois simulé · Frais : -180 € · Royalties & industrie mises à jour."
-                days == 7 -> "Semaine simulée · Marché, rivaux & jauges actualisés."
-                else -> "Nouvelle journée au calendrier."
-            }
-
-            cur = cur.copy(
-                streamNews = (listOf(
-                    StreamNewsRecord(
-                        id = "tick_${System.currentTimeMillis()}",
-                        title = when (days) {
-                            1 -> "Journée du $newDate"
-                            7 -> "Bilan hebdo · S$newWeek"
-                            else -> "Bilan mensuel · $newDate"
-                        },
-                        detail = highlight,
-                        dateLabel = "J${newDay + 1}",
-                        category = "news",
-                        deltaText = if (cashDelta != 0L) "${if (cashDelta > 0) "+" else ""}${Lot1Catalog.formatCurrencyEuro(cashDelta)}" else ""
-                    )
-                ) + cur.streamNews).take(40)
-            )
-            cur = SocialUniverseEngine.recordChartSnapshot(cur)
-            cur = IndustryBus.emit(cur, "time.advanced", "CoreEngine", summary = "+$days jour(s) → $newDate").first
-
-            val summary = Lot1TimeDeltaSummary(
-                periodLabel = when (days) { 1 -> "+1 Jour"; 7 -> "+1 Semaine"; else -> "+1 Mois" },
-                daysAdvanced = days,
-                newDateLabel = newDate,
-                cashDelta = cashDelta,
-                energyDelta = cur.artist.energy - beforeArtist.energy,
-                inspirationDelta = cur.artist.inspiration - beforeArtist.inspiration,
-                fansDelta = fansDelta,
-                listenersDelta = listenersDelta,
-                highlightNote = highlight
-            )
 
             _gameState.value = cur
             syncUiFromGame(
                 game = cur,
                 timeTransition = Lot1TimeTransitionState(isRunning = false, label = "", summary = summary)
             )
-            SimulationLock.mutex.withLock {
-                repository.saveGameState(cur)
-            }
             if (cur.hasStartedCareer) {
                 FirebaseRtdbRepository.syncPlayer(cur.playerId, cur.artist)
             }
@@ -1455,6 +1520,7 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
     fun appPublishPost(platform: String, text: String, hashtag: String) {
         val cur = _gameState.value
         val likes = max(12, ((cur.artist.fans / 12L) + Random.nextLong(8, 120)).toInt())
+        val views = max(180, likes * 14)
         val postId = "pst_${UUID.randomUUID().toString().take(8)}"
         val post = SocialPostRecord(
             id = postId,
@@ -1468,17 +1534,16 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
             likes = likes,
             reposts = max(2, likes / 6),
             comments = max(1, likes / 8),
-            views = max(180, likes * 14),
+            views = views,
             dayOffset = cur.artist.dayOffset
         )
-        val gainFans = max(5L, (likes / 8).toLong())
-        val next = cur.copy(
-            socialPosts = listOf(post) + cur.socialPosts,
-            artist = cur.artist.copy(
-                playerPostCount = cur.artist.playerPostCount + 1,
-                hype = (cur.artist.hype + 3).coerceIn(0, 100),
-                fans = cur.artist.fans + gainFans
-            )
+        val (withAud, subsGain, fanGain) = AudienceEngine.applySocialPublication(
+            state = cur.copy(socialPosts = listOf(post) + cur.socialPosts),
+            platform = platform,
+            views = views,
+            likes = likes,
+            hypeBonus = 3,
+            cause = "Post ${platform.uppercase()}"
         )
         FirebaseRtdbRepository.publishSocialPost(
             playerId = cur.playerId,
@@ -1488,7 +1553,7 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
             text = text,
             hashtag = hashtag
         )
-        commitGame(next, "Post publié sur ${platform.uppercase()} (+$gainFans fans) !")
+        commitGame(withAud, "Post publié sur ${platform.uppercase()} (+$subsGain abonnés · +$fanGain fans) !")
     }
 
     fun appToggleAllXSubscribe() {
@@ -1503,63 +1568,94 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
     fun appLaunchViralChallenge(songId: String) {
         val cur = _gameState.value
         val song = cur.songs.firstOrNull { it.id == songId } ?: return
-        val boost = max(260L, (song.quality * 16L) + Random.nextLong(120, 650))
-        val next = cur.copy(
-            viralChallengesCount = cur.viralChallengesCount + 1,
-            songs = cur.songs.map {
-                if (it.id == songId) it.copy(
-                    viralScore = (it.viralScore + 14).coerceAtMost(100),
-                    weeklyStreams = it.weeklyStreams + boost,
-                    totalStreams = it.totalStreams + boost
+        val diff = DifficultyEngine.fromGame(cur)
+        val boost = max(260L, (((song.quality * 16L) + Random.nextLong(120, 650)) * diff.streamYieldMult).roundToLong())
+        val (updatedSong, withAud) = AudienceEngine.applyTrackListening(cur, song, boost, "viral")
+        val next = withAud.copy(
+            viralChallengesCount = withAud.viralChallengesCount + 1,
+            songs = withAud.songs.map {
+                if (it.id == songId) updatedSong.copy(
+                    viralScore = (updatedSong.viralScore + 14).coerceAtMost(100),
+                    weeklyStreams = updatedSong.weeklyStreams + boost,
+                    totalStreams = updatedSong.totalStreams + boost
                 ) else it
             },
-            artist = cur.artist.copy(
-                hype = (cur.artist.hype + 7).coerceIn(0, 100),
-                fans = cur.artist.fans + max(25L, boost / 10L),
-                totalStreams = cur.artist.totalStreams + boost
-            )
+            artist = withAud.artist.copy(hype = (withAud.artist.hype + 7).coerceIn(0, 100))
         )
-        commitGame(next, "Challenge AllTok lancé (+$boost streams) !")
+        val audited = StatisticsIntegrityEngine.recordArtistAudit(cur, next, "Challenge AllTok : ${song.title}", songId, "AllTok")
+        commitGame(audited, "Challenge AllTok lancé (+$boost streams) !")
     }
 
     fun appPitchPlaylist(playlistId: String) {
         val cur = _gameState.value
         val pl = _catalogs.value.appsCatalog.playlists.firstOrNull { it.id == playlistId } ?: return
-        val streamGain = max(350L, (pl.boostPct * 45L))
-        val next = cur.copy(
-            pitchedPlaylistIds = cur.pitchedPlaylistIds + playlistId,
-            artist = cur.artist.copy(
-                monthlyListeners = cur.artist.monthlyListeners + streamGain,
-                totalStreams = cur.artist.totalStreams + streamGain,
-                hype = (cur.artist.hype + 4).coerceIn(0, 100)
+        val diff = DifficultyEngine.fromGame(cur)
+        val streamGain = max(350L, (pl.boostPct * 45L * diff.streamYieldMult).roundToLong())
+        val targetSong = cur.songs.filter { it.released }.maxByOrNull { it.releaseDay }
+        val next = if (targetSong != null) {
+            val (updatedSong, withAud) = AudienceEngine.applyTrackListening(cur, targetSong, streamGain, "playlist")
+            withAud.copy(
+                pitchedPlaylistIds = withAud.pitchedPlaylistIds + playlistId,
+                songs = withAud.songs.map {
+                    if (it.id == targetSong.id) updatedSong.copy(
+                        playlistAdds = updatedSong.playlistAdds + 1,
+                        weeklyStreams = updatedSong.weeklyStreams + streamGain,
+                        totalStreams = updatedSong.totalStreams + streamGain
+                    ) else it
+                },
+                artist = withAud.artist.copy(hype = (withAud.artist.hype + 4).coerceIn(0, 100))
             )
-        )
-        commitGame(next, "Playlist ${pl.name} pitchée (+$streamGain écoutes) !")
+        } else {
+            cur.copy(
+                pitchedPlaylistIds = cur.pitchedPlaylistIds + playlistId,
+                artist = cur.artist.copy(hype = (cur.artist.hype + 4).coerceIn(0, 100))
+            )
+        }
+        val audited = StatisticsIntegrityEngine.recordArtistAudit(cur, next, "Pitch Playlist ${pl.name}", playlistId, "Alltify")
+        commitGame(audited, if (targetSong != null) "Playlist ${pl.name} pitchée (+$streamGain écoutes) !" else "Pitch ${pl.name} enregistré (publie un titre pour déclencher les écoutes) !")
     }
 
     fun appPitchRadio(stationId: String, songId: String) {
         val cur = _gameState.value
         val st = _catalogs.value.appsCatalog.radioStations.firstOrNull { it.id == stationId } ?: return
         val song = cur.songs.firstOrNull { it.id == songId } ?: return
-        if (cur.artist.cash < st.fee) {
-            _uiState.update { it.copy(feedbackBanner = "Budget insuffisant (${st.fee} € requis pour ${st.name}).") }
+        val scaledFee = MarketEngine.scaleCostForDifficulty(cur, st.fee)
+        if (cur.artist.cash < scaledFee) {
+            _uiState.update { it.copy(feedbackBanner = "Budget insuffisant (${Lot1Catalog.formatCurrencyEuro(scaledFee)} requis pour ${st.name}).") }
             return
         }
-        val accepted = (song.quality + cur.artist.fame) >= (st.minPop + 42) || Random.nextInt(100) < 58
-        val gain = if (accepted) max(800L, st.reach / 450L) else 0L
-        var next = EmpireEngine.addFinanceEntry(cur, "Pitch radio ${st.name}", "promo", -st.fee)
+        val diff = DifficultyEngine.fromGame(cur)
+        val threshold = st.minPop + 42 + diff.mediaStrictnessOffset
+        val accepted = (song.quality + cur.artist.fame) >= threshold || Random.nextInt(100) < (58 - diff.mediaStrictnessOffset).coerceIn(20, 85)
+        val gain = if (accepted) max(800L, ((st.reach / 450L) * diff.streamYieldMult).roundToLong()) else 0L
+        var next = MarketEngine.recordTransaction(
+            state = cur,
+            label = "Pitch radio ${st.name}",
+            category = "promo",
+            amount = -scaledFee,
+            origin = "Compte Artiste",
+            recipient = st.name,
+            eventId = "radio_${stationId}_${songId}",
+            system = "AllRadio"
+        )
         next = next.copy(
             radioPitches = listOf(
-                RadioPitchRecord("rp_${UUID.randomUUID().toString().take(6)}", st.id, st.name, song.id, song.title, accepted, gain, cur.artist.dayOffset)
+                RadioPitchRecord("rp_${UUID.randomUUID().toString().take(6)}", st.id, st.name, song.id, song.title, accepted, gain, next.artist.dayOffset)
             ) + next.radioPitches,
-            songs = next.songs.map {
-                if (it.id == songId && accepted) it.copy(radioAirplay = it.radioAirplay + gain, totalStreams = it.totalStreams + (gain / 3L)) else it
-            },
-            artist = next.artist.copy(
-                hype = (next.artist.hype + if (accepted) 6 else 1).coerceIn(0, 100),
-                monthlyListeners = next.artist.monthlyListeners + (gain / 2L)
-            )
+            artist = next.artist.copy(hype = (next.artist.hype + if (accepted) 6 else 1).coerceIn(0, 100))
         )
+        if (accepted && gain > 0L) {
+            val streamFromRadio = max(120L, gain / 3L)
+            val (updatedSong, withAud) = AudienceEngine.applyTrackListening(next, song, streamFromRadio, "radio")
+            next = withAud.copy(
+                songs = withAud.songs.map {
+                    if (it.id == songId) updatedSong.copy(
+                        radioAirplay = updatedSong.radioAirplay + gain,
+                        totalStreams = updatedSong.totalStreams + streamFromRadio
+                    ) else it
+                }
+            )
+        }
         commitGame(next, if (accepted) "${st.name} ajoute \"${song.title}\" en rotation !" else "${st.name} décline pour l'instant.")
     }
 
@@ -1567,8 +1663,9 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
         val cur = _gameState.value
         val cer = _catalogs.value.appsCatalog.awardCeremonies.firstOrNull { it.id == ceremonyId } ?: return
         val cat = cer.categories.firstOrNull { it.id == categoryId } ?: return
+        val diff = DifficultyEngine.fromGame(cur)
         val score = cur.artist.fame + cur.artist.hype + (cur.songs.maxOfOrNull { it.quality } ?: 40)
-        val won = score >= (cer.prestige + 45) || Random.nextInt(100) < 42
+        val won = score >= (cer.prestige + 45 + diff.mediaStrictnessOffset) || Random.nextInt(100) < (42 - diff.mediaStrictnessOffset).coerceIn(18, 65)
         val year = 2026 + (cur.artist.dayOffset / 365)
         var next = cur.copy(
             awardWins = listOf(
@@ -1576,7 +1673,17 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
             ) + cur.awardWins
         )
         if (won) {
-            next = EmpireEngine.addFinanceEntry(next, "Prix ${cer.shortName} · ${cat.name}", "event", 5000L)
+            next = MarketEngine.recordTransaction(
+                state = next,
+                label = "Prix ${cer.shortName} · ${cat.name}",
+                category = "event",
+                amount = 5000L,
+                origin = cer.name,
+                recipient = cur.artist.stageName,
+                eventId = "awd_${cer.id}_${cat.id}_$year",
+                applyTaxOrFee = true,
+                system = "AllAwards"
+            )
             next = next.copy(
                 artist = next.artist.copy(
                     fame = (next.artist.fame + 8).coerceIn(0, 100),
@@ -1601,7 +1708,7 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
                 isBreaking = true
             )
         }
-        commitGame(next, if (won) "🏆 Victoire ${cer.shortName} : ${cat.name} (+5 000 €) !" else "Nomination ${cer.shortName} : pas remporté cette année.")
+        commitGame(next, if (won) "🏆 Victoire ${cer.shortName} : ${cat.name} (+5 000 € brut) !" else "Nomination ${cer.shortName} : pas remporté cette année.")
     }
 
     fun appVoteAward(ceremonyId: String, categoryId: String, nomineeName: String, isPlayer: Boolean) {
@@ -1630,7 +1737,17 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
         val baseAmt = nego?.currentOffer ?: d.baseAmount
         val dealMult = CareerEcosystemEngine.getAgencyDealMult(cur)
         val amount = (baseAmt * dealMult).roundToLong()
-        var next = EmpireEngine.addFinanceEntry(cur, "Deal ${d.partner}", "contract", amount)
+        var next = MarketEngine.recordTransaction(
+            state = cur,
+            label = "Deal ${d.partner}",
+            category = "contract",
+            amount = amount,
+            origin = d.partner,
+            recipient = cur.artist.stageName,
+            eventId = "deal_$dealId",
+            applyTaxOrFee = true,
+            system = "AllDeals"
+        )
         val updatedNegos = next.dealNegotiations.map {
             if (it.dealId == dealId) it.copy(status = "accepted", partnerReply = "Contrat signé et versé !") else it
         }
@@ -1642,7 +1759,8 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
                 reputation = (next.artist.reputation + 3).coerceIn(0, 100)
             )
         )
-        commitGame(next, "Contrat signé avec ${d.partner} (+${Lot1Catalog.formatCurrencyEuro(amount)}) !")
+        val netCredited = next.artist.cash - cur.artist.cash
+        commitGame(next, "Contrat signé avec ${d.partner} (+${Lot1Catalog.formatCurrencyEuro(netCredited)} net) !")
     }
 
     fun appCounterOfferDeal(dealId: String, requestedAmount: Long) {
@@ -1709,7 +1827,17 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
         val b = _catalogs.value.appsCatalog.brands.firstOrNull { it.id == brandId } ?: return
         if (brandId in cur.signedBrandIds) return
         val finalPayout = (b.budget * CareerEcosystemEngine.getAgencyDealMult(cur)).roundToLong()
-        var next = EmpireEngine.addFinanceEntry(cur, "Contrat ${b.name}", "brand", finalPayout)
+        var next = MarketEngine.recordTransaction(
+            state = cur,
+            label = "Contrat ${b.name}",
+            category = "brand",
+            amount = finalPayout,
+            origin = b.name,
+            recipient = cur.artist.stageName,
+            eventId = "brand_$brandId",
+            applyTaxOrFee = true,
+            system = "AllBrand"
+        )
         next = next.copy(
             signedBrandIds = next.signedBrandIds + brandId,
             artist = next.artist.copy(
@@ -1717,7 +1845,8 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
                 hype = (next.artist.hype + 5).coerceIn(0, 100)
             )
         )
-        commitGame(next, "Ambassadeur ${b.name} (+${Lot1Catalog.formatCurrencyEuro(finalPayout)}) !")
+        val netCredited = next.artist.cash - cur.artist.cash
+        commitGame(next, "Ambassadeur ${b.name} (+${Lot1Catalog.formatCurrencyEuro(netCredited)} net) !")
     }
 
     fun appCreateOwnedBrand(name: String, sector: String, tagline: String) {
@@ -1894,6 +2023,7 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
         val cleanSound = soundTitle.trim().ifBlank { "Son original · ${cur.artist.stageName}" }
         val cleanTag = hashtag.trim().ifBlank { "#AllTokMusic" }
         val baseLikes = max(45, ((cur.artist.fans / 10L) + Random.nextLong(25, 320)).toInt())
+        val views = max(320, baseLikes * 18)
         val videoId = "tok_p_${UUID.randomUUID().toString().take(6)}"
         val video = AllTokVideoRecord(
             id = videoId,
@@ -1914,17 +2044,16 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
             secondaryHex = "#EC4899",
             durationSec = Random.nextInt(15, 35)
         )
-        val fanGain = max(8L, (baseLikes / 7).toLong())
-        val next = cur.copy(
-            allTokVideos = listOf(video) + cur.allTokVideos,
-            artist = cur.artist.copy(
-                playerPostCount = cur.artist.playerPostCount + 1,
-                fans = cur.artist.fans + fanGain,
-                hype = (cur.artist.hype + 4).coerceIn(0, 100)
-            )
+        val (withAud, subsGain, fanGain) = AudienceEngine.applySocialPublication(
+            state = cur.copy(allTokVideos = listOf(video) + cur.allTokVideos),
+            platform = "alltok",
+            views = views,
+            likes = baseLikes,
+            hypeBonus = 4,
+            cause = "Vidéo AllTok"
         )
         FirebaseRtdbRepository.syncSoundTrend(videoId, cleanSound, video.soundUses, "Pour toi")
-        commitGame(next, "Vidéo AllTok publiée (+$fanGain fans) !")
+        commitGame(withAud, "Vidéo AllTok publiée (+$subsGain abonnés · +$fanGain fans) !")
     }
 
     fun appToggleFavoriteSong(songId: String) {
@@ -2159,19 +2288,27 @@ class AllStarzCoreViewModel(application: Application) : AndroidViewModel(applica
             _uiState.update { it.copy(feedbackBanner = "Ton Attaché de Presse est déjà actif.") }
             return
         }
-        val cost = 2500L
+        val cost = MarketEngine.scaleCostForDifficulty(cur, 2500L)
         if (cur.artist.cash < cost) {
-            _uiState.update { it.copy(feedbackBanner = "Budget insuffisant (2 500 € requis pour recruter l'Attaché de Presse).") }
+            _uiState.update { it.copy(feedbackBanner = "Budget insuffisant (${Lot1Catalog.formatCurrencyEuro(cost)} requis pour recruter l'Attaché de Presse).") }
             return
         }
-        var next = EmpireEngine.addFinanceEntry(cur, "Recrutement Attaché de Presse", "staff", -cost)
+        var next = MarketEngine.recordTransaction(
+            state = cur,
+            label = "Recrutement Attaché de Presse",
+            category = "salary",
+            amount = -cost,
+            origin = "Compte Artiste",
+            recipient = "Attaché de Presse",
+            system = "CoreEngine"
+        )
         next = next.copy(
             artist = next.artist.copy(
                 hiredStaffIds = next.artist.hiredStaffIds + "publicist",
                 reputation = (next.artist.reputation + 5).coerceIn(0, 100)
             )
         )
-        commitGame(next, "Attaché de Presse recruté (-2 500 € · +5 Réputation) !")
+        commitGame(next, "Attaché de Presse recruté (-${Lot1Catalog.formatCurrencyEuro(cost)} · +5 Réputation) !")
     }
 
     // StarzMerch, StarzLuxe & StarzAgency actions

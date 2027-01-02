@@ -13,6 +13,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.allstarz.app.core.design.AllStarzColorTheme
 import com.allstarz.app.core.design.AllStarzUiStyle
+import com.allstarz.app.core.model.DifficultyLevel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -212,7 +213,9 @@ data class Lot1ArtistState(
     val projectsReleased: Int = 0,
     val maxSongStreams: Long = 0L,
     val bestChartRank: Int = 999,
-    val skills: Lot1ArtistSkills = Lot1ArtistSkills()
+    val skills: Lot1ArtistSkills = Lot1ArtistSkills(),
+    val subscribers: Long = 0L,
+    val uniqueListeners: Long = 0L
 ) {
     val lifePercent: Int
         get() = ((energy.toFloat() / max(100, maxEnergy).toFloat()) * 100f).roundToInt().coerceIn(0, 100)
@@ -224,7 +227,7 @@ data class Lot1ArtistState(
         get() = reputation.coerceIn(0, 100)
 
     val subscribersCount: Long
-        get() = max(0L, (fans * 0.72).roundToLong() + onlineFollowerCount + playerPostCount * 3L)
+        get() = max(subscribers, onlineFollowerCount)
 
     val age: Int
         get() = Lot1Catalog.getArtistAge(startAge, dayOffset, weeksActive)
@@ -302,7 +305,8 @@ data class Lot1UiState(
     val streamNews: List<Lot1NewsItem> = emptyList(),
     val badges: Lot1NotificationBadges = Lot1NotificationBadges(),
     val timeTransition: Lot1TimeTransitionState = Lot1TimeTransitionState(),
-    val feedbackBanner: String? = null
+    val feedbackBanner: String? = null,
+    val difficulty: DifficultyLevel = DifficultyLevel.NORMAL
 ) {
     val missions: List<Lot1Mission>
         get() = computeLot1Missions(artist, claimedMissionIds)
@@ -689,9 +693,7 @@ class Lot1ViewModel(application: Application) : AndroidViewModel(application) {
         val updated = current.copy(
             artist = a.copy(
                 cash = a.cash + mission.rewardCash,
-                totalRevenue = a.totalRevenue + mission.rewardCash,
-                hype = (a.hype + mission.rewardHype).coerceIn(0, 100),
-                fame = (a.fame + 2).coerceIn(0, 100)
+                totalRevenue = a.totalRevenue + mission.rewardCash
             ),
             claimedMissionIds = current.claimedMissionIds + missionId,
             feedbackBanner = "Objectif validé : +${Lot1Catalog.formatCurrencyEuro(mission.rewardCash)} !"

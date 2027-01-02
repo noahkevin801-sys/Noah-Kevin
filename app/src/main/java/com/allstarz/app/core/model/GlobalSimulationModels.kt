@@ -36,6 +36,16 @@ data class FanSegmentsState(
 }
 
 @Serializable
+data class ActorMemoryProfile(
+    val lastOutcomes: List<String> = emptyList(),
+    val consecutiveFlops: Int = 0,
+    val consecutiveHits: Int = 0,
+    val cautionLevel: Int = 25, // 0..100
+    val trustByActorId: Map<String, Int> = emptyMap(),
+    val lastEventSummary: String = ""
+)
+
+@Serializable
 data class NpcSongRecord(
     val id: String = "",
     val artistId: String = "",
@@ -57,7 +67,11 @@ data class NpcSongRecord(
     val isLeadSingle: Boolean = false,
     val isFlop: Boolean = false,
     val isBreakout: Boolean = false,
-    val lastChartRank: Int = 999
+    val lastChartRank: Int = 999,
+    val uniqueListeners: Long = 0L,
+    val recurrentListeners: Long = 0L,
+    val playlistAdds: Int = 0,
+    val accruedWeekStreams: Long = 0L
 )
 
 @Serializable
@@ -115,7 +129,9 @@ data class NpcArtistSimState(
     val awardsWonCount: Int = 0,
     val activeSponsorBrandId: String = "",
     val preferredProducerId: String = "prod_nino_b",
-    val careerGoal: String = "chart_top" // chart_top | album_era | world_tour | label_deal | viral_breakout
+    val careerGoal: String = "chart_top", // chart_top | album_era | world_tour | label_deal | viral_breakout
+    val managerId: String = "",
+    val memory: ActorMemoryProfile = ActorMemoryProfile()
 )
 
 @Serializable
@@ -131,7 +147,9 @@ data class SimulatedLabelState(
     val royaltySharePct: Int = 22,
     val marketingBudgetWeekly: Long = 6000L,
     val totalRevenue: Long = 0L,
-    val minFameRequired: Int = 10
+    val minFameRequired: Int = 10,
+    val cautionLevel: Int = 25,
+    val memory: ActorMemoryProfile = ActorMemoryProfile()
 )
 
 @Serializable
@@ -143,7 +161,56 @@ data class SimulatedProducerState(
     val busyUntilDay: Int = 0,
     val fee: Long = 1200L,
     val hitsProduced: Int = 0,
-    val workingWithArtistId: String = ""
+    val workingWithArtistId: String = "",
+    val flopsProduced: Int = 0,
+    val memory: ActorMemoryProfile = ActorMemoryProfile()
+)
+
+@Serializable
+data class SimulatedManagerState(
+    val id: String = "",
+    val name: String = "",
+    val specialty: String = "negociation", // negociation | international | festival | image
+    val negotiationSkill: Int = 60,
+    val commissionPct: Int = 15,
+    val minFameRequired: Int = 10,
+    val reputation: Int = 58,
+    val rosterArtistIds: List<String> = emptyList(),
+    val memory: ActorMemoryProfile = ActorMemoryProfile()
+)
+
+@Serializable
+data class SimulatedMediaOutletState(
+    val id: String = "",
+    val name: String = "",
+    val channel: String = "press", // press | radio | viral
+    val editorialBias: String = "balanced", // prestige | viral | critical | mainstream
+    val credibility: Int = 72,
+    val reach: Long = 800000L,
+    val artistTrust: Map<String, Int> = emptyMap(),
+    val articlesPublished: Int = 0,
+    val memory: ActorMemoryProfile = ActorMemoryProfile()
+)
+
+@Serializable
+data class WorldCohortEntry(
+    val cohortId: String = "",
+    val region: String = "Europe",
+    val genreId: String = "pop",
+    val artistCount: Int = 400,
+    val avgQuality: Int = 56,
+    val saturationIndex: Double = 0.50,
+    val momentum: Int = 0,
+    val weeklyCohortStreams: Long = 2_400_000L
+)
+
+@Serializable
+data class WorldCohortPoolState(
+    val totalSimulatedPoolArtists: Int = 2800,
+    val cohorts: List<WorldCohortEntry> = emptyList(),
+    val globalCompetitionIndex: Double = 1.0,
+    val lastUpdatedDay: Int = 0,
+    val breakoutPromotionsCount: Int = 0
 )
 
 @Serializable
@@ -200,5 +267,8 @@ data class GlobalSimulationState(
     val awardWinners: List<AwardSeasonWinnerRecord> = emptyList(),
     val lastAwardYearSimulated: Int = 2025,
     val headlineLog: List<String> = emptyList(),
-    val lastBackgroundSyncSummary: String = ""
+    val lastBackgroundSyncSummary: String = "",
+    val managers: List<SimulatedManagerState> = emptyList(),
+    val mediaOutlets: List<SimulatedMediaOutletState> = emptyList(),
+    val worldCohortPool: WorldCohortPoolState = WorldCohortPoolState()
 )

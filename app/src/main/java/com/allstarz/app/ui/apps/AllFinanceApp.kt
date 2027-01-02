@@ -177,7 +177,7 @@ fun AllFinanceApp(
                                 .padding(horizontal = 12.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = "${if (netFlow >= 0) "+" else ""}${Lot1Catalog.formatCurrencyEuro(netFlow)} ce mois",
+                                text = "${if (netFlow >= 0) "+" else ""}${Lot1Catalog.formatCurrencyEuro(netFlow)} net · Taxes ${Lot1Catalog.formatCurrencyEuro(gameState.artist.taxesPaidTotal)}",
                                 color = if (netFlow >= 0) emerald else rose,
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.ExtraBold
@@ -426,7 +426,9 @@ fun AllFinanceApp(
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(f.label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text("${f.category.replaceFirstChar { it.uppercase() }} · S${f.week}", color = Color(0xFF94A3B8), fontSize = 10.5.sp)
+                                        val originPart = f.origin.ifBlank { f.category.replaceFirstChar { it.uppercase() } }
+                                        val taxPart = if (f.taxOrFeeAmount > 0L) " · Taxes -${Lot1Catalog.formatCurrencyEuro(f.taxOrFeeAmount)}" else ""
+                                        Text("$originPart · S${f.week}$taxPart", color = Color(0xFF94A3B8), fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     Text(
                                         text = "${if (positive) "+" else ""}${Lot1Catalog.formatCurrencyEuro(f.amount)}",
@@ -554,7 +556,15 @@ fun AllFinanceApp(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(f.label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                    Text("S${f.week} · J${f.dayOffset + 1} · ${f.category}", color = Color(0xFF94A3B8), fontSize = 10.5.sp)
+                                    val subLine = buildString {
+                                        append(f.dateLabel.ifBlank { "S${f.week} · J${f.dayOffset + 1}" })
+                                        append(" · ")
+                                        append(f.origin.ifBlank { f.category })
+                                        if (f.taxOrFeeAmount > 0L) {
+                                            append(" · Brut ${Lot1Catalog.formatCurrencyEuro(f.grossAmount)} (-${Lot1Catalog.formatCurrencyEuro(f.taxOrFeeAmount)} taxes)")
+                                        }
+                                    }
+                                    Text(subLine, color = Color(0xFF94A3B8), fontSize = 10.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
                                 Text(
                                     text = "${if (positive) "+" else ""}${Lot1Catalog.formatCurrencyEuro(f.amount)}",

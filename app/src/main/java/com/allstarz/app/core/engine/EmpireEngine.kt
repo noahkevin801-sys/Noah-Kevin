@@ -293,26 +293,18 @@ object EmpireEngine {
         state: AllStarzGameState,
         label: String,
         category: String,
-        amount: Long
-    ): AllStarzGameState {
-        if (amount == 0L) return state
-        val entry = FinanceEntry(
-            id = "fin_${System.currentTimeMillis()}_${Random.nextInt(1000, 9999)}",
-            week = state.artist.weeksActive.coerceAtLeast(1),
-            dayOffset = state.artist.dayOffset,
-            label = label,
-            category = category,
-            amount = amount
-        )
-        val a = state.artist
-        val nextCash = max(0L, a.cash + amount)
-        val nextRev = if (amount > 0) a.totalRevenue + amount else a.totalRevenue
-        val nextExp = if (amount < 0) a.totalExpenses + kotlin.math.abs(amount) else a.totalExpenses
-        return state.copy(
-            artist = a.copy(cash = nextCash, totalRevenue = nextRev, totalExpenses = nextExp),
-            finances = (listOf(entry) + state.finances).take(120)
-        )
-    }
+        amount: Long,
+        applyTaxOrFee: Boolean = false,
+        eventId: String = ""
+    ): AllStarzGameState = MarketEngine.recordTransaction(
+        state = state,
+        label = label,
+        category = category,
+        amount = amount,
+        applyTaxOrFee = applyTaxOrFee,
+        eventId = eventId,
+        system = "EmpireEngine"
+    )
 
     fun setPublicPosture(state: AllStarzGameState, postureId: String): Pair<AllStarzGameState, String> {
         val meta = EmpireCatalog.PUBLIC_POSTURES.firstOrNull { it.id == postureId }
@@ -460,10 +452,12 @@ object EmpireEngine {
         if (released.isEmpty()) return state to 0L
 
         val bon = getExecutiveBonuses(state.empire)
+        val diff = DifficultyEngine.fromGame(state)
         val rights = state.empire.rights
         val ownerPct = (rights.ownedMasterPct * 0.65 + rights.ownedPublishingPct * 0.35) / 100.0
         val loyaltyRetention = 1.0 + (state.globalSimulation.playerPopularity.fanLoyalty / 450.0)
         var totalWeeklyStreams = 0L
+        var runningState = state
 
         val updatedSongs = state.songs.map { song ->
             if (!song.released) return@map song
@@ -485,7 +479,7 @@ object EmpireEngine {
             val baseDemand = (song.quality * 14.0) + (state.artist.fans * 0.42) + (state.artist.hype * 22.0)
             val weekStreams = max(
                 20L,
-                (baseDemand * lifeMult * song.streamMultiplier * bon.streamMult * dramaStreamMult * (0.88 + Random.nextDouble() * 0.24))
+                (baseDemand * lifeMult * song.streamMultiplier * bon.streamMult * dramaStreamMult * diff.streamYieldMult * (0.88 + Random.nextDouble() * 0.24))
                     .roundToLong()
             )
             totalWeeklyStreams += weekStreams
@@ -494,7 +488,16 @@ object EmpireEngine {
             val weekRev = max(1L, (weekStreams * STREAM_RATE_EURO * ownerPct * bon.revMult).roundToLong())
             val nextStreamHist = (song.streamHistory + weekStreams).takeLast(24)
             val nextSalesHist = (song.salesHistory + weekSales).takeLast(24)
-            song.copy(
+
+            val sourceChannel = when {
+                song.playlistAdds > 0 && weekStreams % 2L == 0L -> "playlist"
+                song.radioAirplay > 400L -> "radio"
+                else -> "streaming"
+            }
+            val (auditedSong, afterAud) = AudienceEngine.applyTrackListening(runningState, song, weekStreams, sourceChannel)
+            runningState = afterAud
+
+            auditedSong.copy(
                 weeklyStreams = weekStreams,
                 totalStreams = nextTotal,
                 bestWeekStreams = max(song.bestWeekStreams, weekStreams),
@@ -525,16 +528,20 @@ object EmpireEngine {
         }
 
         val rawRoyalty = (totalWeeklyStreams * STREAM_RATE_EURO * ownerPct * bon.revMult).roundToLong()
-        var next = state.copy(
+        var next = runningState.copy(
             songs = updatedSongs,
-            projects = updatedProjects,
-            artist = state.artist.copy(
-                totalStreams = state.artist.totalStreams + totalWeeklyStreams,
-                monthlyListeners = max(state.artist.monthlyListeners, (totalWeeklyStreams * 0.62).roundToLong())
-            )
+            projects = updatedProjects
         )
         if (rawRoyalty > 0L) {
-            next = addFinanceEntry(next, "Royalties streaming Alltify (S${state.artist.weeksActive})", "streaming", rawRoyalty)
+            next = MarketEngine.recordTransaction(
+                state = next,
+                label = "Royalties streaming Alltify (S${state.artist.weeksActive})",
+                category = "streaming",
+                amount = rawRoyalty,
+                applyTaxOrFee = true,
+                eventId = "streams_w${state.artist.weeksActive}",
+                system = "EmpireEngine"
+            )
         }
         return next to totalWeeklyStreams
     }

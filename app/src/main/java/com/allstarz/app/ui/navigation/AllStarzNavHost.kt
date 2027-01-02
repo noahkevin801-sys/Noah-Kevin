@@ -82,8 +82,8 @@ fun AllStarzRootShell(
         if (!state.hasStartedCareer) {
             LiquidGlassBackground {
                 OnboardingLot1Screen(
-                    onStartCareer = { name, genre, origin, avatar ->
-                        viewModel.startCareer(name, genre, origin, avatar)
+                    onStartCareer = { name, genre, origin, avatar, difficulty ->
+                        viewModel.startCareer(name, genre, origin, avatar, difficulty)
                     }
                 )
             }
@@ -266,7 +266,8 @@ fun AllStarzRootShell(
                             onUpdateIdentity = viewModel::updateArtistIdentity,
                             onSelectAvatarPreset = viewModel::setAvatarUrl,
                             onHirePublicist = viewModel::hirePublicist,
-                            onOpenDramaModal = { showDramaModal = true }
+                            onOpenDramaModal = { showDramaModal = true },
+                            onSelectDifficulty = viewModel::setDifficulty
                         )
                     }
                 }

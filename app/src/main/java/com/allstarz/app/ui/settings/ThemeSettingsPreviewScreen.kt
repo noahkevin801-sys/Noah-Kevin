@@ -57,6 +57,7 @@ import com.allstarz.app.core.graphics.StarzGeneratedAvatar
 import com.allstarz.app.core.i18n.StarzLocaleCatalog
 import com.allstarz.app.core.model.AllStarzGameState
 import com.allstarz.app.core.model.Avatar3dConfig
+import com.allstarz.app.core.model.DifficultyLevel
 import com.allstarz.app.core.model.GraphicsSettingsState
 import com.allstarz.app.ui.lot1.Lot1Catalog
 import com.allstarz.app.ui.lot1.Lot1UiState
@@ -93,6 +94,7 @@ fun ThemeSettingsPreviewScreen(
     onSelectAvatarPreset: (String) -> Unit = {},
     onHirePublicist: () -> Unit = {},
     onOpenDramaModal: () -> Unit = {},
+    onSelectDifficulty: (DifficultyLevel) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val p = LocalStarzPalette.current
@@ -722,6 +724,49 @@ fun ThemeSettingsPreviewScreen(
                                                 Text(lang.label, color = p.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                                                 Text(lang.currencyCode, color = p.textMuted, fontSize = 9.5.sp)
                                             }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Difficulté de simulation (changement dynamique sans réinitialisation)
+                    LiquidGlassCard(cornerRadius = 26.dp, contentPadding = PaddingValues(16.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Difficulté de simulation", color = p.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                                Text(gameState.difficulty.shortBadge, color = p.accentPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
+                            }
+                            Text(
+                                "Modifiable à tout moment sans réinitialiser ta carrière, tes revenus ni tes contrats.",
+                                color = p.textMuted,
+                                fontSize = 11.sp
+                            )
+                            DifficultyLevel.entries.forEach { level ->
+                                val selected = gameState.difficulty == level
+                                LiquidGlassSubtleCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    cornerRadius = 15.dp,
+                                    priority = selected,
+                                    onClick = { onSelectDifficulty(level) },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text("${level.label} · ${level.subtitle}", color = p.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold)
+                                            Text(level.description, color = p.textMuted, fontSize = 10.5.sp, lineHeight = 13.5.sp)
+                                        }
+                                        if (selected) {
+                                            Text("ACTIF", color = p.accentPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Black)
                                         }
                                     }
                                 }

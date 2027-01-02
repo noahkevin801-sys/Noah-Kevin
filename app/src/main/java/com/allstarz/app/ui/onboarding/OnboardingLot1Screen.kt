@@ -42,7 +42,11 @@ import com.allstarz.app.core.design.LiquidGlassCard
 import com.allstarz.app.core.design.LiquidGlassSubtleCard
 import com.allstarz.app.core.design.LocalStarzPalette
 import com.allstarz.app.core.design.StarzSelectablePill
+import com.allstarz.app.core.engine.DifficultyEngine
+import com.allstarz.app.core.model.DifficultyLevel
 import com.allstarz.app.ui.lot1.Lot1Catalog
+import kotlin.math.max
+import kotlin.math.roundToLong
 
 /**
  * Exact onboarding creation screen using original `ARTIST_AVATARS` (6 JPGs),
@@ -51,7 +55,7 @@ import com.allstarz.app.ui.lot1.Lot1Catalog
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OnboardingLot1Screen(
-    onStartCareer: (stageName: String, genreId: String, originId: String, avatarUrl: String) -> Unit,
+    onStartCareer: (stageName: String, genreId: String, originId: String, avatarUrl: String, difficulty: DifficultyLevel) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val p = LocalStarzPalette.current
@@ -59,6 +63,7 @@ fun OnboardingLot1Screen(
     var selectedGenreId by remember { mutableStateOf(Lot1Catalog.GENRES.first().id) }
     var selectedOriginId by remember { mutableStateOf(Lot1Catalog.ORIGINS.first().id) }
     var selectedAvatar by remember { mutableStateOf(Lot1Catalog.ARTIST_AVATARS.first().assetPath) }
+    var selectedDifficulty by remember { mutableStateOf(DifficultyLevel.NORMAL) }
 
     Box(
         modifier = modifier
@@ -302,18 +307,88 @@ fun OnboardingLot1Screen(
                     }
                 }
 
+                // 5-Level Difficulty Selector
+                val activeDiffCfg = DifficultyEngine.configFor(selectedDifficulty)
+                LiquidGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 24.dp,
+                    contentPadding = PaddingValues(16.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Difficulté de carrière",
+                                color = p.textSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = selectedDifficulty.label,
+                                color = p.accentPrimary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                        DifficultyLevel.entries.forEach { level ->
+                            val selected = selectedDifficulty == level
+                            val cfg = DifficultyEngine.configFor(level)
+                            val originBase = Lot1Catalog.ORIGINS.firstOrNull { it.id == selectedOriginId }?.startingCash ?: 5000L
+                            val previewCash = max(500L, (originBase * cfg.startingCashMult).roundToLong())
+                            LiquidGlassSubtleCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                cornerRadius = 16.dp,
+                                priority = selected,
+                                onClick = { selectedDifficulty = level },
+                                contentPadding = PaddingValues(11.dp)
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "${level.label} (${level.subtitle})",
+                                            color = p.textPrimary,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                        Text(
+                                            text = Lot1Catalog.formatCurrencyEuro(previewCash),
+                                            color = if (selected) p.accentPrimary else p.accentEmerald,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
+                                    Text(
+                                        text = level.description,
+                                        color = p.textSecondary,
+                                        fontSize = 11.sp,
+                                        lineHeight = 14.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 DayWeekMonthPillButton(
-                    text = "Commencer ma carrière",
+                    text = "Commencer (${selectedDifficulty.subtitle} · ${Lot1Catalog.formatCurrencyEuro(max(500L, ((Lot1Catalog.ORIGINS.firstOrNull { it.id == selectedOriginId }?.startingCash ?: 5000L) * activeDiffCfg.startingCashMult).roundToLong()))})",
                     onClick = {
                         onStartCareer(
                             stageName.ifBlank { "Nova" },
                             selectedGenreId,
                             selectedOriginId,
-                            selectedAvatar
+                            selectedAvatar,
+                            selectedDifficulty
                         )
                     },
                     minHeight = 54.dp,
-                    fontSizeSp = 15.5f,
+                    fontSizeSp = 15.sp,
                     modifier = Modifier.fillMaxWidth()
                 )
             }

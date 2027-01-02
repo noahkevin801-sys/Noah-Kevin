@@ -813,7 +813,8 @@ fun AllGramApp(
                                         Text("Publications", color = Color.White, fontSize = 11.5.sp)
                                     }
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(Lot1Catalog.formatCompactNumber(gameState.artist.fans), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                        val igFollowers = maxOf(gameState.artist.subscribers, gameState.artist.onlineFollowerCount)
+                                        Text(Lot1Catalog.formatCompactNumber(igFollowers), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                                         Text("Followers", color = Color.White, fontSize = 11.5.sp)
                                     }
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {

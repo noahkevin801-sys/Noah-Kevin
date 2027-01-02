@@ -1,6 +1,7 @@
 package com.allstarz.app.core.engine
 
 import com.allstarz.app.core.data.LoadedAllStarzCatalogs
+import com.allstarz.app.core.model.ActorMemoryProfile
 import com.allstarz.app.core.model.AllStarzGameState
 import com.allstarz.app.core.model.ArchiveEntry
 import com.allstarz.app.core.model.AwardSeasonWinnerRecord
@@ -19,9 +20,13 @@ import com.allstarz.app.core.model.PopularityProfileState
 import com.allstarz.app.core.model.RivalArtistState
 import com.allstarz.app.core.model.SimulatedBrandState
 import com.allstarz.app.core.model.SimulatedLabelState
+import com.allstarz.app.core.model.SimulatedManagerState
+import com.allstarz.app.core.model.SimulatedMediaOutletState
 import com.allstarz.app.core.model.SimulatedProducerState
 import com.allstarz.app.core.model.SimulatedRadioState
 import com.allstarz.app.core.model.StreamNewsRecord
+import com.allstarz.app.core.model.WorldCohortEntry
+import com.allstarz.app.core.model.WorldCohortPoolState
 import com.allstarz.app.ui.lot1.Lot1Catalog
 import kotlin.math.max
 import kotlin.math.min
@@ -124,6 +129,27 @@ object GlobalSimulationEngine {
             buildInitialBrands(catalogs)
         }
 
+        // Managers (Tier 1-2 industry agents)
+        val managers = if (sim.managers.isNotEmpty()) {
+            sim.managers
+        } else {
+            buildInitialManagers(npcsWithLabels)
+        }
+
+        // Media Outlets (AllPress / AllRadio Editorial / Viral)
+        val mediaOutlets = if (sim.mediaOutlets.isNotEmpty()) {
+            sim.mediaOutlets
+        } else {
+            buildInitialMediaOutlets()
+        }
+
+        // Hybrid Tier-4 World Cohort Pool (2,800+ statistical background artists)
+        val cohortPool = if (sim.worldCohortPool.cohorts.isNotEmpty()) {
+            sim.worldCohortPool
+        } else {
+            buildInitialWorldCohortPool(state.artist.dayOffset)
+        }
+
         val playerPop = computePlayerPopularity(state, sim.playerPopularity)
         val playerSegs = computePlayerFanSegments(state, playerPop)
 
@@ -139,7 +165,10 @@ object GlobalSimulationEngine {
             labels = labels,
             producers = producers,
             radios = radios,
-            brands = brands
+            brands = brands,
+            managers = managers,
+            mediaOutlets = mediaOutlets,
+            worldCohortPool = cohortPool
         )
 
         val syncedState = syncSimulationBackToRivals(state.copy(globalSimulation = nextSim))
@@ -188,6 +217,7 @@ object GlobalSimulationEngine {
             )
             cur = StudioEngine.processScheduledReleases(cur)
             cur = DramaEngine.tickDay(cur)
+            cur = AudienceEngine.tickDailyAudience(cur)
             cur = tickDay(cur, catalogs, isCatchup = true)
 
             if (nextWeek > prevWeek) {
@@ -198,8 +228,23 @@ object GlobalSimulationEngine {
                 cur = DramaEngine.tickWeek(cur)
                 cur = tickWeek(cur, catalogs, isCatchup = true)
             }
+            if (nextDay > 0 && nextDay % 30 == 0) {
+                val livingCost = DifficultyEngine.fromGame(cur).monthlyLivingExpense
+                cur = MarketEngine.recordTransaction(
+                    state = cur,
+                    label = "Frais de vie mensuels",
+                    category = "life",
+                    amount = -livingCost,
+                    origin = "Gestion Artiste",
+                    recipient = "Logement & Quotidien",
+                    eventId = "living_m${nextDay / 30}",
+                    system = "GlobalSimulationEngine"
+                )
+            }
             cur = CareerEcosystemEngine.processMonthlyBilling(cur)
         }
+
+        cur = StatisticsIntegrityEngine.validateAndAuditState(cur).first
 
         val summary = "Pendant ton absence : +$catchupDays j simulé(s) · sorties PNJ, radios, labels & classements mis à jour."
         cur = cur.copy(
@@ -237,13 +282,19 @@ object GlobalSimulationEngine {
         val week = cur.artist.weeksActive.coerceAtLeast(1)
 
         val rng = Random(day * 7919L + week * 101L + cur.globalSimulation.totalWorldEventsEmitted + 17L)
+        val diff = DifficultyEngine.fromGame(cur)
         val sim = cur.globalSimulation
         val nextNpcs = sim.npcArtists.toMutableMap()
         val labels = sim.labels.toMutableList()
         val producers = sim.producers.toMutableList()
         val radios = sim.radios.toMutableList()
         val brands = sim.brands.toMutableList()
+        val managers = sim.managers.toMutableList()
+        val mediaOutlets = sim.mediaOutlets.toMutableList()
         val headlines = sim.headlineLog.toMutableList()
+
+        // Tick Tier-4 Hybrid World Cohort Pool (2,800+ background artists in O(cohorts))
+        val nextCohortPool = tickWorldCohortPool(sim.worldCohortPool, day, diff.competitorAggressiveness, rng)
 
         // Sort NPCs dynamically to assign current simulation tiers
         val orderedNpcIds = nextNpcs.values
@@ -347,8 +398,8 @@ object GlobalSimulationEngine {
                 }
             }
 
-            // Daily organic streams for active NPC songs (moderate fraction of weekly)
-            updatedNpc = applyDailyNpcSongStreams(updatedNpc, cur.empire.marketGenres, rng)
+            // Daily organic streams for active NPC songs (tracked in accruedWeekStreams so weekly ticks never double-count)
+            updatedNpc = applyDailyNpcSongStreams(updatedNpc, cur.empire.marketGenres, diff.competitorAggressiveness, rng)
 
             // Decision window check
             val cadence = when (dynamicTier) {
@@ -399,6 +450,7 @@ object GlobalSimulationEngine {
                 state = cur,
                 npcs = nextNpcs,
                 labels = labels,
+                managers = managers,
                 day = day,
                 week = week,
                 isCatchup = isCatchup,
@@ -406,6 +458,14 @@ object GlobalSimulationEngine {
             )
             cur = labelResult.state
             labelResult.headline?.let { headlines.add(0, it) }
+        }
+
+        // Autonomous Managers & Media Outlets (every 2 days)
+        if (day % 2 == 1) {
+            runAutonomousManagers(nextNpcs, managers, day, rng)?.let { headlines.add(0, it) }
+            val mediaRes = runAutonomousMediaOutlets(cur, nextNpcs, mediaOutlets, day, isCatchup, rng)
+            cur = mediaRes.state
+            mediaRes.headline?.let { headlines.add(0, it) }
         }
 
         // Autonomous Brand Sponsorships (every 3 days)
@@ -424,8 +484,8 @@ object GlobalSimulationEngine {
         val nextPlayerPop = computePlayerPopularity(cur, sim.playerPopularity)
         val nextPlayerFans = computePlayerFanSegments(cur, nextPlayerPop)
 
-        // Update market genre dynamics organically from actual active hits in the world
-        val nextGenres = computeAutonomousMarketGenres(cur.empire.marketGenres, nextNpcs.values, cur, week)
+        // Update market genre dynamics organically from actual active hits + Tier-4 cohort trends
+        val nextGenres = computeAutonomousMarketGenres(cur.empire.marketGenres, nextNpcs.values, nextCohortPool, cur, week)
 
         cur = cur.copy(
             empire = cur.empire.copy(marketGenres = nextGenres),
@@ -439,6 +499,9 @@ object GlobalSimulationEngine {
                 producers = producers,
                 radios = radios,
                 brands = brands,
+                managers = managers,
+                mediaOutlets = mediaOutlets,
+                worldCohortPool = nextCohortPool,
                 headlineLog = headlines.take(30)
             )
         )
@@ -462,12 +525,14 @@ object GlobalSimulationEngine {
         val day = cur.artist.dayOffset
         val week = cur.artist.weeksActive.coerceAtLeast(1)
         val rng = Random(week * 9973L + day * 31L + 53L)
+        val diff = DifficultyEngine.fromGame(cur)
         val sim = cur.globalSimulation
         val nextNpcs = sim.npcArtists.toMutableMap()
         val labels = sim.labels.toMutableList()
         val headlines = sim.headlineLog.toMutableList()
+        var cohortPool = sim.worldCohortPool
 
-        // 1. Weekly streaming & album sales lifecycle for every NPC
+        // 1. Weekly streaming & album sales lifecycle for every NPC (anti-double-counting settlement)
         nextNpcs.keys.toList().forEach { id ->
             val npc = nextNpcs[id] ?: return@forEach
             val owningLabel = labels.indexOfFirst { id in it.rosterArtistIds }
@@ -498,16 +563,24 @@ object GlobalSimulationEngine {
                     (npc.fanSegments.totalCommitted() * 0.46) +
                     (npc.popularity.currentAttention * 26.0) +
                     (song.radioAirplay * 0.08)
-                val wStreams = max(
+                val targetWeekStreams = max(
                     80L,
-                    (demandBase * phaseMult * flopMult * marketingMult * rng.nextDouble(0.84, 1.18)).roundToLong()
+                    (demandBase * phaseMult * flopMult * marketingMult * diff.competitorAggressiveness * rng.nextDouble(0.84, 1.18)).roundToLong()
                 )
-                npcWeeklyStreams += wStreams
-                val nextTotal = song.totalStreams + wStreams
-                val wSales = max(2L, wStreams / 135L)
+                // Reconcile against already-accrued daily streams so streams are NEVER double-counted!
+                val remainingDelta = max(0L, targetWeekStreams - song.accruedWeekStreams)
+                val effectiveWeekStreams = max(song.accruedWeekStreams, targetWeekStreams)
+                npcWeeklyStreams += effectiveWeekStreams
+                val nextTotal = song.totalStreams + remainingDelta
+                val nextUnique = min(nextTotal, song.uniqueListeners + max(1L, (remainingDelta * 0.52).roundToLong()))
+                val nextRecurrent = min(nextUnique, song.recurrentListeners + max(0L, (remainingDelta * 0.22).roundToLong()))
+                val wSales = max(2L, effectiveWeekStreams / 135L)
                 song.copy(
-                    weeklyStreams = wStreams,
+                    weeklyStreams = effectiveWeekStreams,
                     totalStreams = nextTotal,
+                    uniqueListeners = nextUnique,
+                    recurrentListeners = nextRecurrent,
+                    accruedWeekStreams = 0L,
                     digitalSales = song.digitalSales + wSales,
                     lifecyclePhase = nextPhase,
                     certification = EmpireEngine.getCertificationLevel(nextTotal),
@@ -557,16 +630,18 @@ object GlobalSimulationEngine {
             )
         }
 
-        // 2. Spawn authentic emerging rookie artists strictly at 0 fame / 0 popularity
+        // 2. Spawn authentic emerging rookie artists from Tier-4 cohort pool starting strictly at 0 fame / 0 popularity
         val localCount = cur.rivals.count { !it.id.startsWith("plr_") }
-        if (localCount < MAX_SIMULATED_NPCS && rng.nextDouble() < 0.24) {
+        if (localCount < MAX_SIMULATED_NPCS && rng.nextDouble() < 0.28) {
             val existingNames = cur.rivals.map { it.name.lowercase() }.toSet()
             val rookieName = ROOKIE_NAMES.firstOrNull { it.lowercase() !in existingNames }
             if (rookieName != null) {
                 val handle = "@" + rookieName.lowercase().replace(Regex("[^a-z0-9]"), "")
                 val rookieId = "riv_${handle.drop(1)}"
-                val genre = listOf("pop", "rap", "urban", "rnb", "afro", "electro").random(rng)
+                val hotCohort = cohortPool.cohorts.maxByOrNull { it.momentum }
+                val genre = hotCohort?.genreId ?: listOf("pop", "rap", "urban", "rnb", "afro", "electro").random(rng)
                 val firstTitle = (SONG_TITLES_BY_GENRE[genre] ?: SONG_TITLES_BY_GENRE.getValue("pop")).random(rng)
+                val initStreams = rng.nextLong(220L, 900L)
                 val firstSong = NpcSongRecord(
                     id = "ns_${rookieId}_$day",
                     artistId = rookieId,
@@ -576,8 +651,10 @@ object GlobalSimulationEngine {
                     quality = rng.nextInt(48, 72),
                     releaseDay = day,
                     releaseWeek = week,
-                    weeklyStreams = rng.nextLong(220L, 900L),
-                    totalStreams = rng.nextLong(220L, 900L),
+                    weeklyStreams = initStreams,
+                    totalStreams = initStreams,
+                    uniqueListeners = max(120L, initStreams / 2L),
+                    recurrentListeners = max(30L, initStreams / 6L),
                     viralScore = rng.nextInt(10, 35)
                 )
                 val rookieSim = NpcArtistSimState(
@@ -604,7 +681,7 @@ object GlobalSimulationEngine {
                     handle = handle,
                     genreId = genre,
                     personality = listOf("ambitieuse", "spontané", "travailleur", "créatif").random(rng),
-                    city = listOf("Paris", "Lyon", "Bruxelles", "Marseille", "Montréal").random(rng),
+                    city = hotCohort?.region ?: listOf("Paris", "Lyon", "Bruxelles", "Marseille", "Montréal").random(rng),
                     fame = 0,
                     popularity = 0,
                     fans = 0L,
@@ -613,7 +690,8 @@ object GlobalSimulationEngine {
                     isDebut = true
                 )
                 cur = cur.copy(rivals = cur.rivals + rookieRival)
-                headlines.add(0, "S$week · Nouvel espoir $rookieName débarque en indépendant avec « $firstTitle ».")
+                cohortPool = cohortPool.copy(breakoutPromotionsCount = cohortPool.breakoutPromotionsCount + 1)
+                headlines.add(0, "S$week · Nouvel espoir $rookieName émerge du circuit indépendant ($genre) avec « $firstTitle ».")
                 cur = IndustryBus.emit(
                     cur,
                     "industry.rookie_debut",
@@ -628,6 +706,7 @@ object GlobalSimulationEngine {
             globalSimulation = cur.globalSimulation.copy(
                 npcArtists = nextNpcs,
                 labels = labels,
+                worldCohortPool = cohortPool,
                 headlineLog = headlines.take(30)
             )
         )
@@ -867,12 +946,68 @@ object GlobalSimulationEngine {
                 releaseWeek = week,
                 weeklyStreams = initialStreams,
                 totalStreams = initialStreams,
+                uniqueListeners = max(120L, (initialStreams * 0.56).roundToLong()),
+                recurrentListeners = max(30L, (initialStreams * 0.18).roundToLong()),
+                accruedWeekStreams = initialStreams,
                 viralScore = if (isBreakout) rng.nextInt(68, 94) else if (isFlop) rng.nextInt(8, 28) else rng.nextInt(30, 65),
                 featuringArtistName = featName,
                 isLeadSingle = true,
                 isFlop = isFlop,
                 isBreakout = isBreakout
             )
+
+            // Update Actor Memory on NPC, Producer & Owning Label based on reception
+            val outcomeTag = if (isBreakout) "hit" else if (isFlop) "flop" else "steady"
+            val nextConsecFlops = if (isFlop) npc.memory.consecutiveFlops + 1 else 0
+            val nextConsecHits = if (isBreakout) npc.memory.consecutiveHits + 1 else 0
+            val nextCaution = (npc.memory.cautionLevel + if (isFlop) 14 else if (isBreakout) -8 else -2).coerceIn(5, 95)
+            val nextNpcMemory = npc.memory.copy(
+                lastOutcomes = (listOf(outcomeTag) + npc.memory.lastOutcomes).take(10),
+                consecutiveFlops = nextConsecFlops,
+                consecutiveHits = nextConsecHits,
+                cautionLevel = nextCaution,
+                lastEventSummary = "${newSong.title} ($outcomeTag)"
+            )
+            // Adaptive strategy: after 2 consecutive flops, switch producer or build consistency
+            val nextPrefProd = if (nextConsecFlops >= 2 && producers.isNotEmpty()) {
+                producers.firstOrNull { it.id != npc.preferredProducerId }?.id ?: npc.preferredProducerId
+            } else npc.preferredProducerId
+
+            if (prodIdx >= 0 && producer != null) {
+                val pNow = producers[prodIdx]
+                val pFeeDelta = if (isBreakout) 150L else if (isFlop) -80L else 0L
+                val pRepDelta = if (isBreakout) 2 else if (isFlop) -2 else 0
+                producers[prodIdx] = pNow.copy(
+                    flopsProduced = pNow.flopsProduced + if (isFlop) 1 else 0,
+                    reputation = (pNow.reputation + pRepDelta).coerceIn(35, 99),
+                    fee = (pNow.fee + pFeeDelta).coerceIn(500L, 18000L),
+                    memory = pNow.memory.copy(
+                        lastOutcomes = (listOf(outcomeTag) + pNow.memory.lastOutcomes).take(10),
+                        consecutiveFlops = if (isFlop) pNow.memory.consecutiveFlops + 1 else 0,
+                        consecutiveHits = if (isBreakout) pNow.memory.consecutiveHits + 1 else 0,
+                        lastEventSummary = "${newSong.title} ($outcomeTag)"
+                    )
+                )
+            }
+
+            if (npc.labelId != "independent") {
+                val lblIdx = labels.indexOfFirst { it.id == npc.labelId }
+                if (lblIdx >= 0) {
+                    val lbl = labels[lblIdx]
+                    val nextLblCaution = (lbl.cautionLevel + if (isFlop) 12 else if (isBreakout) -6 else 0).coerceIn(5, 95)
+                    labels[lblIdx] = lbl.copy(
+                        cautionLevel = nextLblCaution,
+                        minFameRequired = (lbl.minFameRequired + if (nextLblCaution >= 60 && isFlop) 2 else 0).coerceIn(4, 65),
+                        memory = lbl.memory.copy(
+                            lastOutcomes = (listOf(outcomeTag) + lbl.memory.lastOutcomes).take(10),
+                            consecutiveFlops = if (isFlop) lbl.memory.consecutiveFlops + 1 else 0,
+                            consecutiveHits = if (isBreakout) lbl.memory.consecutiveHits + 1 else 0,
+                            cautionLevel = nextLblCaution,
+                            lastEventSummary = "$artistName : ${newSong.title} ($outcomeTag)"
+                        )
+                    )
+                }
+            }
 
             val attDelta = when {
                 isBreakout -> 16
@@ -884,6 +1019,9 @@ object GlobalSimulationEngine {
                 songs = (listOf(newSong) + npc.songs).take(18),
                 lastReleaseDay = day,
                 budgetCash = (npc.budgetCash - 650L).coerceAtLeast(300L),
+                preferredProducerId = nextPrefProd,
+                skillsAvg = (npc.skillsAvg + if (nextConsecFlops >= 2) 2 else 0).coerceAtMost(98),
+                memory = nextNpcMemory,
                 popularity = npc.popularity.copy(
                     currentAttention = (npc.popularity.currentAttention + attDelta).coerceIn(5, 100),
                     artisticCredibility = (npc.popularity.artisticCredibility + if (quality >= 80) 2 else if (isFlop) -2 else 0).coerceIn(5, 100)
@@ -992,6 +1130,7 @@ object GlobalSimulationEngine {
     private fun applyDailyNpcSongStreams(
         npc: NpcArtistSimState,
         marketGenres: List<MarketGenreState>,
+        competitorAggressiveness: Double,
         rng: Random
     ): NpcArtistSimState {
         if (npc.songs.isEmpty()) return npc
@@ -1000,11 +1139,17 @@ object GlobalSimulationEngine {
                 ?.let { 1.0 + (it.trend * 0.04) } ?: 1.0
             val daily = max(
                 18L,
-                ((song.weeklyStreams / 7.0) * marketBoost * rng.nextDouble(0.88, 1.15)).roundToLong()
+                ((song.weeklyStreams / 7.0) * marketBoost * competitorAggressiveness * rng.nextDouble(0.88, 1.15)).roundToLong()
             )
+            val nextTotal = song.totalStreams + daily
+            val nextUnique = min(nextTotal, song.uniqueListeners + max(1L, (daily * 0.55).roundToLong()))
+            val nextRecurrent = min(nextUnique, song.recurrentListeners + max(0L, (daily * 0.22).roundToLong()))
             song.copy(
                 weeklyStreams = song.weeklyStreams + daily,
-                totalStreams = song.totalStreams + daily
+                accruedWeekStreams = song.accruedWeekStreams + daily,
+                totalStreams = nextTotal,
+                uniqueListeners = nextUnique,
+                recurrentListeners = nextRecurrent
             )
         }
         return npc.copy(songs = updatedSongs)
@@ -1019,6 +1164,7 @@ object GlobalSimulationEngine {
         rng: Random
     ): NpcDecisionOutcome {
         var cur = state
+        val diff = DifficultyEngine.fromGame(cur)
         val playerReleased = cur.songs.filter { it.released && !it.inVault }
         val allNpcSongs = npcs.values.flatMap { it.songs }
 
@@ -1050,7 +1196,7 @@ object GlobalSimulationEngine {
                 val pitchedHere = cur.radioPitches.any { it.stationId == radio.id && it.songId == ps.id && it.accepted }
                 val genreMatch = if (radio.genre.contains(ps.genreId, true) || radio.genre.contains("hit", true)) 12.0 else 0.0
                 val pitchBonus = if (pitchedHere) 18.0 else 0.0
-                if (ps.quality + cur.artist.fame >= radio.minPop + 38 || pitchedHere) {
+                if (ps.quality + cur.artist.fame >= (radio.minPop + 38 + diff.mediaStrictnessOffset) || pitchedHere) {
                     val sc = ps.quality * 0.9 + ps.viralScore * 0.6 + cur.artist.fame * 0.5 + genreMatch + pitchBonus
                     candidates += Candidate(ps.id, ps.title, cur.artist.stageName, ps.genreId, sc, true, null)
                 }
@@ -1071,15 +1217,19 @@ object GlobalSimulationEngine {
             val dailyAirplay = max(180L, radio.reach / 2400L)
             topRotations.forEach { rot ->
                 if (rot.isPlayer) {
-                    cur = cur.copy(
-                        songs = cur.songs.map { ps ->
-                            if (ps.id == rot.id) ps.copy(
-                                radioAirplay = ps.radioAirplay + dailyAirplay,
-                                totalStreams = ps.totalStreams + (dailyAirplay / 5L)
-                            ) else ps
-                        },
-                        empire = cur.empire.copy(totalRadioAirplay = cur.empire.totalRadioAirplay + dailyAirplay)
-                    )
+                    val targetSong = cur.songs.firstOrNull { it.id == rot.id }
+                    if (targetSong != null) {
+                        val gainStreams = dailyAirplay / 5L
+                        val (audSong, audState) = AudienceEngine.applyTrackListening(cur, targetSong, gainStreams, "radio")
+                        val updatedSong = audSong.copy(
+                            radioAirplay = targetSong.radioAirplay + dailyAirplay,
+                            totalStreams = targetSong.totalStreams + gainStreams
+                        )
+                        cur = audState.copy(
+                            songs = audState.songs.map { if (it.id == rot.id) updatedSong else it },
+                            empire = audState.empire.copy(totalRadioAirplay = audState.empire.totalRadioAirplay + dailyAirplay)
+                        )
+                    }
                 } else if (rot.ownerNpcId != null) {
                     val npc = npcs[rot.ownerNpcId]
                     if (npc != null) {
@@ -1102,22 +1252,28 @@ object GlobalSimulationEngine {
         state: AllStarzGameState,
         npcs: MutableMap<String, NpcArtistSimState>,
         labels: MutableList<SimulatedLabelState>,
+        managers: MutableList<SimulatedManagerState>,
         day: Int,
         week: Int,
         isCatchup: Boolean,
         rng: Random
     ): NpcDecisionOutcome {
         var cur = state
+        val diff = DifficultyEngine.fromGame(cur)
         var headline: String? = null
 
         labels.forEachIndexed { idx, label ->
+            val effectiveMinFame = (label.minFameRequired + diff.labelStrictnessOffset + ((label.cautionLevel - 25) / 8)).coerceIn(2, 85)
             // Scout unsigned NPC artists who meet prestige/fame criteria
             if (label.rosterArtistIds.size < 4 && label.treasury >= 25000L && rng.nextInt(100) < 35) {
                 val prospect = npcs.values
-                    .filter { it.labelId == "independent" && it.popularity.notoriety >= label.minFameRequired }
+                    .filter { it.labelId == "independent" && it.popularity.notoriety >= effectiveMinFame }
                     .maxByOrNull { it.fanSegments.totalCommitted() + it.popularity.currentAttention * 200L }
                 if (prospect != null) {
-                    val advance = max(5000L, (label.treasury * 0.08).roundToLong().coerceAtMost(65000L))
+                    val mgr = managers.firstOrNull { prospect.artistId in it.rosterArtistIds }
+                    val mgrNegBonus = if (mgr != null) 1.0 + (mgr.negotiationSkill / 250.0) else 1.0
+                    val cautionDiscount = (1.0 - (label.cautionLevel / 260.0)).coerceIn(0.65, 1.05)
+                    val advance = max(5000L, (label.treasury * 0.08 * mgrNegBonus * cautionDiscount).roundToLong().coerceAtMost(75000L))
                     labels[idx] = label.copy(
                         rosterArtistIds = label.rosterArtistIds + prospect.artistId,
                         treasury = (label.treasury - advance).coerceAtLeast(10000L)
@@ -1145,12 +1301,13 @@ object GlobalSimulationEngine {
 
             // Objectively evaluate player for a label distribution/signing deal offer (never forced)
             if (cur.hasStartedCareer &&
-                cur.artist.fame >= label.minFameRequired &&
+                cur.artist.fame >= effectiveMinFame &&
                 cur.empire.dealOffers.none { it.partner == label.name && it.status == "pending" } &&
                 cur.empire.dealOffers.size < 10 &&
                 rng.nextInt(100) < 12
             ) {
-                val offerAmt = max(8000L, (10000L + cur.artist.fame * 280L + cur.artist.fans / 20L).coerceAtMost(250000L))
+                val cautionMult = (1.0 - (label.cautionLevel / 280.0)).coerceIn(0.65, 1.05)
+                val offerAmt = max(8000L, ((10000L + cur.artist.fame * 280L + cur.artist.fans / 20L) * cautionMult).roundToLong().coerceAtMost(250000L))
                 val deal = DealOfferRecord(
                     id = "deal_lbl_${label.id}_$day",
                     kind = "distribution",
@@ -1169,6 +1326,136 @@ object GlobalSimulationEngine {
             }
         }
         return NpcDecisionOutcome(cur, npcs.values.firstOrNull() ?: NpcArtistSimState(), headline)
+    }
+
+    private fun runAutonomousManagers(
+        npcs: MutableMap<String, NpcArtistSimState>,
+        managers: MutableList<SimulatedManagerState>,
+        day: Int,
+        rng: Random
+    ): String? {
+        var headline: String? = null
+        managers.forEachIndexed { idx, mgr ->
+            if (mgr.rosterArtistIds.size < 4 && rng.nextInt(100) < 28) {
+                val client = npcs.values
+                    .filter { it.managerId.isBlank() && it.popularity.notoriety >= mgr.minFameRequired }
+                    .maxByOrNull { it.ambition + it.popularity.currentAttention }
+                if (client != null) {
+                    managers[idx] = mgr.copy(
+                        rosterArtistIds = mgr.rosterArtistIds + client.artistId,
+                        reputation = (mgr.reputation + 1).coerceAtMost(99),
+                        memory = mgr.memory.copy(lastEventSummary = "Signature client ${client.artistId}")
+                    )
+                    npcs[client.artistId] = client.copy(
+                        managerId = mgr.id,
+                        popularity = client.popularity.copy(influence = (client.popularity.influence + 2).coerceAtMost(100))
+                    )
+                    headline = "J${day + 1} · Le manager ${mgr.name} prend en main la stratégie de ${client.songs.firstOrNull()?.artistName ?: client.artistId}."
+                }
+            }
+        }
+        return headline
+    }
+
+    private fun runAutonomousMediaOutlets(
+        state: AllStarzGameState,
+        npcs: MutableMap<String, NpcArtistSimState>,
+        outlets: MutableList<SimulatedMediaOutletState>,
+        day: Int,
+        isCatchup: Boolean,
+        rng: Random
+    ): NpcDecisionOutcome {
+        var cur = state
+        var headline: String? = null
+        if (outlets.isEmpty()) return NpcDecisionOutcome(cur, NpcArtistSimState())
+        val diff = DifficultyEngine.fromGame(cur)
+        val outletIdx = day % outlets.size
+        val outlet = outlets[outletIdx]
+
+        // Review either top recent player release or a trending NPC release
+        val recentPlayerSong = cur.songs.firstOrNull { it.released && (day - it.releaseDay) in 0..7 }
+        if (recentPlayerSong != null && rng.nextInt(100) < 35) {
+            val baseTrust = outlet.artistTrust[cur.playerId] ?: 50
+            val threshold = 66 + diff.mediaStrictnessOffset
+            val positive = (recentPlayerSong.quality + (baseTrust - 50) / 3) >= threshold
+            val nextTrust = (baseTrust + if (positive) 4 else -4).coerceIn(10, 98)
+            val updatedTrustMap = outlet.artistTrust + (cur.playerId to nextTrust)
+            outlets[outletIdx] = outlet.copy(
+                artistTrust = updatedTrustMap,
+                articlesPublished = outlet.articlesPublished + 1,
+                memory = outlet.memory.copy(
+                    lastOutcomes = (listOf(if (positive) "praise" else "critique") + outlet.memory.lastOutcomes).take(10),
+                    lastEventSummary = "${outlet.name}: ${recentPlayerSong.title}"
+                )
+            )
+            cur = cur.copy(
+                artist = cur.artist.copy(
+                    hype = (cur.artist.hype + if (positive) 3 else -1).coerceIn(0, 100),
+                    reputation = (cur.artist.reputation + if (positive) 2 else -1).coerceIn(0, 100)
+                )
+            )
+            if (!isCatchup) {
+                cur = SocialUniverseEngine.appendAutoPressArticle(
+                    state = cur,
+                    title = if (positive) "${outlet.name} salue « ${recentPlayerSong.title} » de ${cur.artist.stageName}" else "${outlet.name} reste exigeant face à « ${recentPlayerSong.title} »",
+                    subtitle = "Chronique éditoriale (${outlet.editorialBias}) · Crédibilité ${outlet.credibility}/100",
+                    body = if (positive) {
+                        "La rédaction de ${outlet.name} souligne la qualité (${recentPlayerSong.quality}/100) et l’identité sonore de « ${recentPlayerSong.title} », propulsant la visibilité de ${cur.artist.stageName}."
+                    } else {
+                        "${outlet.name} relève une prise de risque encore timide sur « ${recentPlayerSong.title} » et attend une réponse artistique plus marquée."
+                    },
+                    category = "Musique",
+                    accentHex = if (positive) "#10B981" else "#F59E0B"
+                )
+            }
+            headline = "J${day + 1} · ${outlet.name} publie une chronique sur « ${recentPlayerSong.title} »."
+        } else {
+            val spotlightNpc = npcs.values.filter { it.songs.isNotEmpty() }.maxByOrNull { it.songs.first().viralScore }
+            val topSong = spotlightNpc?.songs?.firstOrNull()
+            if (spotlightNpc != null && topSong != null && rng.nextInt(100) < 40) {
+                val baseTrust = outlet.artistTrust[spotlightNpc.artistId] ?: 50
+                val positive = topSong.quality >= (62 + diff.mediaStrictnessOffset)
+                val updatedTrust = outlet.artistTrust + (spotlightNpc.artistId to (baseTrust + if (positive) 3 else -2).coerceIn(10, 98))
+                outlets[outletIdx] = outlet.copy(
+                    artistTrust = updatedTrust,
+                    articlesPublished = outlet.articlesPublished + 1
+                )
+                npcs[spotlightNpc.artistId] = spotlightNpc.copy(
+                    popularity = spotlightNpc.popularity.copy(
+                        currentAttention = (spotlightNpc.popularity.currentAttention + if (positive) 3 else -1).coerceIn(5, 100)
+                    )
+                )
+                headline = "J${day + 1} · ${outlet.name} met en avant « ${topSong.title} » (${topSong.artistName})."
+            }
+        }
+        return NpcDecisionOutcome(cur, npcs.values.firstOrNull() ?: NpcArtistSimState(), headline)
+    }
+
+    private fun tickWorldCohortPool(
+        pool: WorldCohortPoolState,
+        day: Int,
+        competitorAggressiveness: Double,
+        rng: Random
+    ): WorldCohortPoolState {
+        if (pool.cohorts.isEmpty()) return buildInitialWorldCohortPool(day)
+        val updatedCohorts = pool.cohorts.map { c ->
+            val shift = rng.nextInt(-2, 4)
+            val nextMomentum = (c.momentum + shift).coerceIn(-8, 12)
+            val nextSat = (c.saturationIndex + rng.nextDouble(-0.02, 0.025) * competitorAggressiveness).coerceIn(0.25, 0.92)
+            val nextStreams = max(500_000L, (c.weeklyCohortStreams * (1.0 + nextMomentum * 0.015) * competitorAggressiveness).roundToLong())
+            c.copy(
+                momentum = nextMomentum,
+                saturationIndex = nextSat,
+                weeklyCohortStreams = nextStreams
+            )
+        }
+        val avgSat = updatedCohorts.map { it.saturationIndex }.average().coerceIn(0.4, 1.8)
+        return pool.copy(
+            cohorts = updatedCohorts,
+            totalSimulatedPoolArtists = updatedCohorts.sumOf { it.artistCount },
+            globalCompetitionIndex = avgSat * competitorAggressiveness,
+            lastUpdatedDay = day
+        )
     }
 
     private fun runAutonomousBrands(
@@ -1420,6 +1707,7 @@ object GlobalSimulationEngine {
     private fun computeAutonomousMarketGenres(
         current: List<MarketGenreState>,
         npcs: Collection<NpcArtistSimState>,
+        cohortPool: WorldCohortPoolState,
         state: AllStarzGameState,
         week: Int
     ): List<MarketGenreState> {
@@ -1438,6 +1726,10 @@ object GlobalSimulationEngine {
                 genreHeat[key] = (genreHeat[key] ?: 0L) + s.weeklyStreams
             }
         }
+        cohortPool.cohorts.forEach { c ->
+            val key = if (c.genreId in listOf("urban", "trap", "hiphop")) "rap" else c.genreId
+            genreHeat[key] = (genreHeat[key] ?: 0L) + (c.weeklyCohortStreams / 10L)
+        }
         state.songs.filter { it.released }.forEach { s ->
             val key = if (s.genreId in listOf("urban", "trap", "hiphop")) "rap" else s.genreId
             genreHeat[key] = (genreHeat[key] ?: 0L) + s.weeklyStreams
@@ -1447,8 +1739,9 @@ object GlobalSimulationEngine {
         return current.mapIndexed { idx, g ->
             val wave = ((week + idx * 3) % 5) - 2
             val heatScore = ((genreHeat[g.id] ?: 0L) * 4.0 / maxHeat).roundToInt()
+            val cohortMomentum = cohortPool.cohorts.firstOrNull { it.genreId == g.id }?.momentum ?: 0
             val push = if (state.empire.trendPushGenre == g.id) 1 else 0
-            val trend = (wave + heatScore - 1 + push).coerceIn(-4, 6)
+            val trend = (wave + heatScore + (cohortMomentum / 4) - 1 + push).coerceIn(-4, 6)
             val status = when {
                 trend >= 3 -> "Émergent"
                 trend >= 1 -> "En hausse"
@@ -1673,5 +1966,42 @@ object GlobalSimulationEngine {
                 minFame = b.minFame
             )
         }
+    }
+
+    private fun buildInitialManagers(npcs: Map<String, NpcArtistSimState>): List<SimulatedManagerState> {
+        val topIds = npcs.values.sortedByDescending { it.popularity.notoriety }.map { it.artistId }
+        return listOf(
+            SimulatedManagerState("mgr_claire_d", "Claire Delacroix", "negociation", 78, 15, 18, 76, topIds.take(1)),
+            SimulatedManagerState("mgr_marc_v", "Marc Valmont", "international", 84, 18, 30, 82, topIds.drop(1).take(1)),
+            SimulatedManagerState("mgr_ines_k", "Inès Khelifi", "festival", 66, 14, 10, 64, emptyList()),
+            SimulatedManagerState("mgr_lucas_b", "Lucas Bernard", "image", 62, 12, 5, 58, emptyList())
+        )
+    }
+
+    private fun buildInitialMediaOutlets(): List<SimulatedMediaOutletState> = listOf(
+        SimulatedMediaOutletState("med_allpress", "AllPress Magazine", "press", "balanced", 86, 2_200_000L),
+        SimulatedMediaOutletState("med_sonore", "Sonore Critique", "press", "critical", 88, 950_000L),
+        SimulatedMediaOutletState("med_pulse", "Pulse Viral", "viral", "viral", 64, 3_400_000L),
+        SimulatedMediaOutletState("med_freq", "Fréquence Capitale", "radio", "mainstream", 80, 2_800_000L),
+        SimulatedMediaOutletState("med_vanguard", "Avant-Garde Notes", "press", "prestige", 82, 680_000L)
+    )
+
+    private fun buildInitialWorldCohortPool(dayOffset: Int): WorldCohortPoolState {
+        val cohorts = listOf(
+            WorldCohortEntry("coh_pop_eu", "Europe", "pop", 520, 58, 0.58, 2, 4_200_000L),
+            WorldCohortEntry("coh_rap_fr", "France / BeLux", "rap", 610, 61, 0.68, 3, 5_100_000L),
+            WorldCohortEntry("coh_rnb_uk", "UK / Atlantique", "rnb", 320, 57, 0.44, 1, 2_400_000L),
+            WorldCohortEntry("coh_afro_intl", "Afrique / Monde", "afro", 410, 62, 0.42, 5, 3_900_000L),
+            WorldCohortEntry("coh_electro_de", "Berlin / Ibiza", "electro", 380, 59, 0.52, 0, 2_800_000L),
+            WorldCohortEntry("coh_indie_na", "Amérique du Nord", "indie", 310, 55, 0.39, -1, 1_750_000L),
+            WorldCohortEntry("coh_rock_uk", "Scène Live", "rock", 250, 53, 0.34, -2, 1_200_000L)
+        )
+        return WorldCohortPoolState(
+            totalSimulatedPoolArtists = cohorts.sumOf { it.artistCount },
+            cohorts = cohorts,
+            globalCompetitionIndex = 1.0,
+            lastUpdatedDay = dayOffset,
+            breakoutPromotionsCount = 0
+        )
     }
 }

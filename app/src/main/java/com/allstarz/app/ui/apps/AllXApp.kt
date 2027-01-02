@@ -470,8 +470,9 @@ fun AllXApp(
                             Text("@${gameState.artist.stageName.lowercase().replace(" ", "")}", color = xMuted, fontSize = 13.sp)
                             Text(gameState.socialBio, color = Color.White, fontSize = 13.5.sp)
                             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                val xSubs = maxOf(gameState.artist.subscribers, gameState.artist.onlineFollowerCount)
                                 Text("${gameState.followedHandles.size} abonnements", color = xMuted, fontSize = 12.5.sp)
-                                Text("${Lot1Catalog.formatCompactNumber(gameState.artist.fans)} abonnés", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                                Text("${Lot1Catalog.formatCompactNumber(xSubs)} abonnés", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                         Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(xHairline))

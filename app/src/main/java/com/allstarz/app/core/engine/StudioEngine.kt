@@ -142,14 +142,15 @@ object StudioEngine {
             return ActionResult(state, "Vie insuffisante ($energyCost requis). Repose-toi d'abord !", false)
         }
 
+        val diff = DifficultyEngine.fromGame(state)
         val initialStreams = if (releaseImmediately) {
-            max(120L, ((quality * 14L) + (state.artist.fans / 6L) + Random.nextLong(80, 420)))
+            max(120L, (((quality * 14L) + (state.artist.fans / 6L) + Random.nextLong(80, 420)) * diff.streamYieldMult).roundToLong())
         } else 0L
         val initialSales = if (releaseImmediately) max(8L, initialStreams / 45L) else 0L
         val initialRev = if (releaseImmediately) max(1L, (initialStreams * 0.0042).roundToLong()) else 0L
         val songId = "sng_${UUID.randomUUID().toString().take(8)}"
 
-        val newSong = SongRecord(
+        var newSong = SongRecord(
             id = songId,
             title = cleanTitle,
             genreId = genreId,
@@ -158,7 +159,7 @@ object StudioEngine {
             releaseDay = state.artist.dayOffset,
             releaseWeek = state.artist.weeksActive,
             weeklyStreams = initialStreams,
-            totalStreams = initialStreams,
+            totalStreams = 0L, // AudienceEngine adds initialStreams cleanly
             bestWeekStreams = initialStreams,
             lifecyclePhase = if (releaseImmediately) "sortie" else "maquette",
             certification = "none",
@@ -190,16 +191,17 @@ object StudioEngine {
         if (sessionCost > 0L) {
             next = EmpireEngine.addFinanceEntry(next, "Session Studio : $cleanTitle", "studio", -sessionCost)
         }
+        if (releaseImmediately && initialStreams > 0L) {
+            val (audSong, audState) = AudienceEngine.applyTrackListening(next, newSong, initialStreams, "streaming")
+            newSong = audSong.copy(totalStreams = initialStreams)
+            next = audState
+        }
         val gainHype = (if (releaseImmediately) 6 else 2) + (if (isDissTrack) 3 else 0)
-        val gainFans = if (releaseImmediately) max(15L, initialStreams / 14L) else 0L
         next = next.copy(
             artist = next.artist.copy(
                 energy = (next.artist.energy - energyCost).coerceAtLeast(0),
                 inspiration = (next.artist.inspiration - 6).coerceAtLeast(10),
                 hype = (next.artist.hype + gainHype).coerceIn(0, 100),
-                fans = next.artist.fans + gainFans,
-                monthlyListeners = next.artist.monthlyListeners + (initialStreams / 2L),
-                totalStreams = next.artist.totalStreams + initialStreams,
                 skills = next.artist.skills.copy(
                     vocals = (next.artist.skills.vocals + 1).coerceAtMost(100),
                     writing = (next.artist.skills.writing + 1).coerceAtMost(100),
@@ -218,6 +220,7 @@ object StudioEngine {
                 )
             ) + next.streamNews).take(40)
         )
+        next = StatisticsIntegrityEngine.recordArtistAudit(state, next, "Création single $cleanTitle", songId, "StudioEngine")
         next = IndustryBus.emit(next, if (releaseImmediately) "song.released" else "song.recorded", "StudioEngine", "song_$songId", "$cleanTitle ($quality/100)").first
         val msg = if (releaseImmediately) "Single \"$cleanTitle\" publié ($quality/100) !" else "Single \"$cleanTitle\" enregistré dans 🎤 Enregistrés ($quality/100) !"
         return ActionResult(next, msg)
@@ -323,11 +326,13 @@ object StudioEngine {
             return ActionResult(next, "Sortie de « ${song.title} » planifiée !")
         }
 
+        val diff = DifficultyEngine.fromGame(state)
         val platMult = 1.0 + ((platforms.size - 1).coerceAtLeast(0) * 0.12)
-        val firstStreams = max(180L, (((song.quality * 16L) + (state.artist.fans / 4L) + Random.nextLong(120, 650)) * platMult).roundToLong())
+        val firstStreams = max(180L, (((song.quality * 16L) + (state.artist.fans / 4L) + Random.nextLong(120, 650)) * platMult * diff.streamYieldMult).roundToLong())
         val firstSales = max(12L, firstStreams / 42L)
         val firstRev = max(1L, (firstStreams * 0.0042).roundToLong())
-        val updatedSong = song.copy(
+        val (audSong, audState) = AudienceEngine.applyTrackListening(state, song, firstStreams, "streaming")
+        val updatedSong = audSong.copy(
             status = "finalise",
             released = true,
             scheduledDay = -1,
@@ -345,14 +350,11 @@ object StudioEngine {
             lifecyclePhase = "sortie"
         )
         val pressHypeBonus = CareerEcosystemEngine.getAgencyPressHypeBonus(state)
-        var next = state.copy(
-            songs = state.songs.map { if (it.id == songId) updatedSong else it },
-            artist = state.artist.copy(
-                hype = (state.artist.hype + 8 + pressHypeBonus).coerceIn(0, 100),
-                fame = (state.artist.fame + if (song.quality >= 75) 3 else 1).coerceIn(0, 100),
-                fans = state.artist.fans + max(25L, firstStreams / 12L),
-                monthlyListeners = state.artist.monthlyListeners + (firstStreams / 2L),
-                totalStreams = state.artist.totalStreams + firstStreams
+        var next = audState.copy(
+            songs = audState.songs.map { if (it.id == songId) updatedSong else it },
+            artist = audState.artist.copy(
+                hype = (audState.artist.hype + 8 + pressHypeBonus).coerceIn(0, 100),
+                fame = (audState.artist.fame + if (song.quality >= 75) 3 else 1).coerceIn(0, 100)
             ),
             streamNews = (listOf(
                 StreamNewsRecord(
@@ -363,8 +365,9 @@ object StudioEngine {
                     category = "music",
                     deltaText = "+$firstStreams"
                 )
-            ) + state.streamNews).take(40)
+            ) + audState.streamNews).take(40)
         )
+        next = StatisticsIntegrityEngine.recordArtistAudit(state, next, "Sortie single ${song.title}", songId, "StudioEngine")
         next = IndustryBus.emit(next, "song.released", "StudioEngine", "rel_$songId", song.title).first
         return ActionResult(next, "\"${song.title}\" est en ligne sur ${platforms.size} plateformes !")
     }
@@ -395,7 +398,9 @@ object StudioEngine {
         val streamBoost = max(450L, ((song.quality * 22L) + (state.artist.fans / 3L)))
         val salesBoost = max(10L, streamBoost / 60L)
         val revBoost = max(2L, (streamBoost * 0.0042).roundToLong())
-        val updated = song.copy(
+        var next = EmpireEngine.addFinanceEntry(state, "Clip vidéo · ${song.title}", "promo", -cost)
+        val (audSong, audState) = AudienceEngine.applyTrackListening(next, song, streamBoost, "viral")
+        val updated = audSong.copy(
             hasClip = true,
             streamMultiplier = (song.streamMultiplier + 0.25).coerceAtMost(3.5),
             totalStreams = song.totalStreams + streamBoost,
@@ -406,16 +411,14 @@ object StudioEngine {
             salesHistory = (song.salesHistory + salesBoost).takeLast(24),
             viralScore = (song.viralScore + 18).coerceAtMost(100)
         )
-        var next = EmpireEngine.addFinanceEntry(state, "Clip vidéo · ${song.title}", "promo", -cost)
-        next = next.copy(
-            songs = next.songs.map { if (it.id == songId) updated else it },
-            artist = next.artist.copy(
-                hype = (next.artist.hype + 10).coerceIn(0, 100),
-                fame = (next.artist.fame + 3).coerceIn(0, 100),
-                fans = next.artist.fans + max(60L, streamBoost / 10L),
-                totalStreams = next.artist.totalStreams + streamBoost
+        next = audState.copy(
+            songs = audState.songs.map { if (it.id == songId) updated else it },
+            artist = audState.artist.copy(
+                hype = (audState.artist.hype + 10).coerceIn(0, 100),
+                fame = (audState.artist.fame + 3).coerceIn(0, 100)
             )
         )
+        next = StatisticsIntegrityEngine.recordArtistAudit(state, next, "Clip vidéo ${song.title}", songId, "StudioEngine")
         return ActionResult(next, "Clip de \"${song.title}\" publié (+$streamBoost vues/streams) !")
     }
 
@@ -428,8 +431,12 @@ object StudioEngine {
         val instantStreams = max(320L, ((song.quality * 12L) + (promo.streamBoostPct * 18L) + (state.artist.fans / 5L)))
         val salesBoost = max(6L, instantStreams / 65L)
         val revBoost = max(1L, (instantStreams * 0.0042).roundToLong())
-        val updated = song.copy(
+        var next = EmpireEngine.addFinanceEntry(state, "Promo ${promo.label} · ${song.title}", "promo", -promo.cost)
+        val channel = if (promoId.contains("playlist", true)) "playlist" else if (promoId.contains("radio", true)) "radio" else "viral"
+        val (audSong, audState) = AudienceEngine.applyTrackListening(next, song, instantStreams, channel)
+        val updated = audSong.copy(
             promoMethods = song.promoMethods + promoId,
+            playlistAdds = song.playlistAdds + if (channel == "playlist") 3 else 0,
             streamMultiplier = (song.streamMultiplier + promo.streamBoostPct / 100.0).coerceAtMost(4.0),
             weeklyStreams = song.weeklyStreams + instantStreams,
             totalStreams = song.totalStreams + instantStreams,
@@ -439,15 +446,13 @@ object StudioEngine {
             salesHistory = (song.salesHistory + salesBoost).takeLast(24),
             viralScore = (song.viralScore + promo.hypeGain).coerceAtMost(100)
         )
-        var next = EmpireEngine.addFinanceEntry(state, "Promo ${promo.label} · ${song.title}", "promo", -promo.cost)
-        next = next.copy(
-            songs = next.songs.map { if (it.id == songId) updated else it },
-            artist = next.artist.copy(
-                hype = (next.artist.hype + promo.hypeGain).coerceIn(0, 100),
-                fans = next.artist.fans + max(35L, instantStreams / 12L),
-                totalStreams = next.artist.totalStreams + instantStreams
+        next = audState.copy(
+            songs = audState.songs.map { if (it.id == songId) updated else it },
+            artist = audState.artist.copy(
+                hype = (audState.artist.hype + promo.hypeGain).coerceIn(0, 100)
             )
         )
+        next = StatisticsIntegrityEngine.recordArtistAudit(state, next, "Promo ${promo.label}", songId, "StudioEngine")
         return ActionResult(next, "${promo.label} lancée sur \"${song.title}\" (+$instantStreams streams) !")
     }
 
@@ -531,10 +536,17 @@ object StudioEngine {
         )
 
         val perTrackGain = if (publishNow && mergedTrackIds.isNotEmpty()) projectStreams / mergedTrackIds.size else 0L
+        var audState = state
         val updatedSongs = state.songs.map { s ->
             if (s.id in mergedTrackIds) {
                 val trackAlreadyReleased = s.released
-                s.copy(
+                val (audSong, nextAudState) = if (publishNow && perTrackGain > 0L) {
+                    AudienceEngine.applyTrackListening(audState, s, perTrackGain, "streaming")
+                } else {
+                    s to audState
+                }
+                audState = nextAudState
+                audSong.copy(
                     projectId = projId,
                     reservedForAlbum = false,
                     released = s.released || publishNow,
@@ -547,15 +559,13 @@ object StudioEngine {
             } else s
         }
 
-        var next = state.copy(
-            projects = listOf(project) + state.projects,
+        var next = audState.copy(
+            projects = listOf(project) + audState.projects,
             songs = updatedSongs,
-            artist = state.artist.copy(
-                hype = (state.artist.hype + if (publishNow) 14 + (promoMeta?.hypeGain ?: 0) else 4).coerceIn(0, 100),
-                fame = (state.artist.fame + if (publishNow) 5 else 0).coerceIn(0, 100),
-                fans = state.artist.fans + if (publishNow) max(120L, projectStreams / 10L) else 0L,
-                totalStreams = state.artist.totalStreams + projectStreams,
-                monthlyListeners = state.artist.monthlyListeners + (projectStreams / 2L)
+            artist = audState.artist.copy(
+                hype = (audState.artist.hype + if (publishNow) 14 + (promoMeta?.hypeGain ?: 0) else 4).coerceIn(0, 100),
+                fame = (audState.artist.fame + if (publishNow) 5 else 0).coerceIn(0, 100),
+                totalStreams = max(audState.artist.totalStreams, state.artist.totalStreams + projectStreams)
             ),
             streamNews = (listOf(
                 StreamNewsRecord(
@@ -566,8 +576,9 @@ object StudioEngine {
                     category = "music",
                     deltaText = if (publishNow) "+$projectStreams" else "Planifié"
                 )
-            ) + state.streamNews).take(40)
+            ) + audState.streamNews).take(40)
         )
+        next = StatisticsIntegrityEngine.recordArtistAudit(state, next, "Création projet $cleanTitle", projId, "StudioEngine")
         next = IndustryBus.emit(next, if (publishNow) "project.released" else "project.scheduled", "StudioEngine", "prj_$projId", cleanTitle).first
         val msg = when {
             isScheduled -> "${resolvedFormat.uppercase()} \"$cleanTitle\" planifié !"
@@ -595,7 +606,8 @@ object StudioEngine {
                 if (p.id in releasedIds) {
                     val tracks = cur.songs.filter { it.id in p.trackIds }
                     val avgQ = if (tracks.isNotEmpty()) tracks.map { it.quality }.average().toInt() else 65
-                    val streams = max(600L, (tracks.size * avgQ * 18L) + cur.artist.fans)
+                    val diff = DifficultyEngine.fromGame(cur)
+                    val streams = max(600L, ((tracks.size * avgQ * 18L + cur.artist.fans) * diff.streamYieldMult).roundToLong())
                     val sales = max(20L, streams / 55L)
                     val rev = max(3L, (streams * 0.0042).roundToLong())
                     addStreams += streams
@@ -621,12 +633,20 @@ object StudioEngine {
             cur = cur.copy(
                 projects = nextProjects,
                 songs = nextSongs,
-                artist = cur.artist.copy(
-                    hype = (cur.artist.hype + 10).coerceIn(0, 100),
-                    totalStreams = cur.artist.totalStreams + addStreams,
-                    fans = cur.artist.fans + max(80L, addStreams / 12L)
-                )
+                artist = cur.artist.copy(hype = (cur.artist.hype + 10).coerceIn(0, 100))
             )
+            val leadTrack = cur.songs.firstOrNull { it.id in trackIdsToPublish }
+            if (leadTrack != null && addStreams > 0L) {
+                val (updatedLead, withAud) = AudienceEngine.applyTrackListening(cur, leadTrack, addStreams, "streaming")
+                cur = withAud.copy(
+                    songs = withAud.songs.map {
+                        if (it.id == updatedLead.id) updatedLead.copy(totalStreams = updatedLead.totalStreams + addStreams) else it
+                    }
+                )
+            } else if (addStreams > 0L) {
+                cur = cur.copy(artist = cur.artist.copy(totalStreams = cur.artist.totalStreams + addStreams))
+            }
+            cur = StatisticsIntegrityEngine.validateAndAuditState(cur).first
         }
         return cur
     }
